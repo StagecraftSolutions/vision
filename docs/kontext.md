@@ -1,0 +1,50 @@
+# Kontext zum Bauen
+
+Stand 30.12.2026. Zuerst lesen, dann das Issue. „Vorschlag“ heißt: noch nicht entschieden.
+Gebaut wird noch nicht, auch die Bühne (Etappe 1) noch nicht. Das Projekt pausiert.
+
+## Ziel
+Bühnenplaner und Visualisierung in einem Werkzeug. Einzeln im Browser nutzbar (wie die Rack-Manufaktur) und fest in
+StageCraft eingebaut (abschaltbares Modul), gemeinsam mit der Library. Später Previs mit Art-Net, Live-Ansicht und
+Editor, ähnlich wie Capture, möglichst Open Source und im Browser.
+
+## Aufbau (Vorschlag)
+- TypeScript und three.js. Kern (Viewer, Editor, Abgleich) als Paket, das die eigenständige App und StageCraft mit
+  fester Version einbinden. Kein Submodul, kein StageCraft-Plugin (das wäre ein eigener Dienst zum Einrichten).
+- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert in eine Projektdatei.
+
+## Sync
+Die Liste sagt, was und wie viel, der Plan sagt, wo. Jedes Unterprojekt kann einen Plan bekommen.
+
+| Änderung | Folge |
+|---|---|
+| Teil im Plan hinzufügen | Menge steigt, fehlende Position wird angelegt |
+| Teil im Plan löschen | Menge sinkt |
+| Teil im Plan zurücklegen | Liste bleibt, Teil ist „nicht zugeordnet“ |
+| Menge in der Liste erhöhen | neue Teile sind „nicht zugeordnet“ |
+| Menge in der Liste senken | zuerst fallen nicht zugeordnete weg, sonst „zu viel“ markieren; nichts still löschen |
+| Artikel durch Alternative ersetzen | Position bleibt, Modell wird getauscht |
+
+- Neues Material aus dem Plan landet in Gruppen nach Ebene (Bühne, Traversen, Licht, Ton, Video).
+- Kabel, Verbrauchsmaterial und Dienstleistungen erscheinen nicht im Plan.
+
+Festgelegt:
+- Einstellbar, ob bei Änderungen automatisch angepasst oder erst gewarnt wird.
+- Preise ändern sich nie von selbst, erst über „Preise aktualisieren“ bzw. „Preise übernehmen“.
+- Festgeschriebene Rechnungen sind zu berücksichtigen (Vorschlag: sie bleiben unverändert, und es wird immer gewarnt).
+
+## Anknüpfungspunkte
+- **StageCraft:** React/TypeScript vorn, Rust (axum, PostgreSQL) hinten. Materialgruppen und Positionen
+  (`equipment_group`, `equipment_line`) kennen schon „nicht im Preis“ (`in_price`), nutzbar für „Preis offen“.
+  Module sind abschaltbar (`modules.rs`, `docs/13-plugins.md`). Artikel sind mit Library-Geräten verknüpfbar
+  (`article.library_id`). Maße am Artikel in cm. Räume haben Fläche und Bühne als Text, keinen Grundriss.
+- **[Library](https://github.com/StagecraftSolutions/Library):** Artikel unter `data/articles/`, Maße in mm
+  (`dimensions`), 3D-Modelle über `media.model`, Formen in `data/meta/models3d.json`, Format in `docs/data-format.md`.
+  API: `https://library.stagecraft.solutions/api/v1/`. Bühnenteile und Traversen fehlen noch.
+- **[Rack-Manufaktur](https://github.com/StagecraftSolutions/Rackmanufactur):** eine Datei `public/index.html`,
+  three.js, lädt alle Produktdaten aus der Library.
+- **GDTF:** Die Anbindung an GDTF-Share entsteht in StageCraft; hier nicht neu bauen. Keine GDTF-Dateien ins Repo,
+  kommerzielle Nutzung der Inhalte braucht eine Lizenz.
+- **Art-Net:** Ein Browser empfängt kein UDP; ein kleines Programm im selben Netz reicht die Daten weiter.
+
+Keine Kunden-, Bestands- oder Zugangsdaten in dieses öffentliche Repo.

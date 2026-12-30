@@ -1,7 +1,7 @@
 # Kontext zum Bauen
 
 Stand 30.12.2026. Zuerst lesen, dann das Issue. „Vorschlag“ heißt: noch nicht entschieden.
-Gebaut wird noch nicht, auch die Bühne (Etappe 1) noch nicht. Das Projekt pausiert.
+Gebaut ist nur eine Vorschauseite (`public/index.html`). Etappe 1 (Bühne) beginnt noch nicht.
 
 ## Ziel
 Bühnenplaner und Visualisierung in einem Werkzeug. Einzeln im Browser nutzbar (wie die Rack-Manufaktur) und fest in

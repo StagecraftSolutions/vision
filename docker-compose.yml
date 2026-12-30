@@ -1,0 +1,6 @@
+services:
+  vision:
+    build: .
+    ports:
+      - "${VISION_PORT:-8760}:80"
+    restart: unless-stopped

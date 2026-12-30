@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vision (Vorschau)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f131b;color:#e8ebf2;font:15px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid #262d3d}
+h1{font-size:20px} h2{font-size:13px;color:#9aa3b5;margin:14px 0 4px;text-transform:uppercase;letter-spacing:.06em}
+.tag{border:1px solid #ffb454;color:#ffb454;border-radius:99px;padding:1px 10px;font-size:13px}
+.tabs{margin-left:auto;display:flex;gap:6px;color:#9aa3b5} .tabs span{padding:3px 10px;border-radius:6px} .tabs .on{background:#262d3d;color:#fff}
+main{display:grid;grid-template-columns:300px 1fr}
+aside{border-right:1px solid #262d3d;padding:6px 20px 20px}
+ul{list-style:none} li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #1d2332}
+small{display:inline-block;margin-left:6px;color:#ffb454}
+.warn{margin-top:16px;border:1px solid #ffb454;border-radius:8px;padding:10px 12px}
+.btn{display:inline-block;margin-top:8px;background:#3f7ee8;border-radius:6px;padding:4px 12px}
+.stage{padding:16px} svg{width:100%;max-height:70vh}
+ol{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 20px 16px;list-style-position:inside}
+ol li{display:list-item;border:1px solid #262d3d;border-radius:8px;padding:10px 12px}
+footer{padding:12px 20px;color:#9aa3b5;font-size:13px;border-top:1px solid #262d3d} a{color:#8db8ff}
+@media(max-width:800px){main{grid-template-columns:1fr}aside{border:0}ol{grid-template-columns:1fr}.tabs{margin-left:0}}
+</style>
+</head>
+<body>
+<header><h1>Vision</h1><span class="tag">Skizze, noch ohne Funktion</span>
+<div class="tabs"><span>2D</span><span class="on">3D</span><span>Patch</span><span>Live</span></div></header>
+<main>
+<aside>
+<h2>Bühne</h2><ul><li><span>Podest 2 × 1 m<small>Preis offen</small></span><b>9</b></li><li><span>Fuß 80 cm</span><b>36</b></li><li><span>Geländer 2 m</span><b>3</b></li><li><span>Treppe</span><b>1</b></li></ul>
+<h2>Traversen und Licht</h2><ul><li><span>Traverse</span><b>7</b></li><li><span>Stativ</span><b>2</b></li><li><span>Scheinwerfer</span><b>3</b></li></ul>
+<h2>Nicht zugeordnet</h2><ul><li><span>Scheinwerfer</span><b>2</b></li><li><span>Lautsprecher</span><b>4</b></li></ul>
+<div class="warn">Die Menge wurde geändert, der Preis noch nicht.<br><span class="btn">Preise aktualisieren</span></div>
+</aside>
+<div class="stage"><svg viewBox="145 -11 741 579" role="img" aria-label="Skizze: Bühne aus Podesten mit Traverse, Treppe und Lampen"><polygon points="470,138 875,372 560,554 155,320" fill="#171c27" stroke="#2a3242"/><line x1="470" y1="138" x2="155" y2="320" stroke="#232a39" stroke-width="1" /><line x1="515" y1="164" x2="200" y2="346" stroke="#232a39" stroke-width="1" /><line x1="560" y1="190" x2="245" y2="372" stroke="#232a39" stroke-width="1" /><line x1="605" y1="216" x2="290" y2="398" stroke="#232a39" stroke-width="1" /><line x1="650" y1="242" x2="335" y2="424" stroke="#232a39" stroke-width="1" /><line x1="695" y1="268" x2="380" y2="450" stroke="#232a39" stroke-width="1" /><line x1="740" y1="294" x2="425" y2="476" stroke="#232a39" stroke-width="1" /><line x1="785" y1="320" x2="470" y2="502" stroke="#232a39" stroke-width="1" /><line x1="830" y1="346" x2="515" y2="528" stroke="#232a39" stroke-width="1" /><line x1="875" y1="372" x2="560" y2="554" stroke="#232a39" stroke-width="1" /><line x1="470" y1="138" x2="875" y2="372" stroke="#232a39" stroke-width="1" /><line x1="425" y1="164" x2="830" y2="398" stroke="#232a39" stroke-width="1" /><line x1="380" y1="190" x2="785" y2="424" stroke="#232a39" stroke-width="1" /><line x1="335" y1="216" x2="740" y2="450" stroke="#232a39" stroke-width="1" /><line x1="290" y1="242" x2="695" y2="476" stroke="#232a39" stroke-width="1" /><line x1="245" y1="268" x2="650" y2="502" stroke="#232a39" stroke-width="1" /><line x1="200" y1="294" x2="605" y2="528" stroke="#232a39" stroke-width="1" /><line x1="155" y1="320" x2="560" y2="554" stroke="#232a39" stroke-width="1" /><line x1="470" y1="190" x2="470" y2="3" stroke="#9aa3b5" stroke-width="5" /><line x1="740" y1="346" x2="740" y2="159" stroke="#9aa3b5" stroke-width="5" /><line x1="470" y1="3" x2="740" y2="159" stroke="#9aa3b5" stroke-width="5" /><line x1="470" y1="16" x2="740" y2="172" stroke="#9aa3b5" stroke-width="2" /><line x1="515" y1="268" x2="515" y2="226" stroke="#6b7385" stroke-width="3" /><line x1="425" y1="216" x2="425" y2="174" stroke="#6b7385" stroke-width="3" /><line x1="560" y1="242" x2="560" y2="200" stroke="#6b7385" stroke-width="3" /><polygon points="470,148 560,200 515,226 425,174" fill="#39435a" stroke="#6f7d9e"/><line x1="470" y1="294" x2="470" y2="252" stroke="#6b7385" stroke-width="3" /><line x1="380" y1="242" x2="380" y2="200" stroke="#6b7385" stroke-width="3" /><line x1="515" y1="268" x2="515" y2="226" stroke="#6b7385" stroke-width="3" /><polygon points="425,174 515,226 470,252 380,200" fill="#39435a" stroke="#6f7d9e"/><line x1="425" y1="320" x2="425" y2="278" stroke="#6b7385" stroke-width="3" /><line x1="335" y1="268" x2="335" y2="226" stroke="#6b7385" stroke-width="3" /><line x1="470" y1="294" x2="470" y2="252" stroke="#6b7385" stroke-width="3" /><polygon points="380,200 470,252 425,278 335,226" fill="#39435a" stroke="#6f7d9e"/><line x1="605" y1="320" x2="605" y2="278" stroke="#6b7385" stroke-width="3" /><line x1="515" y1="268" x2="515" y2="226" stroke="#6b7385" stroke-width="3" /><line x1="650" y1="294" x2="650" y2="252" stroke="#6b7385" stroke-width="3" /><polygon points="560,200 650,252 605,278 515,226" fill="#39435a" stroke="#6f7d9e"/><line x1="560" y1="346" x2="560" y2="304" stroke="#6b7385" stroke-width="3" /><line x1="470" y1="294" x2="470" y2="252" stroke="#6b7385" stroke-width="3" /><line x1="605" y1="320" x2="605" y2="278" stroke="#6b7385" stroke-width="3" /><polygon points="515,226 605,278 560,304 470,252" fill="#39435a" stroke="#6f7d9e"/><line x1="515" y1="372" x2="515" y2="330" stroke="#6b7385" stroke-width="3" /><line x1="425" y1="320" x2="425" y2="278" stroke="#6b7385" stroke-width="3" /><line x1="560" y1="346" x2="560" y2="304" stroke="#6b7385" stroke-width="3" /><polygon points="470,252 560,304 515,330 425,278" fill="#39435a" stroke="#6f7d9e"/><line x1="695" y1="372" x2="695" y2="330" stroke="#6b7385" stroke-width="3" /><line x1="605" y1="320" x2="605" y2="278" stroke="#6b7385" stroke-width="3" /><line x1="740" y1="346" x2="740" y2="304" stroke="#6b7385" stroke-width="3" /><polygon points="650,252 740,304 695,330 605,278" fill="#39435a" stroke="#6f7d9e"/><line x1="650" y1="398" x2="650" y2="356" stroke="#6b7385" stroke-width="3" /><line x1="560" y1="346" x2="560" y2="304" stroke="#6b7385" stroke-width="3" /><line x1="695" y1="372" x2="695" y2="330" stroke="#6b7385" stroke-width="3" /><polygon points="605,278 695,330 650,356 560,304" fill="#39435a" stroke="#6f7d9e"/><line x1="605" y1="424" x2="605" y2="382" stroke="#6b7385" stroke-width="3" /><line x1="515" y1="372" x2="515" y2="330" stroke="#6b7385" stroke-width="3" /><line x1="650" y1="398" x2="650" y2="356" stroke="#6b7385" stroke-width="3" /><polygon points="560,304 650,356 605,382 515,330" fill="#39435a" stroke="#6f7d9e"/><polygon points="447,302 493,328 479,336 434,310" fill="#2f384c" stroke="#6f7d9e"/><polygon points="434,320 479,346 465,354 420,328" fill="#2f384c" stroke="#6f7d9e"/><polygon points="420,338 465,364 452,372 407,346" fill="#2f384c" stroke="#6f7d9e"/><line x1="470" y1="148" x2="470" y2="96" stroke="#c2c9d8" stroke-width="2" /><line x1="560" y1="200" x2="560" y2="148" stroke="#c2c9d8" stroke-width="2" /><line x1="650" y1="252" x2="650" y2="200" stroke="#c2c9d8" stroke-width="2" /><line x1="740" y1="304" x2="740" y2="252" stroke="#c2c9d8" stroke-width="2" /><line x1="470" y1="96" x2="740" y2="252" stroke="#c2c9d8" stroke-width="2" /><polygon points="515,44 416,200 470,232" fill="#5aa2ff" opacity=".18"/><circle cx="515" cy="44" r="7" fill="#5aa2ff"/><polygon points="605,96 506,252 560,284" fill="#ffb454" opacity=".18"/><circle cx="605" cy="96" r="7" fill="#ffb454"/><polygon points="695,148 596,304 650,336" fill="#d46bff" opacity=".18"/><circle cx="695" cy="148" r="7" fill="#d46bff"/></svg></div>
+</main>
+<ol><li>Bühne mit Sync zur Materialliste</li><li>Alles im Raum: Geräte, Traversen, Racks, Venue</li><li>Lampen und Patch</li><li>Live-Visualisierung über Art-Net</li></ol>
+<footer>Vorschau mit Beispieldaten · <a href="https://github.com/StagecraftSolutions/vision">Quelltext und Planung</a> · Stand __VERSION__</footer>
+</body>
+</html>

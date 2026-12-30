@@ -5,24 +5,157 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Vision (Vorschau)</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
 <style>
+/* Farben, Schrift und Ecken kommen aus StageCraft (Block LOOK am Ende). Eigen sind nur die Farben der Zeichenfläche (--vis-*). */
+:root{--vis-stage:#0f131b;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark}}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#0f131b;color:#e8ebf2;font:15px/1.45 system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid #262d3d}
-h1{font-size:20px} h2{font-size:13px;color:#9aa3b5;margin:14px 0 4px;text-transform:uppercase;letter-spacing:.06em}
-.tag{border:1px solid #ffb454;color:#ffb454;border-radius:99px;padding:1px 10px;font-size:13px}
-.tabs{margin-left:auto;display:flex;gap:6px;color:#9aa3b5} .tabs span{padding:3px 10px;border-radius:6px} .tabs .on{background:#262d3d;color:#fff}
-main{display:grid;grid-template-columns:300px 1fr}
-aside{border-right:1px solid #262d3d;padding:6px 20px 20px}
-ul{list-style:none} li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #1d2332}
-small{display:inline-block;margin-left:6px;color:#ffb454}
-.warn{margin-top:16px;border:1px solid #ffb454;border-radius:8px;padding:10px 12px}
-.btn{display:inline-block;margin-top:8px;background:#3f7ee8;border-radius:6px;padding:4px 12px}
-.stage{padding:16px} svg{width:100%;max-height:70vh}
-ol{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 20px 16px;list-style-position:inside}
-ol li{display:list-item;border:1px solid #262d3d;border-radius:8px;padding:10px 12px}
-footer{padding:12px 20px;color:#9aa3b5;font-size:13px;border-top:1px solid #262d3d} a{color:#8db8ff}
-@media(max-width:800px){main{grid-template-columns:1fr}aside{border:0}ol{grid-template-columns:1fr}.tabs{margin-left:0}}
+body{background:var(--sc-bg);color:var(--sc-fg);font:14px/1.45 var(--sc-family-sans)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;background:var(--sc-panel);border-bottom:1px solid var(--sc-line)}
+h1{font-size:22px;font-weight:600} h2{font-size:13px;font-weight:600;margin:16px 0 4px}
+.tag{border-radius:99px;padding:2px 10px;font-size:12px;font-weight:500}
+.tag,.warn{background:var(--sc-warn-soft);color:var(--sc-warn)}
+.tabs{margin-left:auto;display:flex;border:1px solid var(--sc-line);border-radius:var(--sc-radius-control);padding:2px;color:var(--sc-muted)}
+.tabs span{padding:4px 12px;border-radius:var(--sc-radius-control);font-size:13px;font-weight:500} .tabs .on{background:var(--sc-accent-soft);color:var(--sc-accent)}
+main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px 20px}
+aside,.stage,ol li{border:1px solid var(--sc-line);border-radius:var(--sc-radius-control)}
+aside{background:var(--sc-panel);padding:2px 16px 16px}
+ul{list-style:none} li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--sc-line)}
+li b{font-weight:600;font-variant-numeric:tabular-nums}
+small{display:inline-block;margin-left:6px;color:var(--sc-warn)}
+.warn{margin-top:16px;border-radius:var(--sc-radius-control);padding:10px 12px}
+.btn{display:inline-block;margin-top:8px;background:var(--sc-accent-solid);color:var(--sc-accent-solid-fg);border-radius:var(--sc-radius-control);padding:6px 12px;font-weight:500}
+.stage{padding:16px;background:var(--vis-stage)} svg{display:block;width:100%;max-height:70vh}
+ol{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:0 20px 16px;list-style-position:inside}
+ol li{display:list-item;background:var(--sc-panel);padding:10px 12px}
+footer{padding:12px 20px;color:var(--sc-muted);font-size:13px;border-top:1px solid var(--sc-line)} a{color:var(--sc-accent)}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}ol{grid-template-columns:1fr}.tabs{margin-left:0}}
+/* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */
+:root {
+  --sc-bg: #f3f6fb;
+  --sc-panel: #ffffff;
+  --sc-sunken: #f0f3f7;
+  --sc-hover: #eef3fa;
+  --sc-line: #b3bcc4;
+  --sc-line-strong: #8a9399;
+  --sc-fg: #2a2c2d;
+  --sc-fg-2: #35454c;
+  --sc-muted: #4f5b61;
+  --sc-faint: #626d73;
+  --sc-nav: #363839;
+  --sc-nav-2: #45484a;
+  --sc-nav-sub: #27292a;
+  --sc-nav-fg: #ffffff;
+  --sc-nav-muted: #b4b8ba;
+  --sc-accent: #0d5fc8;
+  --sc-accent-hover: #0b52ad;
+  --sc-accent-fg: #ffffff;
+  --sc-accent-soft: #e8f1fd;
+  --sc-accent-line: #b3d0f6;
+  --sc-accent-solid: #1171e4;
+  --sc-accent-solid-hover: #0c5fc4;
+  --sc-accent-solid-fg: #ffffff;
+  --sc-ok: #17703c;
+  --sc-ok-soft: #e3f4ea;
+  --sc-warn: #a35700;
+  --sc-warn-soft: #fdf0dd;
+  --sc-bad: #b32424;
+  --sc-bad-soft: #fde9e9;
+  --sc-bad-solid: #b32424;
+  --sc-info: #0a6a8a;
+  --sc-info-soft: #e0f2f8;
+  --sc-series-1: #257de0;
+  --sc-series-2: #00b894;
+  --sc-series-3: #f47230;
+  --sc-family-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sc-family-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --sc-radius-control: 4px;
+  --sc-radius-layer: 8px;
+  --sc-shadow: none;
+  --sc-shadow-lg: 0 10px 30px -10px rgb(30 40 50 / 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sc-series-1: #338ced;
+    --sc-series-2: #00a888;
+    --sc-series-3: #e76624;
+    --sc-bg: #17191b;
+    --sc-panel: #212426;
+    --sc-sunken: #1c1f21;
+    --sc-hover: #2a2e31;
+    --sc-line: #34383b;
+    --sc-line-strong: #464b4f;
+    --sc-fg: #e8eaeb;
+    --sc-fg-2: #c9cfd2;
+    --sc-muted: #9aa3a8;
+    --sc-faint: #939ca1;
+    --sc-nav: #101213;
+    --sc-nav-2: #24272a;
+    --sc-nav-sub: #1c1f22;
+    --sc-nav-fg: #f2f3f4;
+    --sc-nav-muted: #8d9498;
+    --sc-accent: #4b94f0;
+    --sc-accent-hover: #6aa8f3;
+    --sc-accent-fg: #06142a;
+    --sc-accent-soft: #172a44;
+    --sc-accent-line: #29497a;
+    --sc-accent-solid: #1a73e0;
+    --sc-accent-solid-hover: #1666d0;
+    --sc-accent-solid-fg: #ffffff;
+    --sc-ok: #4fcf83;
+    --sc-ok-soft: #12291c;
+    --sc-warn: #f2b13b;
+    --sc-warn-soft: #2d2311;
+    --sc-bad: #f37474;
+    --sc-bad-soft: #301717;
+    --sc-bad-solid: #c42b2b;
+    --sc-info: #5cc6e6;
+    --sc-info-soft: #102a33;
+    --sc-shadow: none;
+    --sc-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.65);
+  }
+}
+:root[data-theme="dark"] {
+  --sc-series-1: #338ced;
+  --sc-series-2: #00a888;
+  --sc-series-3: #e76624;
+  --sc-bg: #17191b;
+  --sc-panel: #212426;
+  --sc-sunken: #1c1f21;
+  --sc-hover: #2a2e31;
+  --sc-line: #34383b;
+  --sc-line-strong: #464b4f;
+  --sc-fg: #e8eaeb;
+  --sc-fg-2: #c9cfd2;
+  --sc-muted: #9aa3a8;
+  --sc-faint: #939ca1;
+  --sc-nav: #101213;
+  --sc-nav-2: #24272a;
+  --sc-nav-sub: #1c1f22;
+  --sc-nav-fg: #f2f3f4;
+  --sc-nav-muted: #8d9498;
+  --sc-accent: #4b94f0;
+  --sc-accent-hover: #6aa8f3;
+  --sc-accent-fg: #06142a;
+  --sc-accent-soft: #172a44;
+  --sc-accent-line: #29497a;
+  --sc-accent-solid: #1a73e0;
+  --sc-accent-solid-hover: #1666d0;
+  --sc-accent-solid-fg: #ffffff;
+  --sc-ok: #4fcf83;
+  --sc-ok-soft: #12291c;
+  --sc-warn: #f2b13b;
+  --sc-warn-soft: #2d2311;
+  --sc-bad: #f37474;
+  --sc-bad-soft: #301717;
+  --sc-bad-solid: #c42b2b;
+  --sc-info: #5cc6e6;
+  --sc-info-soft: #102a33;
+  --sc-shadow: none;
+  --sc-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.65);
+}
+/* LOOK:END */
 </style>
 </head>
 <body>

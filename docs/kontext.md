@@ -13,6 +13,13 @@ Editor, ähnlich wie Capture, möglichst Open Source und im Browser.
   fester Version einbinden. Kein Submodul, kein StageCraft-Plugin (das wäre ein eigener Dienst zum Einrichten).
 - Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert in eine Projektdatei.
 
+## Aussehen
+Vision sieht aus wie StageCraft. Farben, Schrift und Ecken kommen von dort (`apps/web/src/tokens.css`) und stehen als
+erzeugter Block `LOOK` in `public/index.html` (`node scripts/look.mjs sync ../Vision` in StageCraft); hier nicht von Hand
+ändern. `node scripts/look.mjs` meldet neue eigene Farben, Schriften, Größen und Ecken, auch im CI. Die Zeichenfläche bleibt
+in beiden Themen dunkel, ihre Farben heißen `--vis-*`. Regeln: `docs/06-frontend-design.md` in StageCraft.
+Wird aus der Seite eine TypeScript-App, wandert der Block in eine CSS-Datei; `block` und `scan` in `look.json` anpassen.
+
 ## Sync
 Die Liste sagt, was und wie viel, der Plan sagt, wo. Jedes Unterprojekt kann einen Plan bekommen.
 

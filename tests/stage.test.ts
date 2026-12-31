@@ -44,7 +44,7 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
   test(`Vorlage ${s.toUpperCase()}: Ton, Licht, Treppe und Steher stoßen nicht aneinander`, () => {
     for (const active of [0, 1]) {
       const p = load(s); p.choices![0].active = active;
-      const on = activeItems(p), solid = on.filter((i) => /^form_(azor|mac|wash|spot|blinder|arri)|dbtechnologies|gelaender_|treppe|nivtec_podest|hofkon_290_4_(\d|xhd)/.test(i.part)), b = solid.map((i) => ({ i, ...box(p, i) }));
+      const on = activeItems(p), solid = on.filter((i) => /^form_(azor|mac|wash|spot|blinder)|arri_650|dbtechnologies|gelaender_|treppe|nivtec_podest|hofkon_290_4_(\d|xhd)/.test(i.part)), b = solid.map((i) => ({ i, ...box(p, i) }));
       for (const x of b) for (const y of b) {
         if (x.i.id >= y.i.id || (x.i.part === y.i.part && x.i.part.startsWith("dbtechnologies_vio_l208")) || ["hofkon", "nivtec_gelaender_"].some((k) => x.i.part.startsWith(k) && y.i.part.startsWith(k))) continue;
         if ([x, y].some((k) => k.i.part.includes("vb_2x6")) && Math.hypot(x.i.pos[0] - y.i.pos[0], x.i.pos[2] - y.i.pos[2]) < 5) continue;   // Topteil sitzt im eigenen Bügel

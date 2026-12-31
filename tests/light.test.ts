@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Vector3 } from "three";
-import { colour, direction, kelvin, lamps, optics, panTilt, settings } from "../src/core/light.ts";
+import { colour, cut, direction, kelvin, lamps, optics, outline, panTilt, passed, settings, spread } from "../src/core/light.ts";
+import { jointMatrix } from "../src/core/joints.ts";
 import { readPlan, type Item, type Quat } from "../src/core/plan.ts";
 
 const text = readFileSync("public/vorlagen/buehne_l.json", "utf8"), plan = readPlan(text), azor = plan.parts.form_azor_s2, blinder = plan.parts.form_blinder;
@@ -31,6 +32,32 @@ test("Farbe: Mischung mal Farbrad, Glühlicht wird gedimmt wärmer", () => {
   assert.ok(colour(item({ color: "#ffffff", light: { wheel: 1 } }), azor)[2] < 0.01);
   const w = (dim: number) => { const c = colour(item({ color: "#ffffff", light: { dim } }, blinder.id), blinder); return c[2] / c[0]; };
   assert.ok(w(10) < w(100)); assert.ok(kelvin(3000)[2] < 0.6 && kelvin(9000)[0] < 1);
+});
+const arri = plan.parts.arri_650_plus, blades = (light: Item["light"]) => cut(item({ light }, arri.id), arri)!;
+test("ARRI 650 Plus: Zoom, Halogenlicht ohne Farbmischung, Torblenden", () => {
+  const o = optics(arri)!, s = settings(item({ light: { zoom: 90, doorUp: 400, kelvin: 9000 } }, arri.id), arri);
+  assert.ok(o.doors && o.tungsten && !o.mix && !o.cct); assert.deepEqual([s.zoom, s.doorUp, s.doorLeft, s.kelvin], [o.zoom[1], 180, 135, 0]);
+  const w = (dim: number) => { const c = colour(item({ light: { dim } }, arri.id), arri); return c[2] / c[0]; }; assert.ok(w(10) < w(50) && w(50) < w(100) && w(100) < 0.7);
+  assert.equal(cut(item(), azor), null); assert.equal(settings(item({ light: { doorUp: 10 } }), azor).doorUp, 135);
+});
+test("Torblenden begrenzen den Abstrahlwinkel je Seite", () => {
+  const open = spread(blades({ zoom: 53 })), up = blades({ zoom: 53, doorUp: 60 }), a = spread(up), b = spread(blades({ zoom: 53, doorUp: 30 }));
+  assert.ok(Math.abs(open.wide - 53) < 0.1 && Math.abs(open.high - 53) < 0.1);
+  assert.ok(Math.abs(a.wide - 53) < 0.1 && a.high < 45 && b.high < a.high, `${a.high} ${b.high}`);
+  // oben zu: Das Licht rutscht nach unten, der Umriss reicht oben nur bis zur Kante
+  assert.ok(passed(up).y < 0 && Math.abs(passed(up).x) < 1e-9); assert.ok(Math.max(...outline(up).map((p) => p[1])) <= up.at[0] + 1e-9);
+  // Rahmen um 90° im Uhrzeigersinn: Der obere Flügel steht rechts
+  const turned = blades({ zoom: 53, doorUp: 60, doorTurn: 90 }); assert.ok(passed(turned).x < 0 && Math.abs(passed(turned).y) < 1e-6);
+  const shut = blades({ doorUp: 0, doorDown: 0, doorLeft: 0, doorRight: 0 }); assert.equal(outline(shut).length, 0); assert.ok(passed(shut).share < 0.001);
+});
+test("Die Gelenke des Modells passen zu den Angaben im Licht", () => {
+  // Flügel in der eingestellten Lage: Die Spitze liegt auf der Kante, mit der das Licht gerechnet wird
+  const { rig, optics: o } = arri, back = o!.doors!.r / Math.tan((40 / 2) * Math.PI / 180);
+  for (const [k, side, sign] of [["doorUp", "oben", 1], ["doorDown", "unten", -1], ["doorLeft", "links", 1], ["doorRight", "rechts", -1]] as const) {
+    const j = rig!.doors![side], axis = side === "oben" || side === "unten" ? 1 : 0, c0 = rig!.lens.origin, L = o!.doors!.leaves[side].length, closed = new Vector3(...j.origin); closed.setComponent(axis, closed.getComponent(axis) - sign * L);
+    const tip = closed.applyMatrix4(jointMatrix({ ...j }, 70)), c = blades({ zoom: 40, [k]: 70 }), i = ["oben", "unten", "links", "rechts"].indexOf(side);
+    assert.ok(Math.abs((sign * (tip.getComponent(axis) - c0[axis])) / (tip.z - c0[2] + back) - c.at[i]) < 1e-6, side);
+  }
 });
 test("Lampen sind je Modell durchnummeriert", () => {
   const l = lamps(plan.items, plan.parts); assert.equal(l.length, 29);

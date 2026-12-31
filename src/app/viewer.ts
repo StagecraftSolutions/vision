@@ -4,12 +4,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { feet } from "../core/feet.ts";
-import { hitchBox, hitchOf, jointMatrix } from "../core/joints.ts";
+import { hitchBox, hitchOf } from "../core/joints.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
 import { frontTexture } from "./front.ts";
 import { Live } from "./live.ts";
 import { LOOK } from "../core/light.ts";
-import { aimLamp, blacken, device, FINISH, legs, shape } from "./shapes.ts";
+import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
 
 export type View = "live" | "3d" | "oben" | "vorn" | "seite";
 const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
@@ -188,7 +188,7 @@ export class Viewer {
   /** Stellt bewegliche Teile und die Anschlagart im Modell ein. Nicht gewählte Anschlagarten werden ausgehängt */
   private stance(o: Group) {
     const part = o.userData.part as Part | undefined, i = o.userData.stance as Pick<Item, "joints" | "hitch"> | undefined; if (!part || !i) return;
-    for (const j of part.motion ?? []) { const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, i.joints?.[j.id] ?? 0).decompose(n.position, n.quaternion, n.scale); n.position.divideScalar(1000); } }
+    for (const j of part.motion ?? []) setJoint(o, j, i.joints?.[j.id] ?? 0);
     if (!part.hitches) return;
     let all = o.userData.hitches as [Object3D, Object3D][] | undefined;
     if (!all) { all = []; o.traverse((n) => { if (n.userData.hitch) all!.push([n, n.parent!]); }); if (!all.length) return; o.userData.hitches = all; }
@@ -202,7 +202,7 @@ export class Viewer {
   private build(part: Part, finish?: string): Group {
     const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
     return o;
   }

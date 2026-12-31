@@ -1,7 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
-import { validLight, validLook, type Light, type Look, type Optics } from "./light.ts";
+import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
 export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number];
@@ -39,6 +39,8 @@ export const LAYERS: Record<Layer, string> = {
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
 export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
 
+export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
+
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
   id: string;
@@ -60,6 +62,8 @@ export interface Part {
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
   optics?: Optics;
+  /** Lampe mit Modell aus der Library: Gelenke für Pan, Tilt und Torblenden, dazu die Linse. Gezeichnet leuchtet sie waagerecht nach vorn */
+  rig?: Rig;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Beinachse ab Außenkante, nur Podeste */
@@ -159,7 +163,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

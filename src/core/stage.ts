@@ -86,7 +86,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     if (!legsAt.has(`${Math.round(x)}|${Math.round(z)}`)) put("nivtec_adapter_48", [x, DECK, z]);   // hier steht nach 4-2-2-1 kein Fuß
   }
 
-  // Licht. Alles hängt an unteren Gurten, Abstand zu den Traversenstößen mindestens 50 mm
+  // Licht. Frontlicht sind ARRI 650 Plus, der obere Flügel hält Rückwand und Dach dunkel. Alles hängt an unteren Gurten, Abstand zu den Traversenstößen mindestens 50 mm
   const high = Math.max(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), low = Math.min(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), midY = roof.parts.find((p) => Math.abs(p.pos[2] - c.mid) < 1 && p.article.startsWith("hofkon"))!.pos[1];
   for (let i = -4; i <= 4; i++) {
     const x = i * c.back, aura = i % 2 === 0;
@@ -97,7 +97,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     put(kind, [s * x, midY - CHORD, c.mid + CHORD], look[kind]);
   }
   for (const s of both) {
-    for (const x of c.arri) put("arri_l7c", [s * x, high - CHORD, front - CHORD], { color: "#ffffff", light: { dim: 45, kelvin: 3800 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
+    for (const x of c.arri) put("arri_650_plus", [s * x, high - CHORD, front - CHORD], { light: { dim: 90, zoom: 40, doorUp: 75 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
     for (const x of c.front) put("blinder", [s * x, high - CHORD, front + CHORD], { color: "#ffffff", light: { dim: 9 }, aim: [s * x * 1.2, 1500, front + 6000] });
   }
 
@@ -131,7 +131,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
     notes: [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",
-      "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Schäkel und C-Klammern der Lautsprecher.",
+      "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Lichtdaten der ARRI 650 Plus, Schäkel und C-Klammern der Lautsprecher.",
       "Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m Nutzlänge, durch die Traverse über beide Obergurte gelegt. Zwischen den vorderen Stehern und den Auslegern sitzen keine Eckaussteifungen.",
       "Füße nach der Nivtec-Regel 4-2-2-1. Geländer hinten und an den Seiten mit 1 m Lücke an der Treppe, je hinterer Ecke ein Eckverbinder. Die Aufbauanleitung verlangt zwei, die Zahl ist oben einstellbar.",
       "Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",

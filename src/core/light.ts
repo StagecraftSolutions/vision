@@ -17,7 +17,18 @@ export interface Optics {
   cct?: [number, number];
   /** Glühlicht: wird beim Dimmen wärmer */
   tungsten?: boolean;
+  /** Farbtemperatur der Glühlampe bei voller Leistung, wenn bekannt */
+  kelvin?: number;
+  doors?: Doors;
 }
+/** Torblenden vor der Linse, mm: Radius der Linse, Abstand der Scharniere von der Strahlmitte und je Flügel Abstand zur Linse und Länge */
+export interface Doors { r: number; offset: number; leaves: Record<Side, { gap: number; length: number }> }
+export type Side = "oben" | "unten" | "links" | "rechts";
+/** Links und rechts in Lichtrichtung gesehen */
+export const SIDES: Side[] = ["oben", "unten", "links", "rechts"];
+export const DOOR = { oben: "doorUp", unten: "doorDown", links: "doorLeft", rechts: "doorRight" } as const;
+/** Ganz aufgeklappt, in Grad */
+export const OPEN = 135;
 /** Einstellung einer Lampe. Alles ist freiwillig, ohne Angabe gilt: volle Helligkeit, kein Effekt. */
 export interface Light {
   /** 0 bis 100 % */
@@ -37,6 +48,8 @@ export interface Light {
   goboTurn?: number; goboSpin?: number;
   /** 0 = ohne, 1 = rund, 2 = linear */
   prism?: number; prismTurn?: number; prismSpin?: number;
+  /** Torblenden in Grad: 0 = zu, 90 = parallel zum Strahl. `doorTurn` dreht den Rahmen, in Lichtrichtung gesehen im Uhrzeigersinn */
+  doorUp?: number; doorDown?: number; doorLeft?: number; doorRight?: number; doorTurn?: number;
 }
 /** Bild der Live-Ansicht */
 export interface Look { haze: number; ambient: number; exposure: number; motion: boolean }
@@ -70,7 +83,7 @@ export const DEFAULT_COLOR = "#ffe2a6";
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Einstellung mit allen Werten, auf das Modell begrenzt */
 export function settings(i: Pick<Item, "light">, p: Part): Required<Light> {
-  const o = optics(p)!, l = i.light ?? {};
+  const o = optics(p)!, l = i.light ?? {}, door = (v?: number) => (o.doors ? clamp(v ?? OPEN, 0, 180) : OPEN);
   return {
     dim: clamp(l.dim ?? 100, 0, 100), strobe: o.strobe ? clamp(l.strobe ?? 0, 0, 10) : 0,
     pan: clamp(l.pan ?? 0, -o.pan, o.pan), tilt: clamp(l.tilt ?? 0, -o.tilt, o.tilt), zoom: clamp(l.zoom ?? p.beam!, ...o.zoom),
@@ -78,7 +91,57 @@ export function settings(i: Pick<Item, "light">, p: Part): Required<Light> {
     kelvin: o.cct ? (l.kelvin ? clamp(l.kelvin, ...o.cct) : 0) : 0,
     wheel: o.wheel ? clamp(l.wheel ?? 0, 0, WHEEL.length) : 0, gobo: o.gobos ? clamp(l.gobo ?? 0, 0, GOBOS.length) : 0, gobo2: o.statics ? clamp(l.gobo2 ?? 0, 0, STATICS.length) : 0,
     goboTurn: l.goboTurn ?? 0, goboSpin: clamp(l.goboSpin ?? 0, -180, 180), prism: o.prism ? clamp(l.prism ?? 0, 0, 2) : 0, prismTurn: l.prismTurn ?? 0, prismSpin: clamp(l.prismSpin ?? 0, -180, 180),
+    doorUp: door(l.doorUp), doorDown: door(l.doorDown), doorLeft: door(l.doorLeft), doorRight: door(l.doorRight), doorTurn: o.doors ? clamp(l.doorTurn ?? 0, -180, 180) : 0,
   };
+}
+
+/** Was die Torblenden übrig lassen. Alle Werte sind Steigungen, also Abstand von der Strahlmitte je Weg */
+export interface Cut {
+  /** Halber Öffnungswinkel der Linse */
+  core: number;
+  /** Je Flügel (Reihenfolge SIDES): wo das Licht halb abgeschattet ist und wie breit der weiche Rand nach jeder Seite ist */
+  at: number[]; soft: number[];
+  /** Drehung des Rahmens in Bogenmaß */
+  turn: number;
+  /** Abstand vom gedachten Ursprung des Strahls bis zur Spitze des längsten Flügels, mm */
+  reach: number;
+}
+/** Der Strahl kommt gedanklich aus einem Punkt hinter der Linse. Ein Flügel lässt durch, was an seiner Spitze und am Scharnier vorbeikommt */
+export function cut(i: Pick<Item, "light">, p: Part): Cut | null {
+  const d = optics(p)?.doors; if (!d) return null;
+  const s = settings(i, p), rad = Math.PI / 180, core = Math.tan((s.zoom / 2) * rad), back = d.r / core, at: number[] = [], soft: number[] = []; let reach = 0;
+  for (const side of SIDES) {
+    const { gap, length } = d.leaves[side], a = s[DOOR[side]] * rad, tip = back + gap + length * Math.sin(a), x = (d.offset - length * Math.cos(a)) / tip;
+    // Die Lichtquelle ist kein Punkt, daher ein weicher Rand: angenommen ein Fünftel der Linse
+    at.push(Math.min(x, d.offset / (back + gap))); soft.push((d.r * 0.2) / tip); reach = Math.max(reach, tip);
+  }
+  return { core, at, soft, turn: s.doorTurn * rad, reach };
+}
+/** Richtung „nach oben“ und „nach rechts“ des Blendenrahmens, x nach rechts und y nach oben in Lichtrichtung gesehen */
+const axes = (c: Cut) => [[Math.sin(c.turn), Math.cos(c.turn)], [Math.cos(c.turn), -Math.sin(c.turn)]];
+/** Umriss des Lichts in Steigungen, x nach rechts und y nach oben in Lichtrichtung gesehen. Leer, wenn nichts durchkommt */
+export function outline(c: Cut, n = 48): [number, number][] {
+  let poly = Array.from({ length: n }, (_, k) => [c.core * Math.cos((k / n) * 2 * Math.PI), c.core * Math.sin((k / n) * 2 * Math.PI)] as [number, number]);
+  const [u, r] = axes(c);
+  [u, u.map((x) => -x), r.map((x) => -x), r].forEach((a, k) => {
+    const over = (q: number[]) => q[0] * a[0] + q[1] * a[1] - c.at[k];
+    poly = poly.flatMap((q, j) => { const b = poly[(j + 1) % poly.length], x = over(q), y = over(b), mid = [q[0] + ((b[0] - q[0]) * x) / (x - y), q[1] + ((b[1] - q[1]) * x) / (x - y)] as [number, number]; return [...(x <= 0 ? [q] : []), ...(x * y < 0 ? [mid] : [])]; });
+  });
+  return poly.length > 2 ? poly : [];
+}
+/** Anteil des Lichts, der durchkommt, und seine Mitte in Steigungen */
+export function passed(c: Cut, n = 24): { share: number; x: number; y: number } {
+  const [u, r] = axes(c); let all = 0, sum = 0, sx = 0, sy = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = ((i + 0.5) / n) * 2 - 1, y = ((j + 0.5) / n) * 2 - 1, w = Math.exp(-1.9 * (x * x + y * y)); if (x * x + y * y > 1) continue;
+    const v = (x * u[0] + y * u[1]) * c.core, h = (x * r[0] + y * r[1]) * c.core, k = [v, -v, -h, h].reduce((q, z, m) => q * clamp((c.at[m] + c.soft[m] - z) / (2 * c.soft[m]), 0, 1), w); all += w; sum += k; sx += k * x; sy += k * y;
+  }
+  return { share: sum / all, x: sum ? (sx / sum) * c.core : 0, y: sum ? (sy / sum) * c.core : 0 };
+}
+/** Öffnungswinkel in Grad, quer und längs zum Blendenrahmen */
+export function spread(c: Cut): { wide: number; high: number } {
+  const half = c.at.map((x) => (Math.atan(Math.min(x, c.core)) * 180) / Math.PI);
+  return { wide: Math.max(0, half[2] + half[3]), high: Math.max(0, half[0] + half[1]) };
 }
 
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -90,10 +153,12 @@ export function kelvin(k: number): Vec3 {
   ].map((x) => linear(clamp(x, 0, 255) / 255)), m = Math.max(...c);
   return c.map((x) => x / m) as Vec3;
 }
+/** Glühlicht, wie eine auf 4.500 K eingestellte Kamera es sieht: warm, aber nicht orange. Gedimmt sinkt die Temperatur */
+function glow(full: number, dim: number): Vec3 { const a = kelvin(full * (0.6 + 0.4 * (dim / 100) ** 0.5)), w = kelvin(4500), c = a.map((x, k) => x / w[k]), m = Math.max(...c); return c.map((x) => x / m) as Vec3; }
 /** Lichtfarbe aus Mischung, Farbrad und Temperatur, linear 0 bis 1 */
 export function colour(i: Pick<Item, "light" | "color">, p: Part): Vec3 {
-  const o = optics(p)!, s = settings(i, p), out = hex(i.color ?? DEFAULT_COLOR);
-  for (const c of [s.wheel ? hex(WHEEL[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
+  const o = optics(p)!, s = settings(i, p), out = hex(i.color ?? (o.tungsten ? "#ffffff" : DEFAULT_COLOR));
+  for (const c of [s.wheel ? hex(WHEEL[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten && o.kelvin ? glow(o.kelvin, s.dim) : o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
   return out;
 }
 
@@ -120,7 +185,7 @@ export function lamps(items: Item[], parts: Plan["parts"]): { item: Item; part: 
 }
 
 const WHOLE = { wheel: WHEEL.length, gobo: GOBOS.length, gobo2: STATICS.length, prism: PRISMS.length - 1 };
-const KEYS = new Set(["dim", "strobe", "pan", "tilt", "zoom", "focus", "iris", "frost", "kelvin", "goboTurn", "goboSpin", "prismTurn", "prismSpin", ...Object.keys(WHOLE)]);
+const KEYS = new Set(["dim", "strobe", "pan", "tilt", "zoom", "focus", "iris", "frost", "kelvin", "goboTurn", "goboSpin", "prismTurn", "prismSpin", "doorTurn", ...Object.values(DOOR), ...Object.keys(WHOLE)]);
 /** Prüft Angaben aus einer Plandatei */
 export const validLight = (l: unknown): l is Light => !!l && typeof l === "object" && !Array.isArray(l) && Object.entries(l).every(([k, v]) => KEYS.has(k) && Number.isFinite(v) && (!(k in WHOLE) || (Number.isInteger(v) && v >= 0 && v <= WHOLE[k as keyof typeof WHOLE])));
 export const validLook = (l: Look) => !!l && [l.haze, l.ambient].every((x) => Number.isFinite(x) && x >= 0 && x <= 100) && Number.isFinite(l.exposure) && Math.abs(l.exposure) <= 5 && typeof l.motion === "boolean";

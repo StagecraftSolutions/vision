@@ -1,6 +1,7 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
 import type { Clamp, Dock, Hitch, Joint, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import type { Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
 
@@ -19,6 +20,7 @@ export interface Article {
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
   motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: unknown[] | null;
+  beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;
   hitches?: { id: string; name: string; loadKg?: number; clamps?: Clamp[]; hang: Hang[] }[] | null;
 }
 
@@ -53,6 +55,19 @@ function rackSize(a: Article): (number | null | undefined)[] {
   return a.kind !== "device19" && a.kind !== "device" || !r ? [] : r.mount === "rack" ? [482.6, r.units ? Math.round(r.units * 444.5 - 8) / 10 : null, r.depth] : [r.width ?? part, r.height ?? (part ? 41 : null), r.depth];
 }
 
+const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint;
+/** Scheinwerfer: Lichtdaten und Gelenke aus dem Feld `beam`. Ohne die Gelenke `drehung` und `neigung` bleibt er ein Teil ohne Licht */
+function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
+  const b = a.beam, find = (id?: string) => { const j = a.motion?.find((x) => x.id === id); return j && joint(j); }, pan = find("drehung"), tilt = find("neigung"); if (!b || !pan || !tilt) return null;
+  const [lo, hi] = b.angle, r = b.lens.d / 2, leaves = b.doors?.leaves.map((l) => ({ ...l, joint: find(l.part)! })) ?? [], turn = find(b.doors?.part), full = leaves.length === 4 && leaves.every((l) => l.joint);
+  const each = <T>(f: (l: (typeof leaves)[number]) => T) => Object.fromEntries(leaves.map((l) => [l.side, f(l)])) as Record<Side, T>;
+  return {
+    beam: Math.round((lo + hi) / 2),
+    optics: { lm: b.lumens ?? 6000, zoom: [lo, hi], edge: b.edge === "hard" ? "hart" : "weich", pan: 180, tilt: 110, ...(b.source === "halogen" ? { tungsten: true, ...(b.kelvin ? { kelvin: b.kelvin } : {}) } : {}), ...(full ? { doors: { r, offset: b.doors!.offset, leaves: each((l) => ({ gap: l.joint.origin[2] - b.lens.origin[2], length: l.length })) } } : {}) },
+    rig: { pan, tilt, lens: { origin: b.lens.origin, r }, ...(full && turn ? { turn } : {}), ...(full ? { doors: each((l) => l.joint) } : {}) },
+  };
+}
+
 export function fromArticle(a: Article): Part | null {
   if (!placeable(a)) return null;
   // Fehlen Maße, zählt die Ausdehnung des 3D-Modells
@@ -64,8 +79,8 @@ export function fromArticle(a: Article): Part | null {
     ...(deck && frame === "frame-nivtec" ? [-1, 1].flatMap((s) => [-1, 1].map((t) => hole(`ecke${s}${t}`, s * (w / 2 - inset), t * (d / 2 - inset), 1))) : []),
     ...(post ? [hole("a", -post, 0, -1), hole("b", post, 0, -1)] : [])];
   // Bewegung übernimmt Vision bei Teilen mit Klammern: Aussteifungen, Planenträger, Schwenkbügel. Ketten, Schwanenhälse und Kugelgelenke folgen
-  const motion = a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
-    ? a.motion.map(({ id, name, type, parent, origin, axis, min, max, step, zero }) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint) : null;
+  const light = lampOf(a), motion = !light && a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
+    ? a.motion.map(joint) : null;
   const hitches = a.hitches?.map((k): Hitch => ({ id: k.id, name: k.name, ...(k.loadKg ? { loadKg: k.loadKg } : {}), clamps: k.clamps ?? [], docks: hangDocks(k.hang) }));
   const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
   return {
@@ -74,8 +89,8 @@ export function fromArticle(a: Article): Part | null {
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}),
-    origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }
 

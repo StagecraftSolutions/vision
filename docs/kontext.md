@@ -12,6 +12,9 @@ Editor, ähnlich wie Capture, möglichst Open Source und im Browser.
 Vorbilder für die Bedienung, nicht für das Aussehen: Capture (Traversen in orthografischen Ansichten einrasten, Live-Bild
 neben dem Plan), Fusion 360 (genaue Maße, bewegliche Verbindungen), Vectorworks (Ebenen, Pläne zum Ausgeben).
 
+## Bausteine
+Komponente, Baugruppe, Design und Raum, dazu die geprüften CAD-Projekte: [bausteine.md](bausteine.md).
+
 ## Aufbau (Vorschlag)
 - TypeScript und three.js. Kern (Viewer, Editor, Abgleich) als Paket, das die eigenständige App und StageCraft mit
   fester Version einbinden. Kein Submodul, kein StageCraft-Plugin (das wäre ein eigener Dienst zum Einrichten).

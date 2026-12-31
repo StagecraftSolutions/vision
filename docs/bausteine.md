@@ -1,0 +1,41 @@
+# Bausteine: Komponente, Baugruppe, Design, Raum
+
+Stand 31.12.2026. Vision soll Schritt für Schritt zu einem CAD für Veranstaltungstechnik wachsen. Grundlage bleibt
+Vision selbst (TypeScript, three.js).
+
+## Vier Ebenen
+
+| Ebene | Was sie ist | Beispiele | Stand heute |
+|---|---|---|---|
+| Komponente | ein einzelnes Teil, aus der Library oder selbst angelegt | Lampe, Traversenstück, Podest, Rackblende | Library-Teile und eingebaute Formen (`Part`), selbst angelegte fehlen |
+| Baugruppe | mehrere Komponenten, als Ganzes benannt, gesetzt und wiederverwendet | Rack, Traversensystem, Podestkombination | Teile lassen sich verbunden bewegen, speichern und wiederverwenden fehlt |
+| Design | Anordnung von Komponenten und Baugruppen in einem Raum | Bühne mit Dach, Licht und Ton | das ist der heutige Plan (`Plan`) |
+| Raum | wird von außen geladen und bringt eigene Gegebenheiten mit | 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | nur Länge × Breite × Höhe, `room.source` ist vorbereitet |
+
+## Komponenten selbst anlegen
+- Einfache Teile nach Maß erzeugt Vision selbst, zum Beispiel eine Rackblende mit Höheneinheiten und Ausschnitten.
+- Kompliziertere Teile werden in einem CAD konstruiert (SolidCraft, Fusion) und als 3D-Datei importiert.
+- Offen: wo eigene Komponenten liegen (nur im Plan, lokaler Ordner, StageCraft, Beitrag zur Library) und welche
+  Formate zuerst gehen (Vorschlag: glTF, STEP später).
+
+## Baugruppen
+- Vorschlag: Eine Baugruppe hat eigene Verbindungspunkte (die freien ihrer Teile) und rastet wie ein einzelnes Teil ein.
+- In der Materialliste zählen weiter ihre Komponenten.
+- Offen: Ändern sich gesetzte Baugruppen mit, wenn man die Vorlage ändert?
+
+## Raum aus der Venue-Spec
+- Der Raum ist Grundlage, nicht Material: Seine Traversen und Flugpunkte zählen nicht in die Materialliste.
+- Flugpunkte und Traversen des Raums lassen sich auswählen. Teile rasten dort ein, wie heute an `docks` und `rails`
+  ([andocken.md](andocken.md)).
+- Offen: Format des 3D-Modells und der Angaben zu Flugpunkten (Lage, Traglast) in StageCraft. Noch nicht geprüft.
+
+## Geprüfte CAD-Projekte (31.12.2026)
+- [CADCraft](https://github.com/storytold/cadcraft) (ArtCraft): 2D-Zeichnen in der Art von AutoCAD, 3D fast noch
+  nicht vorhanden. Passt nicht.
+- [SolidCraft](https://github.com/tangency-labs/solidcraft) (Tangency Labs, nicht ArtCraft): parametrische Teile wie
+  in Fusion, eigener Geometriekern in Rust, läuft auch im Browser, MIT oder Apache-2.0. Seit Oktober 2026, ändert sich
+  sehr schnell. **Nicht als Basis**, weil Einrasten, Library, Materialliste, Licht und Venue-Räume dort neu gebaut
+  werden müssten.
+- Möglich für später: SolidCraft als Editor für einzelne Teile einbetten (`?embed=editor`,
+  [Browser-API](https://github.com/tangency-labs/solidcraft/blob/main/docs/browser-api.md)). Laut deren Doku, nicht
+  getestet.

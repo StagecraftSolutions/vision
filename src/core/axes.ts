@@ -99,7 +99,8 @@ export function hungBy(id: string, items: Item[], parts: Parts, all = mates(item
     const f = byId.get(e.item)!; if (!parts[f.part].motion?.some((j) => j.id === e.part && j.type === "slide")) continue;
     if (worldDocks([f], parts).find((d) => d.dock.id === e.id)!.axis.y < 0) continue;
     const ids = new Set([f.id]), todo = [f.id]; let loop = false;
-    for (let x; (x = todo.pop());) for (const k of all) { if (k === m) continue; const o = k.a.item === x ? k.b.item : k.b.item === x ? k.a.item : null; if (!o || ids.has(o)) continue; if (o === up.item) { loop = true; continue; } ids.add(o); todo.push(o); }
+    for (let x; (x = todo.pop());) for (const k of all) { if (k === m || (k.system === "hang" && k.at.distanceToSquared(m.at) < 4)) continue;   // am Rand liegen das wählbare und ein festes Loch übereinander
+      const o = k.a.item === x ? k.b.item : k.b.item === x ? k.a.item : null; if (!o || ids.has(o)) continue; if (o === up.item) { loop = true; continue; } ids.add(o); todo.push(o); }
     if (loop || !ids.has(id)) continue;
     let kg = 0, open = 0; const center = new Vector3();
     for (const x of ids) { const i = byId.get(x)!, p = parts[i.part], { min, max } = extent(p); if (!p.weightKg) { open++; continue; } kg += p.weightKg; center.addScaledVector(v(min).add(v(max)).multiplyScalar(0.5).applyMatrix4(matrix(i)), p.weightKg); }

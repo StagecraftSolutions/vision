@@ -3,6 +3,7 @@
 
 import type { Imported } from "./rackfile.ts";
 import { validFace, type Face } from "./panel.ts";
+import type { Sound } from "./sound.ts";
 import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
@@ -28,7 +29,9 @@ export interface Dock {
 /** Klammer: Mitte und Richtung des Rohrs, das sie greift */
 export interface Clamp { id: string; system: string; origin: Vec3; along: Vec3; part?: string }
 /** Bewegliches Teil aus der Library: schieben in mm oder drehen in Grad, 0 ist die gezeichnete Lage */
-export interface Joint { id: string; name: string; type: "slide" | "hinge"; parent?: string; origin: Vec3; axis: Vec3; min: number; max: number; step?: number; zero?: number; drive?: string }
+export interface Joint { id: string; name: string; type: "slide" | "hinge"; parent?: string; origin: Vec3; axis: Vec3; min: number; max: number; step?: number; zero?: number; drive?: string;
+  /** Bezeichnung nummerierter Rasten: „Loch“ ergibt Loch 1 bei `min` */
+  label?: string }
 /** Kette zwischen zwei Punkten, gezeichnet in der aktuellen Länge */
 export interface Strand { d: number; from: { origin: Vec3; part?: string }; to: { origin: Vec3; part?: string } }
 /** Feste Verbindung: eigener Punkt, anderes Objekt, Punkt dort (Verbindungspunkt, Klammer oder Rohr). Bewegungsachsen bleiben frei */
@@ -102,6 +105,8 @@ export interface Part {
   optics?: Optics;
   /** Lampe mit Modell aus der Library: Gelenke für Pan, Tilt und Torblenden, dazu die Linse. Gezeichnet leuchtet sie waagerecht nach vorn */
   rig?: Rig;
+  /** Lautsprecher: Abstrahlung laut Datenblatt */
+  sound?: Sound;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Beinachse ab Außenkante, nur Podeste */
@@ -175,6 +180,8 @@ export interface Plan {
   look?: Look;
   /** Aus der Rack-Manufaktur übernommen */
   imported?: Imported;
+  /** Publikum für die Lautsprecherberechnung: Anfang und Ende in m ab dem Array, Ohrhöhe in m. Ohne Angabe schätzt Vision */
+  listen?: { from: number; to: number; ear: number };
   /** Hinweise und Annahmen, immer sichtbar */
   notes?: string[];
 }
@@ -227,6 +234,7 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.imported !== undefined && ![p.imported?.app, p.imported?.id, p.imported?.updated, p.imported?.at].every((x) => typeof x === "string")) throw new Error("Der Plan enthält eine unlesbare Herkunft.");
+  if (p.listen !== undefined && !([p.listen?.from, p.listen?.to, p.listen?.ear].every((x) => Number.isFinite(x) && x >= 0) && p.listen.to > p.listen.from)) throw new Error("Der Plan enthält eine unlesbare Publikumsfläche.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
 }
@@ -244,7 +252,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

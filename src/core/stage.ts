@@ -17,6 +17,7 @@ const SHACKLE = "greenpin_g4161_2000";
 const STEELFLEX = "safetex_sx_steel_020_1m";
 /** In Schwarz ausgeführt: Traversen, Eckaussteifungen, Doppelschellen */
 const BLACK = /^(hofkon_290_4|hof_eckaussteifung|globaltruss_8231_b)/, CHORD = 120;
+const MID = { wash: "cameo_zenit_w300", spot: "cameo_auro_spot_z300", blinder: "fos_blinder_uno_pro" };
 const S = {
   m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -500, right: [850, 0, 1850], mid: -311, back: 700,
     midRow: [["wash", 2900], ["spot", 2200], ["blinder", 1500], ["wash", 700]], arri: [2600, 900], front: [1800], subs: [700, 2100], line: 4, tops: 1 },
@@ -106,15 +107,15 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   const high = Math.max(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), low = Math.min(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), midY = roof.parts.find((p) => Math.abs(p.pos[2] - c.mid) < 1 && p.article.startsWith("hofkon"))!.pos[1];
   for (let i = -4; i <= 4; i++) {
     const x = i * c.back, aura = i % 2 === 0;
-    put(aura ? "mac_aura" : "azor_s2", [x, low - CHORD, corner[2] + CHORD], aura ? { color: "#1f4dff", aim: [x * 0.9, DECK, 0], light: { zoom: 24 } } : { color: "#cfe4ff", aim: [x * 1.15, DECK, Z * 0.45], light: { dim: 70, zoom: 15, gobo: 2 } });
+    put(aura ? "martin_mac_aura" : "cameo_azor_s2", [x, low - CHORD, corner[2] + CHORD], aura ? { color: "#1f4dff", aim: [x * 0.9, DECK, 0], light: { zoom: 24 } } : { color: "#cfe4ff", aim: [x * 1.15, DECK, Z * 0.45], light: { dim: 70, zoom: 15, gobo: 2 } });
   }
   for (const s of both) for (const [kind, x] of c.midRow) {
-    const look: Record<string, Partial<Item>> = { wash: { color: "#ff2f8f", aim: [s * x * 0.85, DECK, -Z * 0.4], light: { dim: 80, zoom: 30 } }, spot: { color: "#ffffff", aim: [s * x * 0.35, DECK, -Z * 0.2], light: { dim: 60, zoom: 18, gobo: 3 } }, blinder: { color: "#ffffff", aim: [s * x * 1.2, 1500, front + 6000], light: { dim: 9 } } };
-    put(kind, [s * x, midY - CHORD, c.mid + CHORD], look[kind]);
+    const look: Record<string, Partial<Item>> = { wash: { color: "#ff2f8f", aim: [s * x * 0.85, DECK, -Z * 0.4], light: { dim: 80 } }, spot: { aim: [s * x * 0.35, DECK, -Z * 0.2], light: { dim: 60, zoom: 18, gobo: 3 } }, blinder: { aim: [s * x * 1.2, 1500, front + 6000], light: { dim: 12 } } };
+    put(MID[kind], [s * x, midY - CHORD, c.mid + CHORD], look[kind]);
   }
   for (const s of both) {
     for (const x of c.arri) put("arri_650_plus", [s * x, high - CHORD, front - CHORD], { light: { dim: 70, zoom: 40, doorUp: 75 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
-    for (const x of c.front) put("blinder", [s * x, high - CHORD, front + CHORD], { color: "#ffffff", light: { dim: 9 }, aim: [s * x * 1.2, 1500, front + 6000] });
+    for (const x of c.front) put(MID.blinder, [s * x, high - CHORD, front + CHORD], { light: { dim: 12 }, aim: [s * x * 1.2, 1500, front + 6000] });
   }
 
   // Ton: Bässe immer, an den Auslegern entweder Line-Array oder Topteile

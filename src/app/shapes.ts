@@ -63,9 +63,17 @@ function lamp(p: Part, kind: Shape): Group {
 /** Setzt Linse und Lichtkegel in das Lampenmodell der Library. Die Gruppe `tilt` sitzt im Drehpunkt und leuchtet wie bei den eigenen Formen nach -y */
 export function mountLamp(body: Object3D, p: Part) {
   const rig = p.rig, node = rig && body.getObjectByName(rig.tilt.id); if (!rig || !node) return;
-  const tilt = new Group(), out = rig.lens.origin[2] - rig.tilt.origin[2] + 2, lens = new Mesh(new CylinderGeometry(rig.lens.r, rig.lens.r, 1, 40).translate(0, -out, 0), LENS), beam = new Mesh(BEAM_SHAPE, BEAM);
+  const tilt = new Group(), out = rig.lens.origin[2] - rig.tilt.origin[2] + 2, glow = shining(node), lens = new Mesh(new CylinderGeometry(rig.lens.r, rig.lens.r, 1, 40).translate(0, -out, 0), LENS), beam = new Mesh(BEAM_SHAPE, BEAM);
   tilt.name = "tilt"; tilt.rotation.x = -Math.PI / 2; tilt.scale.setScalar(0.001); tilt.position.set(...rig.tilt.origin).multiplyScalar(0.001);
   lens.name = "lens"; lens.userData = { r: rig.lens.r, out }; beam.name = "beam"; beam.position.y = -out; beam.raycast = () => {}; tilt.add(lens, beam); node.add(tilt);
+  // Leuchten sollen die gezeichneten Linsen und Felder, 1 mm davor. Hat das Modell keine, bleibt die runde Scheibe
+  if (glow) { body.updateMatrixWorld(true); let g = GLOW.get(glow.geometry); if (!g) GLOW.set(glow.geometry, (g = glow.geometry.clone().applyMatrix4(tilt.matrixWorld.clone().invert().multiply(glow.matrixWorld)).translate(0, -1, 0))); lens.geometry = g; }
+}
+const GLOW = new WeakMap<BufferGeometry, BufferGeometry>();
+/** Leuchtende Fläche im Library-Modell, erkennbar am Material */
+function shining(node: Object3D): Mesh | null {
+  const all = new Map<string, Mesh>(); node.traverse((x) => { const m = x as Mesh; if (m.isMesh && !Array.isArray(m.material)) all.set(m.material.name, m); });
+  return all.get("linse_led") ?? all.get("led") ?? all.get("linse") ?? null;
 }
 /** Stellt ein Gelenk im Library-Modell ein. Das Modell rechnet in Metern, die Gelenke in mm */
 export function setJoint(o: Object3D, j: Joint, value: number) {
@@ -105,7 +113,7 @@ export function shape(p: Part): Group {
     const x = new Vector3(1, 0, 0), geo = (m.arms ?? []).flatMap((a) => trussRun(-TRUSS.chord, p.docks[0].origin.reduce((s, v) => Math.max(s, Math.abs(v)), 0)).map((t) => t.applyQuaternion(new Quaternion().setFromUnitVectors(x, new Vector3(...a)))));
     g.add(new Mesh(mergeGeometries(geo), ALU));
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
-  else if (p.rig) g.add(lamp(p, "lamp"));   // bis das Modell geladen ist und ohne Netz
+  else if (p.rig) g.add(lamp(p, p.rig.pan.max > 180 ? "movinghead" : "lamp"));   // bis das Modell geladen ist und ohne Netz
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
   else if (m?.shape === "shackle") {   // Bügel oben in der Schlinge, Bolzen unten durch das Loch
     const y = e.min[1] + 12, r = 36, bow: Vec3[] = [[r, y, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [r * Math.cos((k / 8) * Math.PI), 7 - r + r * Math.sin((k / 8) * Math.PI), 0] as Vec3), [-r, y, 0]];

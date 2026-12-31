@@ -6,7 +6,7 @@ import { colour, cut, direction, kelvin, lamps, optics, outline, panTilt, passed
 import { jointMatrix } from "../src/core/joints.ts";
 import { readPlan, type Item, type Quat } from "../src/core/plan.ts";
 
-const text = readFileSync("public/vorlagen/buehne_l.json", "utf8"), plan = readPlan(text), azor = plan.parts.form_azor_s2, blinder = plan.parts.form_blinder;
+const text = readFileSync("public/vorlagen/buehne_l.json", "utf8"), plan = readPlan(text), azor = plan.parts.cameo_azor_s2, blinder = plan.parts.fos_blinder_uno_pro, spot = plan.parts.cameo_auro_spot_z300, wash = plan.parts.cameo_zenit_w300;
 const item = (more: Partial<Item> = {}, part = azor.id): Item => ({ id: "x", part, pos: [0, 4000, 0], rot: [0, 0, 0, 1], ...more });
 
 test("Kopfstellung trifft den Zielpunkt, auch bei gedrehter Lampe", () => {
@@ -23,9 +23,17 @@ test("Ohne Zielpunkt gilt Pan und Tilt, begrenzt auf das Modell", () => {
 test("Eine Lampe kann nur, was ihr Modell hat", () => {
   const all = { dim: 250, zoom: 2, gobo: 3, iris: 20, prism: 1, wheel: 2, kelvin: 3200, strobe: 99 };
   const a = settings(item({ light: all }), azor), b = settings(item({ light: all }, blinder.id), blinder);
-  assert.deepEqual([a.dim, a.zoom, a.gobo, a.iris, a.prism, a.wheel, a.kelvin, a.strobe], [100, 5, 3, 100, 1, 2, 0, 10]);
-  assert.deepEqual([b.zoom, b.gobo, b.prism, b.wheel, b.strobe], [60, 0, 0, 0, 0]);
+  assert.deepEqual([a.dim, a.zoom, a.gobo, a.iris, a.prism, a.wheel, a.kelvin, a.strobe], [100, 4.8, 3, 20, 1, 2, 0, 10]);
+  assert.deepEqual([b.zoom, b.gobo, b.prism, b.wheel, b.strobe], [60, 0, 0, 0, 10]);
+  assert.equal(settings(item({ light: { gobo: 8, gobo2: 11 } }, spot.id), spot).gobo, 6); assert.equal(optics(spot)!.colors!.length, 8);
   assert.equal(optics(plan.parts.nivtec_podest_200x100), null);
+});
+test("Lampen aus der Library: Wege aus den Gelenken, Weiß ohne Farbmischung", () => {
+  assert.deepEqual([optics(azor)!.pan, optics(azor)!.tilt, optics(azor)!.low], [270, 135, undefined]);
+  // ZENIT W300: 100° nach vorn, 55° zurück. ARRI höchstens 80° aus der Waagerechten
+  assert.deepEqual([-90, 0, 120].map((tilt) => settings(item({ light: { tilt } }, wash.id), wash).tilt), [-55, 0, 100]);
+  assert.equal(panTilt(item({ aim: [0, 0, 0] }, "arri_650_plus"), plan.parts.arri_650_plus, new Vector3(0, 4000, 0)).tilt, 10);
+  const c = colour(item({ color: "#ff0000" }, spot.id), spot); assert.ok(c[2] > 0.99 && c[0] > 0.3 && c[0] < 0.9);   // Farbwunsch zählt nicht, das Weiß ist kühl
 });
 test("Farbe: Mischung mal Farbrad, Glühlicht wird gedimmt wärmer", () => {
   assert.deepEqual(colour(item({ color: "#ffffff" }), azor), [1, 1, 1]);

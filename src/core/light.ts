@@ -4,8 +4,7 @@ import type { Item, Part, Plan, Vec3 } from "./plan.ts";
 
 /** Fähigkeiten eines Modells. Nur was hier steht, bietet die Oberfläche an. */
 export interface Optics {
-  /** Lichtstrom in Lumen */
-  /** Zwei Werte: beim kleinsten und beim größten Zoom */
+  /** Lichtstrom in Lumen. Zwei Werte: beim kleinsten und beim größten Zoom */
   lm: number | [number, number];
   /** Kleinster und größter Öffnungswinkel in Grad */
   zoom: [number, number];
@@ -13,12 +12,18 @@ export interface Optics {
   edge: "hart" | "weich";
   /** Schwenken und Neigen, jeweils in beide Richtungen, in Grad */
   pan: number; tilt: number;
+  /** Untere Grenze der Neigung, wenn sie nicht `-tilt` ist */
+  low?: number;
   mix?: boolean; wheel?: boolean; gobos?: boolean; statics?: boolean; prism?: boolean; iris?: boolean; frost?: boolean; strobe?: boolean;
   /** Farbtemperatur in Kelvin */
   cct?: [number, number];
   /** Glühlicht: wird beim Dimmen wärmer */
   tungsten?: boolean;
-  /** Farbtemperatur der Glühlampe bei voller Leistung, wenn bekannt */
+  /** Farbrad ab dem ersten Platz nach „offen“: Name und ungefähre Farbe. Ohne Angabe gilt WHEEL */
+  colors?: [string, string][];
+  /** Anzahl der Motive im ersten und zweiten Goborad, höchstens so viele wie GOBOS und STATICS */
+  motifs?: [number, number];
+  /** Eigenes Weiß der Lampe in Kelvin, wenn sie keine Farben mischt */
   kelvin?: number;
   doors?: Doors;
 }
@@ -80,6 +85,9 @@ export function optics(p: Part): Optics | null {
   return p.optics ?? KNOWN[p.id] ?? { lm: 6000, zoom: [p.beam, p.beam], edge: "weich", pan: 180, tilt: 90, mix: true };
 }
 
+/** Plätze im Farbrad ohne „offen“ */
+export const wheelOf = (o: Optics) => o.colors ?? WHEEL;
+export const lowest = (o: Optics) => o.low ?? -o.tilt;
 export const DEFAULT_COLOR = "#ffe2a6";
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Einstellung mit allen Werten, auf das Modell begrenzt */
@@ -87,10 +95,10 @@ export function settings(i: Pick<Item, "light">, p: Part): Required<Light> {
   const o = optics(p)!, l = i.light ?? {}, door = (v?: number) => (o.doors ? clamp(v ?? OPEN, 0, 180) : OPEN);
   return {
     dim: clamp(l.dim ?? 100, 0, 100), strobe: o.strobe ? clamp(l.strobe ?? 0, 0, 10) : 0,
-    pan: clamp(l.pan ?? 0, -o.pan, o.pan), tilt: clamp(l.tilt ?? 0, -o.tilt, o.tilt), zoom: clamp(l.zoom ?? p.beam!, ...o.zoom),
+    pan: clamp(l.pan ?? 0, -o.pan, o.pan), tilt: clamp(l.tilt ?? 0, lowest(o), o.tilt), zoom: clamp(l.zoom ?? p.beam!, ...o.zoom),
     focus: o.gobos ? clamp(l.focus ?? 100, 0, 100) : 100, iris: o.iris ? clamp(l.iris ?? 100, 5, 100) : 100, frost: o.frost ? clamp(l.frost ?? 0, 0, 100) : 0,
     kelvin: o.cct ? (l.kelvin ? clamp(l.kelvin, ...o.cct) : 0) : 0,
-    wheel: o.wheel ? clamp(l.wheel ?? 0, 0, WHEEL.length) : 0, gobo: o.gobos ? clamp(l.gobo ?? 0, 0, GOBOS.length) : 0, gobo2: o.statics ? clamp(l.gobo2 ?? 0, 0, STATICS.length) : 0,
+    wheel: o.wheel ? clamp(l.wheel ?? 0, 0, wheelOf(o).length) : 0, gobo: o.gobos ? clamp(l.gobo ?? 0, 0, o.motifs?.[0] ?? GOBOS.length) : 0, gobo2: o.statics ? clamp(l.gobo2 ?? 0, 0, o.motifs?.[1] ?? STATICS.length) : 0,
     goboTurn: l.goboTurn ?? 0, goboSpin: clamp(l.goboSpin ?? 0, -180, 180), prism: o.prism ? clamp(l.prism ?? 0, 0, 2) : 0, prismTurn: l.prismTurn ?? 0, prismSpin: clamp(l.prismSpin ?? 0, -180, 180),
     doorUp: door(l.doorUp), doorDown: door(l.doorDown), doorLeft: door(l.doorLeft), doorRight: door(l.doorRight), doorTurn: o.doors ? clamp(l.doorTurn ?? 0, -180, 180) : 0,
   };
@@ -154,14 +162,14 @@ export function kelvin(k: number): Vec3 {
   ].map((x) => linear(clamp(x, 0, 255) / 255)), m = Math.max(...c);
   return c.map((x) => x / m) as Vec3;
 }
-/** Glühlicht, wie eine auf 4.500 K eingestellte Kamera es sieht: warm, aber nicht orange. Gedimmt sinkt die Temperatur */
+/** Weißes Licht, wie eine auf 4.500 K eingestellte Kamera es sieht: Glühlicht warm, aber nicht orange. Gedimmt sinkt die Temperatur */
 function glow(full: number, dim: number): Vec3 { const a = kelvin(full * (0.6 + 0.4 * (dim / 100) ** 0.5)), w = kelvin(4500), c = a.map((x, k) => x / w[k]), m = Math.max(...c); return c.map((x) => x / m) as Vec3; }
 /** Lichtstrom beim eingestellten Zoom */
 export function lumens(o: Optics, zoom: number): number { if (typeof o.lm === "number") return o.lm; const [a, b] = o.lm, [lo, hi] = o.zoom; return hi > lo ? a + (b - a) * clamp((zoom - lo) / (hi - lo), 0, 1) : b; }
 /** Lichtfarbe aus Mischung, Farbrad und Temperatur, linear 0 bis 1 */
 export function colour(i: Pick<Item, "light" | "color">, p: Part): Vec3 {
-  const o = optics(p)!, s = settings(i, p), out = hex(i.color ?? (o.tungsten ? "#ffffff" : DEFAULT_COLOR));
-  for (const c of [s.wheel ? hex(WHEEL[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten && o.kelvin ? glow(o.kelvin, s.dim) : o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
+  const o = optics(p)!, s = settings(i, p), out = hex(o.mix ? i.color ?? DEFAULT_COLOR : "#ffffff");
+  for (const c of [s.wheel ? hex(wheelOf(o)[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten && o.kelvin ? glow(o.kelvin, s.dim) : o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : !o.mix && o.kelvin ? glow(Math.min(o.kelvin, 10000), 100) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
   return out;
 }
 
@@ -173,7 +181,7 @@ export function panTilt(i: Pick<Item, "aim" | "light" | "rot">, p: Part, head: V
   if (d.lengthSq() < 1) return { pan: 0, tilt: 0 };
   d.normalize().applyQuaternion(new Quaternion(...i.rot).invert());
   const flat = Math.hypot(d.x, d.z) < 1e-4;
-  return { pan: flat ? 0 : clamp((Math.atan2(d.x, d.z) * 180) / Math.PI, -o.pan, o.pan), tilt: Math.min((Math.acos(clamp(-d.y, -1, 1)) * 180) / Math.PI, o.tilt) };
+  return { pan: flat ? 0 : clamp((Math.atan2(d.x, d.z) * 180) / Math.PI, -o.pan, o.pan), tilt: clamp((Math.acos(clamp(-d.y, -1, 1)) * 180) / Math.PI, Math.max(0, lowest(o)), o.tilt) };
 }
 /** Strahlrichtung im Raum */
 export function direction(pan: number, tilt: number, rot: Item["rot"]): Vector3 {
@@ -187,7 +195,7 @@ export function lamps(items: Item[], parts: Plan["parts"]): { item: Item; part: 
   return items.filter((i) => parts[i.part].beam).map((item) => { const no = (n.get(item.part) ?? 0) + 1; n.set(item.part, no); return { item, part: parts[item.part], no }; });
 }
 
-const WHOLE = { wheel: WHEEL.length, gobo: GOBOS.length, gobo2: STATICS.length, prism: PRISMS.length - 1 };
+const WHOLE = { wheel: 32, gobo: GOBOS.length, gobo2: STATICS.length, prism: PRISMS.length - 1 };
 const KEYS = new Set(["dim", "strobe", "pan", "tilt", "zoom", "focus", "iris", "frost", "kelvin", "goboTurn", "goboSpin", "prismTurn", "prismSpin", "doorTurn", ...Object.values(DOOR), ...Object.keys(WHOLE)]);
 /** Prüft Angaben aus einer Plandatei */
 export const validLight = (l: unknown): l is Light => !!l && typeof l === "object" && !Array.isArray(l) && Object.entries(l).every(([k, v]) => KEYS.has(k) && Number.isFinite(v) && (!(k in WHOLE) || (Number.isInteger(v) && v >= 0 && v <= WHOLE[k as keyof typeof WHOLE])));

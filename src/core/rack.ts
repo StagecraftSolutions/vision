@@ -148,6 +148,24 @@ export function withDolly(p: Part): Part {
   const low = -p.bay!.body!.pad - 4 - d.h, min: Vec3 = [Math.min(p.box.min[0], -d.w / 2), low, p.box.min[2]], max: Vec3 = [Math.max(p.box.max[0], d.w / 2), p.box.max[1], p.box.max[2]];
   return { ...p, id: `${p.id}+rb`, name: `${p.name}, auf Rollenbrett`, size: max.map((x, k) => Math.round((x - min[k]) * 10) / 10) as Vec3, box: { min, max }, bay: { ...p.bay!, dolly: true } };
 }
+const CUT = /\+t\d+$/;
+/** Artikel hinter einem Teil: ohne Rollenbrett und Kürzung */
+export const plainId = (id: string) => id.replace(/\+(rb|t\d+)$/, "");
+/** Lässt sich diese Wanne kürzen? Nur einfache Rackwannen, keine Rasterböden und Einbausätze */
+export const cuttable = (p: Part) => tray(p) && /^(tray\d|shelf_thon)/.test(p.id);
+export const isCut = (p: Part) => CUT.test(p.id);
+/** Dieselbe Wanne, auf `depth` mm gekürzt. Ab der vollen Tiefe bleibt sie, wie sie ist */
+export function shorten(full: Part, depth: number): Part {
+  const d = Math.round(Math.max(80, depth)); if (!cuttable(full) || isCut(full) || d >= full.size[2]) return full; const m = full.model;
+  return { ...full, id: `${full.id}+t${d}`, name: `${full.name}, gekürzt auf ${d} mm`, size: [full.size[0], full.size[1], d], ...(m && "kit" in m ? { model: { kit: { ...m.kit, cutLen: d } } } : {}) };
+}
+/** Tauscht ein eingebautes Teil, vorn bleibt es bündig und die Geräte darauf bleiben stehen */
+export function replace(s: Slot, to: Part, parts: Parts): void { parts[to.id] ??= structuredClone(to); Object.assign(s.item, seat(to, s.case, parts, s.side, s.u), { part: to.id }); }
+/** Schiebt alles auf dieser Seite lückenlos nach oben. Was sich eine HE teilt (Blende vor Wanne), bleibt zusammen */
+export function closeGaps(c: Item, side: Side, items: Item[], parts: Parts): void {
+  let top = parts[c.part].bay!.he, low = Infinity, by = 0;
+  for (const s of slots(c, items, parts).filter((x) => x.side === side)) { const end = s.u + s.he; if (end <= low + 0.01) { by = top - end; low = Infinity; } low = Math.min(low, s.u); top = Math.min(top, s.u + by); if (Math.abs(by) > 0.001) moveTo(s, side, Math.round((s.u + by) * 1e4) / 1e4, items, parts); }
+}
 /** Setzt ein eingebautes Teil auf eine andere Höhe oder Seite. Fehlt die hintere Schiene, kommt sie dazu. false: geht hier nicht */
 export function moveTo(s: Slot, side: Side, u: number, items: Item[], parts: Parts): boolean {
   const b = parts[s.case.part].bay!; if (side === "hinten" && railOf(s.case, b) === null) { if (b.rear === "keine") return false; s.case.rail = defaultRail(b); }

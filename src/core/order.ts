@@ -2,7 +2,7 @@
 // Richtpreise kommen zur Laufzeit aus der Library, eigene Angaben stehen im Plan. Im Repo stehen keine Preise.
 import { gridOf, type Connectors } from "./panel.ts";
 import type { Item, Part } from "./plan.ts";
-import { units, railOf } from "./rack.ts";
+import { isCut, plainId, railOf, units } from "./rack.ts";
 import type { Key } from "./rackfile.ts";
 import { goodsIn, isSys, rowsOf } from "./sysboxx.ts";
 import { cell, m as metres, type Row } from "./wiring.ts";
@@ -65,7 +65,7 @@ export function lines(items: Item[], parts: Record<string, Part>, stock: Stock, 
     if (make?.kind === "blende") {
       const id = byKey(`art:blank${String(make.he).replace(".", "_")}`); if (id) add("einbau", id, 1, undefined, undefined, "Stk.", `für „${p.name}“`); else add("einbau", p.id, 1, `${p.name}, Blende ${make.he.toLocaleString("de")} HE`);
       for (const c of make.cutouts) if (c.con) plug(c.con, c.name, false);
-    } else add("einbau", p.id.replace(/\+rb$/, ""), 1, p.name.replace(/, auf Rollenbrett$/, ""), undefined, "Stk.", undefined, p.weightKg);
+    } else add("einbau", plainId(p.id), 1, p.name.replace(/, (auf Rollenbrett|gekürzt auf \d+ mm)$/, ""), undefined, "Stk.", isCut(p) ? `auf ${p.size[2]} mm kürzen` : undefined, p.weightKg);
     const he = p.bay?.he ?? 0, box = String(he).padStart(2, "0"), dolly = p.bay?.dolly && p.bay.body?.dolly;
     if (dolly) add("einbau", "rollenbrett", 1, "Rollenbrett mit vier Rollen, zwei gebremst", { id: "rollenbrett", name: "Rollenbrett", maker: "ProCase", ...(dolly.partNumber ? { no: dolly.partNumber } : {}) });
     // Die Library nennt die Deckel noch nicht. Belegt sind die Nummern für 2 HE, die übrigen folgen demselben Muster

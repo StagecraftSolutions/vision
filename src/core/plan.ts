@@ -78,7 +78,7 @@ export interface Bay {
   body?: CaseBody;
 }
 /** Zeichnung der Einbauteile aus der Rack-Manufaktur (public/assets/parts3d.js) */
-export interface Kit { kind: string; he: number; dw?: string; shelf?: string }
+export interface Kit { kind: string; he: number; dw?: string; shelf?: string; /** Gekürzte Rackwanne: neue Tiefe */ cutLen?: number }
 export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
 
 /** Traglast an Anschlüssen (Library docs/traglasten.md). `kg` null: kein Wert bekannt. `curve`: Last nach Höhe oder Ausladung, zwischen zwei Punkten ist nichts belegt */

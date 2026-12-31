@@ -1,9 +1,9 @@
 // Bedienung der Racks: neues Rack anlegen, Gehäuse und hintere Schiene, Belegung, Meldungen, Platz eines Teils.
 import { extent, type Item, type Part, type Plan } from "../core/plan.ts";
-import { cargo, defaultRail, moveTo, number, onTray, rackProblems, railOf, room, setRail, slots, swapCase, withDolly, type Side, type Slot } from "../core/rack.ts";
+import { cargo, closeGaps, cuttable, defaultRail, HE, isCut, plainId, replace, shorten, moveTo, number, onTray, rackProblems, railOf, room, setRail, slots, swapCase, withDolly, type Side, type Slot } from "../core/rack.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface RackCtx { plan: Plan; items: Item[]; sel: string[]; cases: Part[]; edit(f: () => void): void; select(ids: string[]): void; say(t: string): void; /** Öffnet die Bauanleitung */ guide(): void; /** Beginnt das Verkabeln */ wire(): void; /** Alle Beschriftungsstreifen als PDF */ strips(): void }
+export interface RackCtx { plan: Plan; items: Item[]; sel: string[]; cases: Part[]; edit(f: () => void): void; select(ids: string[]): void; say(t: string): void; /** Öffnet die Bauanleitung */ guide(): void; /** Beginnt das Verkabeln */ wire(): void; /** Alle Beschriftungsstreifen als PDF */ strips(): void; /** Teil der Library */ full(id: string): Part | undefined }
 const n = (x: number) => x.toLocaleString("de", { maximumFractionDigits: 2 });
 /** Bauformen mit ihren Höhen. Die Kennung eines Library-Gehäuses ist `artikel@HE` */
 const model = (p: Part) => p.id.split("@")[0], title = (p: Part) => p.name.replace(/, [\d,.]+ HE$/, "");
@@ -27,8 +27,17 @@ export function slotPanel(ctx: RackCtx, s: Slot): Child[] {
   const { items, plan } = ctx, b = plan.parts[s.case.part].bay!, back = railOf(s.case, b) !== null;
   const put = (side: Side, u: number) => ctx.edit(() => { moveTo(s, side, u, items, plan.parts); });
   return [h("p", { className: "muted" }, "Platz im Rack, HE 1 ist oben"), h("div", { className: "grid3" },
+    b.free && field("mm ab oben", Math.round((b.he - s.he - s.u) * HE), 1, (v) => put(s.side, b.he - s.he - v / HE)),
     field("HE", number(s, b.he), 0.5, (v) => put(s.side, b.he - s.he + 1 - v)),
-    h("label", {}, "Seite", h("select", { id: "rack-side", disabled: b.rear === "keine" && s.side === "vorn", onchange: (e: Event) => { put((e.target as HTMLSelectElement).value as Side, s.u); if (!back) ctx.say("Hintere Schiene dazu eingebaut"); } }, ...(["vorn", "hinten"] as const).map((x) => h("option", { value: x, selected: x === s.side }, x)))))];
+    h("label", {}, "Seite", h("select", { id: "rack-side", disabled: b.rear === "keine" && s.side === "vorn", onchange: (e: Event) => { put((e.target as HTMLSelectElement).value as Side, s.u); if (!back) ctx.say("Hintere Schiene dazu eingebaut"); } }, ...(["vorn", "hinten"] as const).map((x) => h("option", { value: x, selected: x === s.side }, x))))),
+    ...(cuttable(s.part) ? cutting(ctx, s) : [])];
+}
+
+/** Rackwanne kürzen, wenn sie dem hinteren Einbau im Weg ist */
+function cutting(ctx: RackCtx, s: Slot): Child[] {
+  const full = isCut(s.part) ? ctx.full(plainId(s.part.id)) : s.part, on = isCut(s.part); if (!full) return [h("p", { className: "muted" }, "Zum Ändern der Kürzung fehlt die Library.")];
+  const to = (d: number) => ctx.edit(() => replace(s, shorten(full, d), ctx.plan.parts));
+  return [h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", id: "tray-cut", checked: on, onchange: () => to(on ? full.size[2] : full.size[2] - 100) }), "Wanne kürzen")), on && h("div", { className: "grid3" }, field("Neue Tiefe mm", s.part.size[2], 5, to)), on && h("p", { className: "muted" }, `Ab Werk ${n(full.size[2])} mm.`)];
 }
 
 /** Gehäuse, Meldungen und Belegung */
@@ -49,9 +58,10 @@ export function rackPanel(ctx: RackCtx, c: Item): Child[] {
     (c.lids?.vorn || c.lids?.hinten) && plan.level && h("p", { className: "muted" }, "Beim Bearbeiten bleibt das Rack offen. Im Design sind Deckel und Türen zu sehen."));
   for (const w of wrong) out.push(h("button", { className: "note wide", "data-problem": "", title: "Betroffene Teile auswählen", onclick: () => ctx.select(w.ids) }, w.text));
   out.push(h("p", { className: "muted" }, `Nutzbare Tiefe ${n(b.use)} mm. Frei: vorn ${n(open.vorn)} HE${rail !== null ? `, hinten ${n(open.hinten)} HE` : ""}.${wrong.length || !all.length ? "" : " Keine Kollisionen."}`));
+  const gaps = (side: Side, list: Slot[]) => { let low = b.he; for (const s of list) { if (s.side === side && s.u + s.he < low - 0.01) return true; low = Math.min(low, s.u); } return false; };
   for (const side of ["vorn", "hinten"] as const) {
     const list = all.filter((s) => s.side === side); if (!list.length) continue;
-    out.push(h("h2", {}, side === "vorn" ? "Vorn eingebaut" : "Hinten eingebaut"), ...list.flatMap((s) => {
+    out.push(h("h2", {}, side === "vorn" ? "Vorn eingebaut" : "Hinten eingebaut"), gaps(side, list) && !c.locked && h("div", { className: "row" }, h("button", { "data-gaps": side, title: "Alles auf dieser Seite lückenlos nach oben schieben", onclick: () => ctx.edit(() => closeGaps(c, side, items, plan.parts)) }, "Lücken schließen")), ...list.flatMap((s) => {
       const at = number(s, b.he), row = (i: Item, text: string, note: string) => h("button", { className: `part${ctx.sel.includes(i.id) ? " on" : ""}`, "aria-pressed": ctx.sel.includes(i.id), "data-slot": i.id, onclick: () => ctx.select([i.id]) }, h("span", {}, text), h("small", {}, note));
       return [row(s.item, s.part.name, s.he <= 1 ? `HE ${n(at)}` : `HE ${n(at)} bis ${n(at + s.he - 1)}`), ...cargo([s.item.id], items, plan.parts).filter((i) => onTray(i, s.item, plan.parts)).map((i) => row(i, plan.parts[i.part].name, s.part.rack?.role === "schublade" ? "in der Schublade" : "auf der Wanne"))];
     }));

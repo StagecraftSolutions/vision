@@ -212,11 +212,11 @@ export class Viewer {
   }
   spot(): Spot { return { view: this.view, pos: this.persp.position.clone(), target: this.c3.target.clone(), flat: this.ortho.position.clone(), half: this.ortho.top, zoom: this.ortho.zoom, look: this.c2?.target.clone() ?? null }; }
   /** Bild des Aufbaus auf weißem Grund, unabhängig vom Fenster. Die Ansicht bleibt, wie sie ist */
-  shot(side: "vorn" | "hinten", width: number): string {
+  shot(side: "vorn" | "hinten", width: number, as: "jpeg" | "png" = "jpeg"): string {
     const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible) b.union(one.setFromPoints(corners(this.plan.parts[this.plan.items.find((i) => i.id === id)!.part])).applyMatrix4(o.matrixWorld)); if (b.isEmpty()) return "";
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), look = new Vector3(...DIR[side].look), W = s.x / 2 + 10, H = s.y / 2 + 10, cam = new OrthographicCamera(-W, W, H, -H, 10, FAR * 2), back = this.scene.background, ratio = this.renderer.getPixelRatio();
     cam.position.copy(c).addScaledVector(look, -FAR); cam.lookAt(c); this.scene.background = new Color(0xffffff); for (const g of [this.room, this.marks, this.gizmo, this.rings]) { g.userData.was = g.visible; g.visible = false; }
-    try { this.renderer.setPixelRatio(1); this.renderer.setSize(width, Math.round((width * H) / W), false); this.renderer.render(this.scene, cam); return this.renderer.domElement.toDataURL("image/jpeg", 0.9); }
+    try { this.renderer.setPixelRatio(1); this.renderer.setSize(width, Math.round((width * H) / W), false); this.renderer.render(this.scene, cam); return this.renderer.domElement.toDataURL(`image/${as}`, 0.9); }
     finally { this.scene.background = back; for (const g of [this.room, this.marks, this.gizmo, this.rings]) g.visible = g.userData.was; this.renderer.setPixelRatio(ratio); this.resize(); }
   }
   /** Zurück an eine gemerkte Stelle */

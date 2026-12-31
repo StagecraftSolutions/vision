@@ -614,7 +614,7 @@ function right() {
     fill(out); return;
   }
   const asm = only(items), slot = mounted(), act = inRoom ? inside(plan, inRoom) : activeItems(plan);
-  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring, strips: () => void printStrips(act) };
+  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring, strips: () => void printStrips(act), full: (id) => lib.parts.get(id) };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", id: "asm-open", onclick: () => openAssembly(asm.of) }, a.kind === "rack" ? "Rack bearbeiten" : "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
   const weigh = loads(act, plan.parts);
   if (items.length) {
@@ -726,8 +726,9 @@ async function printStrips(items: Item[]) {
 async function showGuide() {
   const cons = await lib.connectors().catch(() => null), act = activeItems(plan), kit = wiresOf(act).length ? await lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null, runs = kit ? cableRows(act, plan.parts, kit) : [], g = guide(plan, act, cons, runs, (id) => lib.goods.get(id)?.name ?? id); if (!g) return;
   const image = (side: "vorn" | "hinten", name: string) => h("figure", {}, h("img", { src: viewer.shot(side, 900), alt: `Rack von ${side}` }), h("figcaption", {}, name));
+  const picture = (side: "vorn" | "hinten") => h("button", { id: `shot-${side}`, title: "In doppelter Größe, auf weißem Grund", onclick: () => { const u = viewer.shot(side, 2000, "png"); if (u) h("a", { href: u, download: `${plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Rack"} ${side}.png` }).click(); } }, `Bild von ${side}`);
   const groups = byShop((await orderLines())().list);
-  frame(`Bauanleitung ${plan.name}`, h("p", { className: "muted" }, `${g.facts.join(". ")}. Stand ${new Date(plan.updated).toLocaleDateString("de")}.`), h("div", { className: "row" }, h("button", { className: "main", id: "guide-print", onclick: () => print() }, "Drucken oder als PDF sichern")),
+  frame(`Bauanleitung ${plan.name}`, h("p", { className: "muted" }, `${g.facts.join(". ")}. Stand ${new Date(plan.updated).toLocaleDateString("de")}.`), h("div", { className: "row" }, h("button", { className: "main", id: "guide-print", onclick: () => print() }, "Drucken oder als PDF sichern"), picture("vorn"), picture("hinten")),
     cons ? null : h("p", { className: "note" }, "Die Library ist nicht erreichbar, deshalb fehlen Angaben zu den Steckern."), ...g.problems.map((t) => h("p", { className: "note" }, t)),
     h("div", { className: "shots" }, image("vorn", "Vorn"), image("hinten", "Hinten")),
     h("ol", { className: "guide" }, ...g.phases.map((p) => h("li", {}, h("h2", {}, p.name), ...p.steps.map((s) => h("section", {}, h("b", {}, s.title), s.care ? h("span", { className: "tag jetzt" }, "Fachgerecht ausführen") : null, s.text ? h("p", {}, s.text) : null, s.list?.length ? h("ul", {}, ...s.list.map((t) => h("li", {}, t))) : null))))),

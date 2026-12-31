@@ -5,7 +5,7 @@ import { build, socket, type Cutout, type Make } from "./make.ts";
 import { fitsD, FONTS, gridOf, pitchOf, resize, type Connectors, type Face, type Plug, type Text } from "./panel.ts";
 import type { Article } from "./parts.ts";
 import { emptyPlan, extent, newId, type Item, type Part, type Plan, type Vec3 } from "./plan.ts";
-import { FLOOR, HE, face, railOf, seat, units, type Side } from "./rack.ts";
+import { FLOOR, HE, face, railOf, seat, shorten, units, type Side } from "./rack.ts";
 import { blech, isSys, open, rowsOf, takes, used, WIDE, type Sysboxx } from "./sysboxx.ts";
 import { setOwn, type Extra } from "./order.ts";
 import type { Wiring } from "./wiring.ts";
@@ -17,7 +17,7 @@ interface RackItem {
   id?: string; kind: string; he?: number; pos?: number; side?: string; name?: string; depth?: number; dev?: string; devKey?: string; variant?: string; dw?: string; shelf?: string;
   slots?: string[]; labels?: string[]; mounts?: string[]; cons?: Con[]; texts?: { s?: string; x?: number; y?: number; h?: number; font?: string; b?: boolean; al?: string }[]; cells?: string[][]; text?: string;
   div?: number; lines?: number; pitch?: number; offset?: number; stripW?: number; stripH?: number; rows?: { id?: string; k?: string; slots?: string[]; labels?: string[]; mounts?: string[] }[][];
-  devs?: Dev[]; devsUnknown?: Dev[]; owned?: boolean; foam?: boolean; inlay?: string; mics?: (string | null)[]; packs?: (string | null)[]; caps?: (string | null)[]; gearOff?: string[]; micBuy?: number[]; packBuy?: number[]; tray?: { he?: number } | null;
+  devs?: Dev[]; devsUnknown?: Dev[]; owned?: boolean; foam?: boolean; cut?: boolean; cutLen?: number; inlay?: string; mics?: (string | null)[]; packs?: (string | null)[]; caps?: (string | null)[]; gearOff?: string[]; micBuy?: number[]; packBuy?: number[]; tray?: { he?: number } | null;
 }
 interface LibDev { n?: string; he?: number; w?: number; h?: number; d?: number; frac?: number }
 export interface RackProject {
@@ -120,7 +120,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
     const at = (part: Part) => put(part, side, bay.he - pos - units(part)!), plain = (name: string) => own(name, { kind: "blende", he: Math.max(0.5, Math.min(20, Math.round(h0 * 2) / 2)), thick: 2, cutouts: [] });
     const cover = (k: string, name: string) => { at(known(`art:${k}`) ?? plain(`${name} ${n(h0)} HE`)); if (i.tray) tray(num(i.tray.he, 1) >= 2 && h0 >= 2 ? "ah_2u" : "ah_1u", [], pos + h0); };
     const tray = (shelf: string, devs: Dev[], end?: number) => {
-      const part = known(shelf === "ah_1u" ? "art:tray1" : shelf === "ah_2u" ? "art:tray2" : `shelf:${shelf}`) ?? known("art:tray1"); if (!part) { lost.add("Rackwanne"); return; }
+      const full = known(shelf === "ah_1u" ? "art:tray1" : shelf === "ah_2u" ? "art:tray2" : `shelf:${shelf}`) ?? known("art:tray1"), part = full && i.cut && i.cutLen ? use(shorten(full, num(i.cutLen, 375))) : full; if (!part) { lost.add("Rackwanne"); return; }
       const t = put(part, side, bay.he - (end ?? pos + units(part)!)); if (t) load(devs, t, part.rack?.inner ?? 440, part.size[2] / 2 - face(part), FLOOR, CELLS[shelf], i.id);
     };
     switch (i.kind) {
@@ -190,6 +190,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   if (lost.size) notes.push(`Ohne passenden Platz, deshalb nicht eingebaut: ${[...lost].join(", ")}.`);
   const later = [...plus(plugs, "Stecker", "Stecker"), ...plus(texts, "Beschriftung", "Beschriftungen"), ...plus(wires, "Kabel", "Kabel"), ...plus(prices, "eigener Preis", "eigene Preise")];
   if (later.length) notes.push(`Aus der Rack-Manufaktur gespeichert, aber in Vision noch nicht dargestellt: ${later.join(", ")}.`);
+  if (p.project?.client?.trim()) notes.push(`Kunde aus der Rack-Manufaktur: ${p.project.client.trim()}`);
   if (p.project?.note?.trim()) notes.push(`Notiz aus der Rack-Manufaktur: ${p.project.note.trim()}`);
   if (notes.length) doc.notes = notes;
   // Vom Library-Auszug des Projekts bleiben nur die verwendeten Geräte, alles andere steht in der Library selbst
@@ -203,7 +204,7 @@ export function stateOf(p: RackProject, docs: Plan[]): { state: State; doc?: Pla
   const id = keyOf(p), mine = docs.filter((d) => d.imported?.id === id).sort((a, b) => b.imported!.updated.localeCompare(a.imported!.updated)), doc = mine[0]; if (!doc) return { state: "neu" };
   const same = doc.updated === doc.imported!.at;
   // Früher ohne Stecker und Texte ohne Kabel oder ohne eigene Preise übernommen und seitdem nicht geändert: noch einmal übernehmen
-  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length) || (rev < 4 && (!!Object.keys(p.ov ?? {}).length || !!p.acc?.some((a) => (a?.qty ?? 0) > 0))) || (rev < 5 && (!!p.case.lidF || !!p.case.lidR || p.items.some((i) => (i?.kind === "sysboxx" && !!i.rows?.flat().length) || (i?.kind === "drawer" && (i.foam || i.inlay || i.devs?.length || i.devsUnknown?.length)))));
+  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length) || (rev < 4 && (!!Object.keys(p.ov ?? {}).length || !!p.acc?.some((a) => (a?.qty ?? 0) > 0))) || (rev < 5 && (!!p.project?.client?.trim() || !!p.case.lidF || !!p.case.lidR || p.items.some((i) => !!(i?.cut && i.cutLen) || (i?.kind === "sysboxx" && !!i.rows?.flat().length) || (i?.kind === "drawer" && (i.foam || i.inlay || i.devs?.length || i.devsUnknown?.length)))));
   if (String(p.updated ?? "") <= doc.imported!.updated) return { state: same && less ? "mehr" : "da", doc };
   return { state: same ? "neuer" : "beides", doc };
 }

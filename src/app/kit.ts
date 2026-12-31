@@ -79,7 +79,7 @@ let sizes: Promise<unknown> | null = null;
 export function drawnKit(p: Part, kit: Kit, url: string, inside?: Drawer): Promise<Group | null> {
   return once(JSON.stringify([kit, inside]), async () => {
     sizes ??= fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).catch((e) => { sizes = null; throw e; });
-    const [parts] = await Promise.all([sizes, script("parts3d.js")]), P = window.Parts3D!(OLD, parts), K = P.kit(), g = new Group(), h = units(p)! * HE - 0.8, it = { ...kit, ...(inside?.foam ? { foam: true } : {}), devs: [] };
+    const [parts] = await Promise.all([sizes, script("parts3d.js")]), P = window.Parts3D!(OLD, parts), K = P.kit(), g = new Group(), h = units(p)! * HE - 0.8, it = { ...kit, ...(kit.cutLen ? { cut: true } : {}), ...(inside?.foam ? { foam: true } : {}), devs: [] };
     if (kit.kind === "drawer") { P.drawer(OLD, K, g, it, h); if (inside?.inlay) inlay(P, K, g, it, inside); }
     else if (kit.kind === "shelf") { P.shelf(OLD, K, g, it, h); for (const s of [-1, 1]) K.plate(g, s < 0 ? -P.W19 / 2 : P.W19 / 2 - 17, s < 0 ? 17 - P.W19 / 2 : P.W19 / 2, 0, h, -3, 0, K.mat(0x202226, 22, 0x34383e), P.earHoles(h, s)); }
     else P.cover(OLD, K, g, kit.kind === "label" ? { ...it, kind: "blank" } : it, h);

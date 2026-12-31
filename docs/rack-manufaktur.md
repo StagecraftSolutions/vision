@@ -25,7 +25,7 @@ ausdrücklicher Freigabe.
 | 5 | Verkabelung im Rack: Anschlüsse verbinden mit Prüfung, Kabel und Länge vorschlagen, Kabelliste ([verkabelung.md](verkabelung.md)) | da |
 | 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage ([stueckliste.md](stueckliste.md)) | da, Anfrage als Text statt direkt an die Bestellseite |
 | 7 | Lücken schließen: Deckel, Rollenbrett, Inhalt der Schubladen, SYSBOXX | da |
-| 8 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus | offen |
+| 8 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus | Funktionen verglichen, siehe [Abgleich](#abgleich). Echte Projekte noch nicht gegengeprüft |
 | 9 | Weiterleitung und Abschaltung | nur nach Freigabe |
 
 Die Kabelplanung für die ganze Veranstaltung ist davon getrennt (#51).
@@ -49,6 +49,10 @@ oben auf den nächsten freien Platz.
   Bearbeiten bleibt das Rack offen, zu sehen sind sie im Design. Gespeichert in `Item.lids`.
 - **Rollenbrett:** „Auf Rollenbrett“ gibt es für das ProCase Rackmodul 560 mm. Das Rack steht dann höher, Schiene und Einbauten bleiben. In den Daten
   ist es dasselbe Gehäuse mit `+rb` an der Kennung (`withDolly` in `src/core/rack.ts`).
+- **Wanne kürzen:** rechts bei der ausgewählten Rackwanne. Die Bauanleitung nennt den Schnitt, die Stückliste die neue Tiefe. In den Daten ist
+  es dasselbe Teil mit `+t` und der Tiefe an der Kennung.
+- **Lücken schließen** schiebt alles auf einer Seite nach oben. Bei Schienen ohne Lochraster gibt es zusätzlich das Feld „mm ab oben“.
+- **Bilder:** Die Bauanleitung speichert das Rack von vorn und hinten als PNG.
 - **Schubladen:** Geräte ohne Rackbreite kommen in die Schublade, wenn sie ausgewählt ist, und fahren mit ihr aus. Rechts wählt man
   Schaumstoff oder eine Einlage mit Handsendern, Kapseln, Taschensendern und Batterien. Eine Einlage und Geräte zugleich gehen nicht.
   Gespeichert in `Item.drawer`, Innenmaße in `src/core/parts.ts`.
@@ -98,6 +102,21 @@ Eigene Rackblenden öffnen sich in der Ansicht „2D“. Im Rack führt „In 2D
   das Kontrollmaß im Ausdruck nachmessen.
 - **Meldungen:** Elemente übereinander, zu nah am Rand oder unter einem Stecker, Stecker zu groß für die Bauhöhe.
 - **Noch flach:** In 3D sind Stecker Bilder auf der Blende, keine plastischen Modelle.
+
+## Abgleich
+
+Stand 31.12.2026, verglichen mit der Funktionsliste in der README der Rack-Manufaktur. Alles, was hier nicht steht, ist in Vision da.
+
+| Rack-Manufaktur | Vision |
+|---|---|
+| Anfrage direkt an die Bestellseite senden | nur als Text, siehe [stueckliste.md](stueckliste.md). Braucht eine Entscheidung zur Bestellseite |
+| Einbausätze: Frontplatten, Kabel und Blindplatten für MA, Antennen nach vorn für Shure | Der Einbausatz ist da, die Zusatzteile zählt die Stückliste noch nicht |
+| Kabelwege von Hand legen | Der Weg entsteht automatisch |
+| Ziehen in 1-mm-Schritten bei Schienen ohne Lochraster | nur über das Zahlenfeld, Ziehen rastet auf halbe HE |
+| Vorbelegung hinterer Steckerfelder mit TRUE1 Ein und Aus | Felder beginnen leer |
+| „Vorhanden“ je Gerät | je Artikel |
+| Bedienung auf Englisch | nur Deutsch |
+| Prüf-Editor für Geräteansichten | bewusst nicht in Vision, er ändert Daten der Library |
 
 ## Projekte der Rack-Manufaktur laden
 

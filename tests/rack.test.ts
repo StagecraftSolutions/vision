@@ -3,7 +3,7 @@ import test from "node:test";
 import { build, validMake } from "../src/core/make.ts";
 import { casesOf, fromArticle, type Article } from "../src/core/parts.ts";
 import { emptyPlan, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
-import { cargo, HE, nextSlot, number, onTray, places, rackProblems, railOf, room, seat, setRail, slotOf, slots, swapCase, trayPlace, units, withDolly } from "../src/core/rack.ts";
+import { cargo, closeGaps, HE, nextSlot, number, onTray, places, plainId, rackProblems, railOf, replace, room, seat, setRail, shorten, slotOf, slots, swapCase, trayPlace, units, withDolly } from "../src/core/rack.ts";
 import { connected, findSnap } from "../src/core/snap.ts";
 
 const caseArticle = (rear: string, rail = "steel"): Article => ({ id: `case_${rear}`, name: "Case", category: "rack/cases", kind: "case", rack: { mount: "rack" }, rackmanufaktur: { extra: { rear, rail, use: 500, railMin: 300, railMax: 450 } }, variants: [{ units: 4, partNumber: "C 4", dimensions: "600 × ca. 300 × 700 mm (mit Rollen)" }, { units: 8, partNumber: "C 8", dimensions: "600 × 478 × 700 mm" }] });
@@ -99,4 +99,10 @@ test("Rollenbrett: höher auf dem Boden, Schiene und Einbauten bleiben", () => {
   const box = { id: "c", part: c.id, pos: [0, 12, 0], rot: [0, 0, 0, 1], rail: 333, lids: { vorn: true } } as Item, parts = { [c.id]: c };
   swapCase(box, d, [box], parts); assert.deepEqual([box.pos[1], box.rail, box.lids], [162, 333, { vorn: true }]);
   swapCase(box, c, [box], parts); assert.deepEqual([box.pos[1], box.rail], [12, 333]);
+});
+test("Wanne kürzen und Lücken schließen", () => {
+  const full = art("tray1", "carrier", 1, 375), cut = shorten(full, 300), parts: Record<string, Part> = { ...P, tray1: full, [cut.id]: cut }; assert.deepEqual([cut.id, cut.size[2]], ["tray1+t300", 300]); assert.equal(shorten(full, 400), full); assert.equal(shorten(P.amp, 100), P.amp); assert.equal(plainId(cut.id), "tray1");
+  const c = box(), add = (id: string, part: string, u: number): Item => ({ id, part, ...seat(parts[part], c, parts, "vorn", u)! }), t = add("t", "tray1", 2), items = [c, add("a", "amp", 4), t, add("b", "blende", 2), add("k", "kurz", 0)];
+  replace(slotOf(t, items, parts)!, cut, parts); assert.equal(t.part, "tray1+t300"); assert.equal(slotOf(t, items, parts)?.u, 2, "vorn weiter bündig");
+  const he = parts[c.part].bay!.he; closeGaps(c, "vorn", items, parts); assert.deepEqual(slots(c, items, parts).map((s) => [s.item.id, he - s.u - s.he]).sort(), [["a", 0], ["b", 2], ["k", 3], ["t", 2]]);
 });

@@ -6,7 +6,7 @@ import { filler, goodsIn, isSys, rowsOf } from "./sysboxx.ts";
 import { footprint, gridOf, type Connectors, type Plug } from "./panel.ts";
 import type { Item, Part, Plan } from "./plan.ts";
 import { m as metres, endName, pinout, wireName, type Row } from "./wiring.ts";
-import { cases, loose, number, onTray, railOf, rackProblems, slots, type Slot } from "./rack.ts";
+import { cases, isCut, loose, number, onTray, railOf, rackProblems, slots, type Slot } from "./rack.ts";
 
 export interface Step { title: string; text?: string; list?: string[]; /** erfordert Bohren, Löten oder eine Fachkraft */ care?: true }
 export interface Phase { name: string; steps: Step[] }
@@ -62,6 +62,7 @@ export function guide(plan: Plan, items: Item[], cons?: Connectors | null, cable
     const inner = (s.part.rack?.inner ?? 440) / 2, list = on.map((i) => ({ i, box: at(i) })).sort((x, y) => x.box.min.x - y.box.min.x);
     return [{ title: `Geräte ${s.part.rack?.role === "schublade" ? "in" : "auf"} „${s.part.name}“ (${span(s)})`, text: "Abstand gemessen ab der linken Innenkante, von vorn gesehen. Gegen Verrutschen sichern.", list: list.map(({ i, box }) => `${parts[i.part].name}: ${n(Math.max(0, box.min.x + inner))} mm von links`) }];
   });
+  for (const s of up) if (isCut(s.part)) trays.unshift({ title: `Rackwanne kürzen (${span(s)})`, care: true, text: `Auf ${s.part.size[2]} mm Tiefe kürzen: Schnittlinie anreißen, mit dem Winkelschleifer trennen, Kante entgraten und mit Lack oder Zinkspray schützen.` });
   for (const s of up) {
     const d = s.item.drawer; if (d?.inlay) { const has = ([["handheld", d.mics], ["bodypack", d.packs]] as const).flatMap(([t, l]) => (d.off?.includes(t) ? [] : (l ?? []).filter(Boolean))), count = new Map<string, number>(); for (const id of has) count.set(id, (count.get(id) ?? 0) + 1); trays.push({ title: `Einlage in „${s.part.name}“ (${span(s)})`, text: `„${nameOf(d.inlay)}“ einlegen${count.size ? " und bestücken" : ""}.`, ...(count.size ? { list: [...count].map(([id, k]) => `${k} × ${nameOf(id)}`) } : {}) }); }
     else if (d?.foam) trays.push({ title: `Schaumstoff in „${s.part.name}“ (${span(s)})`, text: "Einlage zuschneiden, Raster nach den Geräten herauslösen und einlegen." });

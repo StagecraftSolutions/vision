@@ -4,7 +4,6 @@ import { Quaternion, Vector3 } from "three";
 import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
 import { feet } from "./feet.ts";
-import { SHACKLE } from "./gear.ts";
 import { hungBy, link as join, swing } from "./axes.ts";
 import { controls, docksOf, hitchOf, setValue } from "./joints.ts";
 import { attach, mates } from "./snap.ts";
@@ -14,6 +13,7 @@ interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { nam
 
 /** Oberkante Bühne */
 export const DECK = 1000;
+const SHACKLE = "greenpin_g4161_2000";
 const STEELFLEX = "safetex_sx_steel_020_1m";
 /** In Schwarz ausgeführt: Traversen, Eckaussteifungen, Doppelschellen */
 const BLACK = /^(hofkon_290_4|hof_eckaussteifung|globaltruss_8231_b)/, CHORD = 120;
@@ -24,8 +24,9 @@ const S = {
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
 
-export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
-  const c = S[size], parts: Record<string, Part> = {}, items: Item[] = [], both = [-1, 1];
+/** Werkzeug für Vorlagen: Teile holen, setzen und der Reihe nach aneinanderstecken */
+export function kit(prefix: string, articles: Article[]) {
+  const parts: Record<string, Part> = {}, items: Item[] = [];
   const round = (q: Quaternion) => q.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Quat;
   const part = (id: string): Part => {
     if (parts[id]) return parts[id];
@@ -35,10 +36,23 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   };
   const put = (id: string | Part, pos: Vec3, more: Partial<Item> = {}) => {
     const p = typeof id === "string" ? part(id) : (parts[id.id] = id);
-    items.push({ id: `${size}${items.length + 1}`, part: p.id, pos: pos.map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: [0, 0, 0, 1], ...more, ...(more.aim ? { aim: more.aim.map((x) => Math.round(x)) as Vec3 } : {}) });
+    items.push({ id: `${prefix}${items.length + 1}`, part: p.id, pos: pos.map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: [0, 0, 0, 1], ...more, ...(more.aim ? { aim: more.aim.map((x) => Math.round(x)) as Vec3 } : {}) });
   };
   const turn = (axis: Vec3, a: number) => round(new Quaternion().setFromAxisAngle(new Vector3(...axis), a));
+  /** Steckt Teile nacheinander auf das zuletzt gesetzte und verbindet sie fest. `joints` nach Teil */
+  const chain = (ids: string[], more: Partial<Item> = {}, joints: Record<string, Record<string, number>> = {}) => {
+    const from = items.length - 1;
+    for (const id of ids) {
+      const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(joints[id] ? { joints: joints[id] } : {}) }, pose = attach(next, last, [last], parts); if (!pose) throw new Error(`${id} passt nicht auf ${last.part}`);
+      put(id, [0, 0, 0], { ...more, ...(joints[id] ? { joints: joints[id] } : {}), ...pose });
+    }
+    const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
+  };
+  return { parts, items, part, put, chain, turn, round };
+}
 
+export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
+  const c = S[size], both = [-1, 1], { parts, items, part, put, chain, turn, round } = kit(size, articles);
   // Dach
   for (const p of roof.parts) put(p.article, p.pos, { rot: p.rot, ...(BLACK.test(p.article) ? { finish: "schwarz" as const } : {}) });
   // Planenträger liegen mit Haken auf den Gurtrohren, ihr Rohr 60 mm darüber. Gezeichnet in der nötigen Länge
@@ -110,14 +124,14 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     const line = { option: { choice: "pa", value: 0 } }, tops = { option: { choice: "pa", value: 1 } };
     // Steelflex 1 m durch den Ausleger über beide Obergurte, daran Schäkel und Flugrahmen DRK-208 am Loch nahe der Gehäusemitte
     const load = hitchOf(part(STEELFLEX), {})!.docks[0].origin, eyeY = high + CHORD + load[1];
-    put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put("schaekel", [x, eyeY, front], line);
+    put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put(SHACKLE, [x, eyeY, front], line);
     // Array an seinen Verbindungspunkten: vorn auf den Bolzen, hinten der Winkel (1, 2, 3, dann 4°). Vom Loch am Flugrahmen hängt die Neigung ab,
     // gewählt ist das, bei dem der Rahmen am ehesten waagerecht hängt. Schwerpunkt vereinfacht in der Gehäusemitte
     const drk = part("dbtechnologies_drk_208"), slot = controls(drk).find((k) => k.id === "flugpunkt")!, hook = items.at(-1)!;
     let best: { items: Item[]; tilt: number } | null = null;
     for (let w = slot.min; w <= slot.max; w += slot.step!) {
       const frame: Item = { id: "rahmen", part: drk.id, pos: [0, 0, 0], rot: [0, 0, 0, 1], joints: setValue(slot, {}, w) }, eye = docksOf(drk, frame).find((k) => k.id === "mitte")!.origin, set = [hook, frame];
-      frame.pos = [x, eyeY - SHACKLE - eye[1], front - eye[2]];
+      frame.pos = [x, eyeY + part(SHACKLE).docks.find((k) => k.id === "bolzen")!.origin[1] - eye[1], front - eye[2]];
       for (let i = 0; i < c.line; i++) { const m: Item = { id: `l${i}`, part: part("dbtechnologies_vio_l208").id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(i < c.line - 1 ? { joints: { winkel: Math.min(i + 1, 4) } } : {}) }; Object.assign(m, attach(m, set.at(-1)!, set, parts)); set.push(m); }
       const now = swing("rahmen", set, parts); for (const i of set) Object.assign(i, now.get(i.id) ?? {});
       const hung = hungBy("rahmen", set, parts); if (!hung) continue;   // kippt um
@@ -132,12 +146,11 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       put("dbtechnologies_vio_x206", new Vector3(...from).sub(new Vector3(...to)).applyQuaternion(q).add(p).toArray(), { ...tops, rot: round(q) });
     }
   }
-  // Demo neben der Bühne: links X206 im Schwenkbügel mit TV-Zapfen im Lampenstativ, rechts X205 mit Boxenadapter auf dem Boxenstativ, ausgezogen und fest verbunden
-  for (const [s, foot, up, ...rest] of [[-1, "manfrotto_126bsu", 500, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
-    const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } }, from = items.length;
+  // Demo neben der Bühne: links X206 im Schwenkbügel mit TV-Zapfen im Kurbelstativ, rechts X205 mit Boxenadapter auf dem Boxenstativ, ausgezogen und fest verbunden
+  for (const [s, foot, up, ...rest] of [[-1, "manfrotto_087nwb", 140, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
+    const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } };
     put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, up) });
-    for (const id of rest) { const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }; put(id, [0, 0, 0], { ...beside, ...attach(next, last, [last], parts) }); }
-    const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
+    chain(rest, beside);
   }
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",

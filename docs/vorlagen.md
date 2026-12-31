@@ -1,7 +1,8 @@
 # Vorlagen
 
 Unter „Pläne“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
-Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
+Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass und eine Traverse mit Lampen auf zwei Gabelliften.
+Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 
 - Das Dach kommt aus der Library (`data/templates/buehne_*.json`), alles andere baut `src/core/stage.ts`.
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt
@@ -11,7 +12,7 @@ Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan un
   wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
 - Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
   Die Elemente hängen an ihren Punkten mit 1, 2, 3 und dann 4° Winkel, das Loch am Flugrahmen ist so gewählt, dass er fast waagerecht hängt.
-- Neben der Bühne stehen als Demo VIO X206 (Schwenkbügel, TV-Zapfen, Manfrotto 126 BSU) und VIO X205 (Boxenadapter, K&M 21436), abschaltbar unter `choices`, `stativ`.
+- Neben der Bühne stehen als Demo VIO X206 (Schwenkbügel, TV-Zapfen, Manfrotto 087NWB) und VIO X205 (Boxenadapter, K&M 21436), abschaltbar unter `choices`, `stativ`.
 - Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.

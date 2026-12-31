@@ -21,13 +21,13 @@ Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Be
 - Auszüge mit gleichem `drive` sind ein Regler. Mehrere Lifte oder Motoren an derselben Last fahren gemeinsam.
 
 - Stativ, Zapfen und Gewinde stecken nur ineinander (`m` in `f`). Ein Adapter ist ein eigenes Teil mit zwei Punkten.
-- Gabellift: Eine Traverse landet mittig auf den Gabeln, dazwischen liegt ein Flugpunkt für Hängendes.
+- Gabellift: Eine Traverse landet mittig auf den Gabeln, dazwischen liegt ein Flugpunkt für Hängendes. „Auflage auf der Gabel“ schiebt beides nach vorn und hinten.
 
 ## Line-Array
 - L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm.
 - Hängt ein Flugrahmen mit wählbarem Loch an genau einem Punkt, pendelt das Array aus, bis der Schwerpunkt unter dem Haken liegt.
   Der Schwerpunkt jedes Teils ist vereinfacht in seiner Mitte angenommen, Teile ohne Gewicht zählen nicht mit und werden genannt.
-- Über der Tragfähigkeit des Flugrahmens (`loadKg`, Herstellerangabe) warnt Vision. Die Anzeige ersetzt nicht den dBTechnologies Composer und
+- Alle anderen Lasten: [lasten.md](lasten.md). Über der Tragfähigkeit des Flugrahmens (`loadKg`, Herstellerangabe) warnt Vision. Die Anzeige ersetzt nicht den dBTechnologies Composer und
   keinen Nachweis. Zwei Aufhängepunkte sind noch nicht gerechnet (#43).
 
 Code: `src/core/axes.ts` (Achsen, Mitbewegen, Auspendeln, feste Verbindungen), `src/core/snap.ts` (`mates`), `src/app/gizmo.ts` (`Rings`).

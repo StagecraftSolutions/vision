@@ -77,8 +77,8 @@ export function setAxis(axis: Axis, value: number, items: Item[], parts: Parts, 
   // Weitere Motoren oder Lifte an derselben Last fahren gleich weit mit, statt sich vom Fleck zu bewegen
   const way = c.type === "slide" ? axis.dir.clone().multiplyScalar(to - axis.value) : null, partner = new Map<string, Record<string, number>>();
   const along = (e: Mate["a"]) => {
-    if (!way) return false; const i = byId.get(e.item)!, p = parts[i.part], k = controls(p).find((x) => x.type === "slide" && under(p, e.part, new Set(x.joints.map((j) => j.id)))); if (!k) return false;
-    const dir = v(k.joints[0].axis).transformDirection(matrix(i)), by = way.dot(dir); if (Math.abs(dir.dot(axis.dir)) < 0.999) return false;
+    if (!way) return false; const i = byId.get(e.item)!, p = parts[i.part], dirOf = (x: Control) => v(x.joints[0].axis).transformDirection(matrix(i));
+    const k = controls(p).find((x) => x.type === "slide" && under(p, e.part, new Set(x.joints.map((j) => j.id))) && Math.abs(dirOf(x).dot(axis.dir)) > 0.999); if (!k) return false; const by = way.dot(dirOf(k));
     partner.set(i.id, setValue(k, i, limit(k, valueOf(k, i) + by))); return true;
   };
   const child = reach(moves, along), root = reach(stays), flip = anchored(child, byId, parts) && ![...root].some((x) => child.has(x)) && !anchored([...root, me.id], byId, parts);

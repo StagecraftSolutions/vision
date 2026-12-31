@@ -51,10 +51,10 @@ test("Runde Verbindung: Die Box dreht auf dem Stativ, auch fest verbunden und vo
 test("Box im Bügel auf dem Stativ: An der Box gehen Neigung, Schwenken und Höhe, fest verbunden bleibt alles", () => {
   const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p).filter((i) => i.option?.choice === "stativ" && i.pos[0] < 0), box = items.find((i) => i.part === "dbtechnologies_vio_x206")!, axes = axesOf(box.id, items, p.parts);
   assert.deepEqual(axes.map((a) => a.kind).sort(), ["hinge", "hinge", "slide"]);
-  for (const a of axes) { const after = apply(items, setAxis(a, a.value + 20, items, p.parts)) as Item[]; assert.equal(mates(after, p.parts).length, mates(items, p.parts).length, a.name); assert.notDeepEqual([after.find((i) => i.id === box.id)!.pos, after.find((i) => i.id === box.id)!.rot], [box.pos, box.rot], a.name); assert.deepEqual(after.find((i) => i.part === "manfrotto_126bsu")!.rot, [0, 0, 0, 1]); }
+  for (const a of axes) { const after = apply(items, setAxis(a, a.value + 20, items, p.parts)) as Item[]; assert.equal(mates(after, p.parts).length, mates(items, p.parts).length, a.name); assert.notDeepEqual([after.find((i) => i.id === box.id)!.pos, after.find((i) => i.id === box.id)!.rot], [box.pos, box.rot], a.name); assert.deepEqual(after.find((i) => i.part === "manfrotto_087nwb")!.rot, [0, 0, 0, 1]); }
 });
 test("Zapfen und Gewinde gehen nur ineinander, zwei Aufnahmen an einer Stelle sind zusammen belegt", () => {
-  const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p), stand = items.find((i) => i.part === "manfrotto_126bsu")!;
+  const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p), stand = items.find((i) => i.part === "manfrotto_087nwb")!;
   assert.equal(freeDocks(items, p.parts).filter((d) => d.item === stand.id).length, 0); assert.equal(freeDocks([stand], p.parts).length, 2);
   const two = [it("a", "box", [0, 0, 0]), it("b", "box", [0, 0, 0], { rot: [1, 0, 0, 0] })]; assert.equal(mates(two, P).length, 0, "Hülse auf Hülse");
 });

@@ -28,6 +28,10 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
   Projekte der Rack-Manufaktur lassen sich aus Datei oder Ordner laden, die Originale bleiben unverändert.
 - **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost).
 
+## StageCraft-Plugin
+
+Für das eigene StageCraft gibt es Vision zusätzlich als Plugin, siehe [plugin/README.md](plugin/README.md).
+
 ## Entwickeln
 
 ```bash

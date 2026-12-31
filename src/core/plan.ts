@@ -65,6 +65,9 @@ export interface Bay {
 export interface Kit { kind: string; he: number; dw?: string; shelf?: string }
 export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
 
+/** Traglast an Anschlüssen (Library docs/traglasten.md). `kg` null: kein Wert bekannt. `curve`: Last nach Höhe oder Ausladung, zwischen zwei Punkten ist nichts belegt */
+export interface Rated { at: string[]; use: "top" | "hang" | "any"; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] }; note?: string }
+
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
   id: string;
@@ -89,6 +92,10 @@ export interface Part {
   strands?: Strand[];
   /** Traglast laut Hersteller */
   loadKg?: number;
+  /** Bedingung zur Traglast, zum Beispiel ein kleinerer Wert nach anderer Regel */
+  loadNote?: string;
+  /** Traglast je Anschluss, geht vor `loadKg` */
+  loads?: Rated[];
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
@@ -237,7 +244,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

@@ -1,0 +1,8 @@
+{
+  "name": "stagecraft-vision-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StageCraft-Plugin: Vision als Menüpunkt in StageCraft",
+  "type": "module",
+  "engines": { "node": ">=22" }
+}

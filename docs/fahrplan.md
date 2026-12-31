@@ -33,6 +33,13 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Erledigt: Auswahl, Escape, Gruppen, Sperren, alle Achsen, von Punkt zu Punkt ([bedienung.md](bedienung.md)) | #37 bis #41 |
 | Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
 | Erledigt: fest verbinden, Drehkreis, Ausfahren, L208 mit Winkel und Flugpunkt ([verbindungen.md](verbindungen.md)) | #42, #48, #49, #50 |
-| Line-Array: Flugmechanik mit zwei Motoren | #43 |
+| Traglasten: Gewichte aufsummieren, Überlast im Plan und am Regler zeigen, fehlende Angaben melden ([lasten.md](lasten.md)), erster Stand da | #52 |
+| Kraftverteilung: zwei Punkte gerechnet, als Nächstes schräge Stränge und das Array an zwei Motoren, später drei und mehr Punkte | #53, #43 |
+| Belastungstabellen der Traversen und weitere Lastdaten in der Library | #54, #55 |
+| Später: Fangseile; Podeste, Bodenlast und Kippen | #56, #57 |
+| Perspektive: LED-Wand an Traverse auf zwei Gabelliften, braucht Module und Flugrahmen in der Library | #58 |
 | Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |
+| Perspektive: Personen, Publikum und Instrumente | #59 |
+| Perspektive: Bäume, Fahrzeuge, Bier- und Weihnachtsmarktwagen | #60 |
+| Perspektive: Generator, Erdungsspieß, Baustromverteiler, Kabelbrücken (zur Kabelplanung #51) | #61 |

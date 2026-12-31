@@ -3,10 +3,12 @@ import { AmbientLight, Box3, Box3Helper, BoxGeometry, Color, DirectionalLight, E
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { only, whole } from "../core/build.ts";
 import { feet } from "../core/feet.ts";
 import { hitchBox, hitchOf, jointMatrix } from "../core/joints.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
 import { frontTexture } from "./front.ts";
+import { parseGlb } from "./own.ts";
 import { Live } from "./live.ts";
 import { LOOK } from "../core/light.ts";
 import { aimLamp, blacken, device, FINISH, legs, shape } from "./shapes.ts";
@@ -25,10 +27,12 @@ export interface ViewerEvents {
   hint(text: string): void;
   /** Zielpunkte aus der Live-Ansicht, `done` nach dem Loslassen */
   aim(points: Map<string, Vec3>, done: boolean): void;
+  /** Doppelklick. true: ist schon behandelt, sonst wählt er alles Verbundene */
+  open(id: string): boolean;
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
 
 export class Viewer {
   view: View = "3d";
@@ -108,11 +112,11 @@ export class Viewer {
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
     if (this.view === "live") return this.seat(b);
     if (this.view === "3d") {
-      const d = Math.max(s.y, Math.max(s.x, s.z) / asp, 1500) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
+      const d = Math.max(s.y, Math.max(s.x, s.z) / asp, this.plan.level === "komponente" ? 200 : 1500) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
       this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
     } else {
       const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "vorn" ? [s.x, s.y] : [s.z, s.y];
-      const half = Math.max(h, w / asp, 1000) * 0.6;
+      const half = Math.max(h, w / asp, this.plan.level === "komponente" ? 100 : 1000) * 0.6;
       this.ortho.top = half; this.ortho.bottom = -half; this.ortho.zoom = 1; this.ortho.position.copy(c).addScaledVector(look, -FAR); this.c2!.target.copy(c); this.resize(); this.c2!.update();
     }
     this.draw();
@@ -201,16 +205,16 @@ export class Viewer {
   }
   private build(part: Part, finish?: string): Group {
     const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
-    const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
+    if (m && "file" in m) void this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
     return o;
   }
   /** Fertiges Teil für ein Vorschaubild */
-  async object(part: Part): Promise<Group> { const o = this.build(part); o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
-  private model(file: string) {
+  async object(part: Part): Promise<Group> { const o = this.build(part); o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); if (part.model && "own" in part.model) await this.model(part.model.own, true); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
+  private model(file: string, own = false) {
     let p = this.models.get(file);
-    if (!p) { p = new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; }).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
+    if (!p) { p = (own ? Promise.resolve().then(() => { const d = this.src.ownData(file); if (!d) throw new Error("fehlt"); return parseGlb(d); }) : new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; })).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
     return p;
   }
   private buildRoom() {
@@ -277,7 +281,7 @@ export class Viewer {
       if (!h) return;
       hitId = h.id; wasSelected = this.sel.has(h.id); controls(false); el.setPointerCapture(e.pointerId);
       if (!wasSelected && !e.shiftKey) { this.sel = new Set([h.id]); this.on.select([h.id]); }
-      base = this.plan.items.filter((i) => this.sel.has(i.id) || i.id === h.id).map((i) => structuredClone(i));
+      const held = new Set(whole([...this.sel, h.id], this.active())); base = this.plan.items.filter((i) => held.has(i.id)).map((i) => structuredClone(i));
       plane.setFromNormalAndCoplanarPoint(this.view === "3d" ? new Vector3(0, 1, 0) : new Vector3(...DIR[this.view as keyof typeof DIR].look), h.at); start = h.at.clone();
     });
     el.addEventListener("pointermove", (e) => {
@@ -288,7 +292,7 @@ export class Viewer {
       if (!p) return;
       const d = p.sub(start), moving = base.map((i) => ({ ...i, pos: i.pos.map((x, k) => x + d.getComponent(k)) as Vec3 })), ids = new Set(base.map((i) => i.id)), fixed = this.active().filter((i) => !ids.has(i.id) && !this.hidden.has(this.plan.parts[i.part].layer));
       const px = this.view === "3d" ? (2 * Math.tan((this.persp.fov * Math.PI) / 360) * this.persp.position.distanceTo(p.add(start))) / el.clientHeight : (this.ortho.top - this.ortho.bottom) / this.ortho.zoom / el.clientHeight;
-      const snap = this.snap && !e.altKey ? findSnap(moving, fixed, this.plan.parts, { reach: Math.max(Math.min(px * 22, 700), this.grid * 0.6), grid: this.grid, view: this.view === "3d" ? undefined : DIR[this.view as keyof typeof DIR].look }) : null;
+      const snap = this.snap && !e.altKey ? findSnap(moving, fixed, this.plan.parts, { reach: Math.max(Math.min(px * 22, 700), this.grid * 0.6), grid: this.grid, whole: !!only(moving), view: this.view === "3d" ? undefined : DIR[this.view as keyof typeof DIR].look }) : null;
       if (!snap && this.grid && !e.altKey) {   // Raster nach dem ersten Teil, nur in Zugrichtung
         const o = moving[0].pos.map((x, k) => (Math.abs(d.getComponent(k)) > 0.01 ? Math.round(x / this.grid) * this.grid - x : 0));
         for (const m of moving) m.pos = m.pos.map((x, k) => x + o[k]) as Vec3;
@@ -320,7 +324,7 @@ export class Viewer {
     el.addEventListener("dblclick", (e) => {
       aim(e);
       if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; }
-      const h = pick(); if (h) this.on.select([...connected(h.id, this.active(), this.plan.parts)]); });
+      const h = pick(); if (h && !this.on.open(h.id)) this.on.select([...connected(h.id, this.active(), this.plan.parts)]); });
   }
   /** Drehachse der Taste R: senkrecht zum Bild, in 3D senkrecht zum Boden */
   axis(): Vector3 { return this.view === "3d" || this.view === "live" ? new Vector3(0, 1, 0) : new Vector3(...DIR[this.view].look).negate(); }

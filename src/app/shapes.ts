@@ -1,6 +1,7 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { made } from "./made.ts";
 import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
 import { colour, optics, panTilt, settings } from "../core/light.ts";
@@ -78,6 +79,7 @@ export function device(p: Part, front: Texture): Group {
 
 /** Baut die Form eines Teils um seinen Ursprung, Maße in mm */
 export function shape(p: Part): Group {
+  if (p.make?.kind === "blende") return made(p.make);
   const g = new Group(), [w, h, d] = p.size, m = p.model && "shape" in p.model ? p.model : null, e = extent(p);
   const truss = !m && p.docks.length > 1 && p.docks[0].system.startsWith("truss-") && h === 290 && d === 290;   // Library-Traverse, solange ihr Modell fehlt
   if (m?.shape === "truss" || (truss && w !== 290)) g.add(new Mesh(mergeGeometries(trussRun(-w / 2, w / 2)), ALU));

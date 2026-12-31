@@ -119,7 +119,7 @@ export class Picker {
   }
   private row(e: Entry, i: number): HTMLElement {
     const p = e.part, size = p ? p.size.map((x) => Math.round(x)).join(" × ") : "", path = e.folder !== this.folder ? e.path.join(" › ") : "";
-    const about = [e.maker && !e.name.includes(e.maker) && e.maker, e.no, p?.source === "beispiel" && "eingebaute Form"].filter(Boolean).join(" · ");
+    const about = [e.maker && !e.name.includes(e.maker) && e.maker, e.no, p?.source === "beispiel" && "eingebaute Form", p?.source === "eigen" && "selbst angelegt"].filter(Boolean).join(" · ");
     const info = [h("b", {}, e.name), about && h("small", {}, about), path && h("small", {}, path), p ? h("small", { className: "pk-more" }, [size && `${size} mm`, e.kg && kilo(e.kg)].filter(Boolean).join(" · ")) : h("small", {}, "Maße fehlen in der Library, lässt sich noch nicht setzen")];
     if (!p) return h("tr", { className: "off" }, h("td"), h("td", { className: "opt" }, h("span", { className: "pk-thumb" })), h("td", {}, ...info), h("td", { className: "r opt" }, "–"), h("td", { className: "r opt" }, e.kg ? kilo(e.kg) : "–"), h("td"));
     const on = this.picked.has(e.id), box = h("input", { type: "checkbox", checked: on, "aria-label": e.name }), qty = h("input", { type: "text", inputMode: "numeric", className: "pk-qty", value: this.picked.get(e.id) ?? "", "aria-label": `Menge ${e.name}` });
@@ -136,7 +136,7 @@ export class Picker {
   }
   private async picture(at: HTMLElement, p: Part) {
     const front = p.model && "view" in p.model ? await frontImage(this.lib.viewUrl(p.model.view), p) : null;
-    const src = front?.src ?? (await thumb(`${this.lib.commit}:${p.id}`, p, (x) => this.viewer.object(x)));
+    const src = front?.src ?? (await thumb(`${this.lib.commit}:${p.id}${p.make ? JSON.stringify(p.make) : ""}`, p, (x) => this.viewer.object(x)));
     if (src) at.replaceChildren(h("img", { src, alt: "" }));
   }
   private sum() {

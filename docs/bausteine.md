@@ -7,10 +7,12 @@ Vision selbst (TypeScript, three.js).
 
 | Ebene | Was sie ist | Beispiele | Stand heute |
 |---|---|---|---|
-| Komponente | ein einzelnes Teil, aus der Library oder selbst angelegt | Lampe, Traversenstück, Podest, Rackblende | Library-Teile und eingebaute Formen (`Part`), selbst angelegte fehlen |
-| Baugruppe | mehrere Komponenten, als Ganzes benannt, gesetzt und wiederverwendet | Rack, Traversensystem, Podestkombination | Teile lassen sich verbunden bewegen, speichern und wiederverwenden fehlt |
+| Komponente | ein einzelnes Teil, aus der Library oder selbst angelegt | Lampe, Traversenstück, Podest, Rackblende | Library-Teile, eingebaute Formen und selbst angelegte: Rackblende, Kasten, GLB-Datei |
+| Baugruppe | mehrere Komponenten, als Ganzes benannt, gesetzt und wiederverwendet | Rack, Traversensystem, Podestkombination | aus der Auswahl speichern, einsetzen, im eigenen Editor ändern, per Knopf aktualisieren |
 | Design | Anordnung von Komponenten und Baugruppen in einem Raum | Bühne mit Dach, Licht und Ton | das ist der heutige Plan (`Plan`) |
 | Raum | wird von außen geladen und bringt eigene Gegebenheiten mit | 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | nur Länge × Breite × Höhe, `room.source` ist vorbereitet |
+
+Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Manufaktur: [rack-manufaktur.md](rack-manufaktur.md).
 
 ## Komponenten selbst anlegen
 - Einfache Teile nach Maß erzeugt Vision selbst, zum Beispiel eine Rackblende mit Höheneinheiten und Ausschnitten.

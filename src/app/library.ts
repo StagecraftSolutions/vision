@@ -22,14 +22,20 @@ export class Library {
   /** Alles für die Teileauswahl, auch Artikel ohne Maße */
   entries: Entry[] = EXAMPLES.map(ownEntry);
   tree: Category[] = [];
+  private from: Entry[] = EXAMPLES.map(ownEntry); private own: Part[] = [];
   commit = ""; date = ""; checked = 0;
   state: "laden" | "aktuell" | "gemerkt" | "fehlt" = "laden";
 
   private use(d: Data) {
-    this.entries = [...d.articles.map(entry).filter((e) => e !== null), ...EXAMPLES.map(ownEntry)];
-    this.parts = new Map(this.entries.flatMap((e) => (e.part ? [[e.id, e.part]] : [])));
+    this.from = [...d.articles.map(entry).filter((e) => e !== null), ...EXAMPLES.map(ownEntry)]; this.mix();
     this.tree = d.taxonomy ?? [];
     this.commit = d.commit; this.date = d.commitDate;
+  }
+  /** Eigene Komponenten stehen in der Teileauswahl neben denen der Library */
+  setOwn(parts: Part[]) { this.own = parts; this.mix(); }
+  private mix() {
+    this.entries = [...this.own.map((p) => ({ id: p.id, name: p.name, folder: "eigene", path: ["Eigene Komponenten"], ...(p.weightKg ? { kg: p.weightKg } : {}), part: p })), ...this.from];
+    this.parts = new Map(this.entries.flatMap((e) => (e.part ? [[e.id, e.part]] : [])));
   }
   async load() {
     this.checked = Date.now();

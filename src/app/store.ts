@@ -1,8 +1,11 @@
 // Ablage: jeder Plan liegt im Browser (IndexedDB) und, wenn gewählt, als Datei in einem lokalen Ordner.
 // Gleiches Prinzip wie der Projektordner der Rack-Manufaktur: Dateien im Ordner, neuere Fassung gewinnt.
-import { readPlan, type Plan } from "../core/plan.ts";
+import { readPlan, type Level, type Plan } from "../core/plan.ts";
 
 export interface Rec { id: string; name: string; updated: string; file: string; plan: Plan }
+/** Designs liegen wie bisher direkt im Ordner, Komponenten und Baugruppen in eigenen Unterordnern (docs/bausteine.md) */
+const SUB: Record<Level, string> = { komponente: "Komponenten", baugruppe: "Baugruppen" };
+const LEVELS = [undefined, "komponente", "baugruppe"] as const;
 
 let dbp: Promise<IDBDatabase> | null = null;
 const open = () => (dbp ??= new Promise((res, rej) => {
@@ -35,7 +38,9 @@ export class Store {
   ready = false;
   readonly canPick = typeof window.showDirectoryPicker === "function" && window.top === window.self;
 
-  async all() { return (await rq<Rec[]>("plans", "readonly", (s) => s.getAll())).sort((a, b) => b.updated.localeCompare(a.updated)); }
+  /** Ohne Angabe nur Designs */
+  async all(level?: Level) { return (await this.every()).filter((r) => r.plan.level === level); }
+  private async every() { return (await rq<Rec[]>("plans", "readonly", (s) => s.getAll())).sort((a, b) => b.updated.localeCompare(a.updated)); }
   get(id: string) { return rq<Rec | undefined>("plans", "readonly", (s) => s.get(id)); }
   private put(r: Rec) { return rq<void>("plans", "readwrite", (s) => s.put(r)); }
 
@@ -52,18 +57,22 @@ export class Store {
   }
   async unlink() { this.dir = null; this.ready = false; await meta.del("dir"); }
 
-  private async readFile(name: string): Promise<Plan | null> {
-    try { return readPlan(await (await (await this.dir!.getFileHandle(name)).getFile()).text()); } catch { return null; }
+  private async folder(level: Level | undefined, create = false): Promise<FileSystemDirectoryHandle | null> {
+    if (!level) return this.dir;
+    try { return await this.dir!.getDirectoryHandle(SUB[level], { create }); } catch (e) { if (create || (e as Error).name !== "NotFoundError") throw e; return null; }
+  }
+  private async readFile(at: FileSystemDirectoryHandle | null, name: string): Promise<Plan | null> {
+    try { return at && readPlan(await (await (await at.getFileHandle(name)).getFile()).text()); } catch { return null; }
   }
   /** Speichert im Browser und im Ordner. `force` überschreibt eine unbekannte neuere Fassung im Ordner. */
   async save(plan: Plan, force = false) {
     const old = await this.get(plan.id), rec: Rec = { id: plan.id, name: plan.name, updated: plan.updated, file: old?.file ?? "", plan };
     if (this.dir && this.ready) {
-      const name = fileName(plan), there = await this.readFile(rec.file || name);
+      const at = (await this.folder(plan.level, true))!, name = fileName(plan), there = await this.readFile(at, rec.file || name);
       if (there && !force && there.id === plan.id && there.updated > (old?.updated ?? "") && content(there) !== content(plan)) { await this.put({ ...rec, updated: old?.updated ?? "" }); throw new Conflict(there); }
-      const w = await (await this.dir.getFileHandle(name, { create: true })).createWritable();
+      const w = await (await at.getFileHandle(name, { create: true })).createWritable();
       await w.write(JSON.stringify(plan, null, 1)); await w.close();
-      if (rec.file && rec.file !== name && (await this.readFile(rec.file))?.id === plan.id) await this.dir.removeEntry(rec.file);
+      if (rec.file && rec.file !== name && (await this.readFile(at, rec.file))?.id === plan.id) await at.removeEntry(rec.file);
       rec.file = name;
     }
     await this.put(rec);
@@ -72,20 +81,20 @@ export class Store {
   async sync(): Promise<Plan[]> {
     if (!this.dir || !this.ready) return [];
     const taken: Plan[] = [], seen = new Set<string>();
-    for await (const [name, h] of this.dir.entries()) {
+    for (const level of LEVELS) { const at = await this.folder(level); if (at) for await (const [name, h] of at.entries()) {
       if (h.kind !== "file" || !/\.json$/i.test(name)) continue;
-      const p = await this.readFile(name);
-      if (!p) continue;
+      const p = await this.readFile(at, name);
+      if (!p || p.level !== level) continue;
       const old = await this.get(p.id);
       if (!old || p.updated > old.updated) { await this.put({ id: p.id, name: p.name, updated: p.updated, file: name, plan: p }); taken.push(p); seen.add(p.id); }
       else if (p.updated === old.updated) { if (old.file !== name) await this.put({ ...old, file: name }); seen.add(p.id); }
-    }
-    for (const r of await this.all()) if (!seen.has(r.id)) await this.save(r.plan);
+    } }
+    for (const r of await this.every()) if (!seen.has(r.id)) await this.save(r.plan);
     return taken;
   }
   async remove(id: string) {
     const r = await this.get(id);
-    if (r?.file && this.dir && this.ready && (await this.readFile(r.file))?.id === id) await this.dir.removeEntry(r.file);
+    if (r?.file && this.dir && this.ready) { const at = await this.folder(r.plan.level); if (at && (await this.readFile(at, r.file))?.id === id) await at.removeEntry(r.file); }
     await rq<void>("plans", "readwrite", (s) => s.delete(id));
   }
 }

@@ -1,6 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics } from "./light.ts";
 
 export type Vec3 = [number, number, number];
@@ -54,8 +55,8 @@ export interface Part {
   clamps?: Clamp[];
   motion?: Joint[];
   hitches?: Hitch[];
-  /** Modell aus der Library (Dateiname), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
-  model?: { file: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
+  /** Modell aus der Library (Dateiname), eigene 3D-Datei (Schlüssel in `Plan.files`), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
+  model?: { file: string } | { own: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
@@ -68,8 +69,17 @@ export interface Part {
   box?: { min: Vec3; max: Vec3 };
   /** Herkunft oder Annahme zu den Maßen, erscheint bei der Auswahl */
   info?: string;
-  source: "library" | "beispiel";
+  /** Eigene Komponente: die Angaben, aus denen sie entsteht */
+  make?: Make;
+  source: "library" | "beispiel" | "eigen";
 }
+
+/** Komponente und Baugruppe liegen im selben Format wie ein Design. Ohne Angabe ist es ein Design */
+export type Level = "komponente" | "baugruppe";
+export type Kind = "rack" | "traversen" | "buehne" | "sonstiges";
+export const KINDS: Record<Kind, string> = { rack: "Rack", traversen: "Traversensystem", buehne: "Bühne und Podeste", sonstiges: "Sonstiges" };
+/** Stand einer Baugruppe, wie sie im Design gesetzt wurde. Bleibt, bis die Person eine Änderung übernimmt */
+export interface Assembly { name: string; kind: Kind; updated: string; items: Item[] }
 
 export interface Item {
   id: string; part: string; pos: Vec3; rot: Quat;
@@ -85,6 +95,8 @@ export interface Item {
   joints?: Record<string, number>;
   /** Gewählte Anschlagart */
   hitch?: string;
+  /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
+  asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
   option?: { choice: string; value: number };
 }
@@ -97,6 +109,12 @@ export interface Plan {
   id: string;
   name: string;
   updated: string;
+  level?: Level;
+  kind?: Kind;
+  /** Verwendete Baugruppen mit ihrem Stand, nach Kennung der Vorlage */
+  assemblies?: Record<string, Assembly>;
+  /** Eigene 3D-Dateien (GLB, base64), nach Prüfsumme */
+  files?: Record<string, string>;
   /** `source` nimmt später den Raum einer Venue auf: Verweis und 3D-Modell statt nur Länge × Breite × Höhe */
   room: { width: number; depth: number; height: number; source?: { kind: "venue"; ref: string; model?: string } };
   items: Item[];
@@ -136,7 +154,14 @@ export function readPlan(text: string): Plan {
   if (typeof p.id !== "string" || typeof p.name !== "string" || typeof p.updated !== "string" || !p.parts || !Array.isArray(p.items)
     || !r || ![r.width, r.depth, r.height].every((x) => Number.isFinite(x) && x > 0)) throw new Error("Der Plan ist unvollständig.");
   for (const x of Object.values(p.parts)) if (!isVec(x?.size, 3) || !Array.isArray(x.docks) || !Array.isArray(x.rails) || typeof x.name !== "string" || !(x.layer in LAYERS)) throw new Error("Der Plan enthält ein unlesbares Teil.");
-  for (const i of p.items) if (!isVec(i?.pos, 3) || !isVec(i.rot, 4) || !Object.hasOwn(p.parts, i.part)) throw new Error("Der Plan enthält ein Objekt ohne Teil oder Lage.");
+  const placed = (i: Item) => isVec(i?.pos, 3) && isVec(i.rot, 4) && Object.hasOwn(p.parts, i.part);
+  for (const i of p.items) if (!placed(i)) throw new Error("Der Plan enthält ein Objekt ohne Teil oder Lage.");
+  if ((p.level !== undefined && p.level !== "komponente" && p.level !== "baugruppe") || (p.kind !== undefined && !Object.hasOwn(KINDS, p.kind))) throw new Error("Die Datei hat eine unbekannte Ebene.");
+  if (p.level === "komponente" && (p.items.length !== 1 || !p.parts[p.items[0].part].make)) throw new Error("Die Komponente ist unvollständig.");
+  for (const x of Object.values(p.parts)) if (x.make !== undefined && !validMake(x.make)) throw new Error("Der Plan enthält eine unlesbare eigene Komponente.");
+  if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
+  for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
+  for (const i of p.items) if (i.asm && (typeof i.asm.id !== "string" || typeof i.asm.src !== "string" || !Object.hasOwn(p.assemblies ?? {}, i.asm.of))) throw new Error("Der Plan enthält ein Objekt ohne seine Baugruppe.");
   for (const x of Object.values(p.parts)) if (x.box && (!isVec(x.box.min, 3) || !isVec(x.box.max, 3))) throw new Error("Der Plan enthält ein unlesbares Teil.");
   for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
@@ -159,7 +184,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", make: "Aufbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

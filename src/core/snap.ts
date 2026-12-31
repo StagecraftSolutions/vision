@@ -12,6 +12,8 @@ export interface SnapOptions {
   view?: Vec3;
   /** Raster entlang eines Rohrs in mm, ab Rohranfang */
   grid?: number;
+  /** Mehrere Teile, die sich beim Einrasten wie ein einzelnes drehen dürfen (Baugruppe) */
+  whole?: boolean;
 }
 type Parts = Record<string, Part>;
 const v = (a: Vec3) => new Vector3(...a);
@@ -141,14 +143,14 @@ function overlaps(poses: Map<string, Pose>, moving: Item[], fixed: Item[], parts
 
 /**
  * `moving` steht schon dort, wohin die Person zieht. Ergebnis: die eingerasteten Lagen, oder null.
- * Ein einzelnes Teil darf sich dabei passend drehen (höchstens gut 90°), eine Gruppe behält ihre Drehung.
+ * Ein einzelnes Teil oder eine Baugruppe (`whole`) darf sich dabei passend drehen (höchstens gut 90°), eine Gruppe behält ihre Drehung.
  */
 export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOptions): Snap | null {
   const view = o.view && v(o.view).normalize();
   const gap = (a: Vector3, b: Vector3) => { const d = b.clone().sub(a); if (view) d.addScaledVector(view, -d.dot(view)); return d.length(); };
   /** Liegen in der Ansicht mehrere Punkte hintereinander, gewinnt der mit der kleinsten Änderung in der Tiefe */
   const depth = (a: Vector3, b: Vector3) => (view ? Math.abs(b.clone().sub(a).dot(view)) * 1e-3 : 0);
-  const maxTurn = moving.length > 1 ? 0.02 : 1.6;
+  const maxTurn = moving.length > 1 && !o.whole ? 0.02 : 1.6;
   const targets = freeDocks(fixed, parts), found: Found[] = [];
 
   for (const m of freeDocks(moving, parts)) for (const t of targets) {

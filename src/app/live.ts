@@ -7,7 +7,7 @@ import {
   AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
   NearestFilter, NoBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer, type IUniform,
 } from "three";
-import { colour, GOBOS, LOOK, optics, settings, type Look } from "../core/light.ts";
+import { colour, cut, GOBOS, LOOK, optics, passed, settings, type Look } from "../core/light.ts";
 import type { Item, Part } from "../core/plan.ts";
 import { goboTexture } from "./gobos.ts";
 
@@ -25,7 +25,7 @@ const BEAM = /* glsl */ `
 precision highp float; precision highp sampler2D; precision highp sampler3D; precision highp sampler2DArray;
 uniform sampler2D tDepth, tShadow; uniform sampler2DArray tGobo;
 uniform mat4 uInv, uL; uniform vec3 uCam, uColor; uniform vec2 uRes; uniform float uFrame, uTime;
-uniform float uTan, uCore, uSoft, uBlur, uNear, uHard; uniform vec4 uTile, uGobo, uPrism;
+uniform float uTan, uCore, uSoft, uBlur, uNear, uShade, uHard, uReach; uniform vec2 uDoorUp; uniform vec4 uDoor, uDoorSoft; uniform vec4 uTile, uGobo, uPrism;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))) + .61803399 * mod(uFrame, 128.)); }
 vec3 world(vec2 uv, float d) { vec4 p = uInv * vec4(vec3(uv, d) * 2. - 1., 1.); return p.xyz / p.w; }
 vec2 spin(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
@@ -37,6 +37,11 @@ float image(vec2 p, vec2 j) {
   if (uGobo.x > .5) v *= textureLod(tGobo, vec3(spin(p, uGobo.z) * .5 + .5, uGobo.x), lod).r;
   if (uGobo.y > .5) v *= textureLod(tGobo, vec3(p * .5 + .5, uGobo.y), lod).r;
   return v;
+}
+/** Torblenden: vier Kanten (oben, unten, links, rechts) mit weichem Rand. uReach = 0: keine */
+float doors(vec2 p) {
+  if (uReach <= 0.) return 1.;
+  float u = dot(p, uDoorUp), r = dot(p, vec2(uDoorUp.y, -uDoorUp.x)); vec4 v = 1. - smoothstep(uDoor - uDoorSoft, uDoor + uDoorSoft, vec4(u, -u, -r, r)); return v.x * v.y * v.z * v.w;
 }
 /** q = Punkt im Raum der Lampe, Blick nach -z */
 float beam(vec3 q, vec2 j) {
@@ -50,7 +55,7 @@ float beam(vec3 q, vec2 j) {
 float lit(vec3 q, float bias, vec2 j) {
   vec2 p = q.xy / -q.z / uTan; if (max(abs(p.x), abs(p.y)) > 1.) return 0.;
   vec2 uv = uTile.xy + clamp((p * .5 + .5) * uTile.z + j / ${ATLAS}., vec2(1.5 / ${ATLAS}.), vec2(uTile.z - 1.5 / ${ATLAS}.));
-  float d = texture(tShadow, uv).r, f = ${LEN}., z = 2. * uNear * f / (f + uNear - (2. * d - 1.) * (f - uNear));
+  float d = texture(tShadow, uv).r, f = ${LEN}., z = 2. * uShade * f / (f + uShade - (2. * d - 1.) * (f - uShade));
   return -q.z < z + bias ? 1. : 0.;
 }`;
 const F_SURF = BEAM + /* glsl */ `
@@ -62,13 +67,14 @@ void main() {
   vec3 q = (uL * vec4(P + N * (3. + D * .0012), 1.)).xyz; if (-q.z < uNear * .98) discard;
   float nl = dot(N, L); if (nl <= 0.) discard;
   float n = ign(gl_FragCoord.xy), g = ign(gl_FragCoord.yx + 31.7), ang = n * 6.2832; vec2 j = vec2(cos(ang), sin(ang)) * sqrt(g);
-  float b = beam(q, j); if (b < .0008) discard;
+  float b = beam(q, j); if (-q.z > uReach) b *= doors(q.xy / -q.z / uCore);   // die Flügel selbst bekommen Licht
+  if (b < .0008) discard;
   b *= lit(q, 6. + D * .002, j * 1.6);
   vec3 V = normalize(uCam - P), H = normalize(L + V); float r = clamp(nr.w, .12, 1.), a2 = r * r * r * r, nh = max(dot(N, H), 0.), nv = max(dot(N, V), .02), den = nh * nh * (a2 - 1.) + 1.;
   vec3 f0 = mix(vec3(.04), a.rgb, a.a), F = f0 + (1. - f0) * pow(1. - max(dot(H, V), 0.), 5.);
   float k = r * r * .5, G = 1. / ((nl * (1. - k) + k) * (nv * (1. - k) + k) * 4.);
   vec3 spec = F * min(a2 / (3.1416 * den * den) * G, 6.);
-  float m = D * .001; o = vec4(uColor * (a.rgb * (1. - a.a) * .3183 + spec) * nl * b / (m * m), 1.);
+  float m = max(D, 500.) * .001; o = vec4(uColor * (a.rgb * (1. - a.a) * .3183 + spec) * nl * b / (m * m), 1.);
 }`;
 const F_FOG = BEAM + /* glsl */ `
 uniform sampler3D tNoise; uniform float uHaze, uDrift, uScale; uniform int uSteps; out vec4 o;
@@ -87,7 +93,7 @@ void main() {
   float n = ign(gl_FragCoord.xy), ang = fract(ign(gl_FragCoord.yx + 17.3) + .1549 * mod(uFrame, 128.)) * 6.2832; vec2 j = vec2(cos(ang), sin(ang)) * .8;
   for (int i = 0; i < uSteps; i++) {
     float t = tc + D * tan(mix(a0, a1, (float(i) + n) / float(uSteps))); vec3 q = c + v * t; if (-q.z < uNear) continue;
-    float b = beam(q, j); if (b < .0008) continue;
+    float b = beam(q, j) * doors(q.xy / -q.z / uCore); if (b < .0008) continue;
     vec3 P = (uCam + rd * t) * .001; float w = texture(tNoise, P * .11 + vec3(uDrift, uDrift * .3, -uDrift * .6)).r * .65 + texture(tNoise, P * .37 + vec3(-uDrift * 1.7, uDrift, 0.)).r * .35;
     float m = length(q) * .001, cs = dot(normalize(q), v);   // Streuung vor allem nach vorn: Strahlen zur Kamera wirken heller
     float ph = .82 / 12.566 + .18 / 12.566 * .64 / pow(1.36 + 1.2 * cs, 1.5);
@@ -171,7 +177,7 @@ function fogNoise(n = 48): Data3DTexture {
 }
 
 type U = Record<string, IUniform>;
-interface Lamp { key: string; dirty: boolean; cam: PerspectiveCamera; u: U; surf: Mesh; fog: Mesh; lens: Mesh; base: Vector3; strobe: number; gobo: [number, number]; prism: [number, number]; dir: Vector3; hit: Vector4; mid: Vector3 }
+interface Lamp { key: string; dirty: boolean; cam: PerspectiveCamera; u: U; surf: Mesh; fog: Mesh; lens: Mesh; base: Vector3; strobe: number; gobo: [number, number]; prism: [number, number]; dir: Vector3; hit: Vector4; mid: Vector3; share: number }
 const target = (type: typeof HalfFloatType = HalfFloatType, filter: typeof LinearFilter | typeof NearestFilter = LinearFilter, count = 1) => new WebGLRenderTarget(1, 1, { type, format: RGBAFormat, minFilter: filter, magFilter: filter, depthBuffer: false, count });
 
 export class Live {
@@ -259,23 +265,27 @@ export class Live {
   private lamp({ item, part, lens }: { item: Item; part: Part; lens: Mesh }) {
     let l = this.lamps.get(item.id); const s = settings(item, part), op = optics(part)!, d2r = Math.PI / 180;
     if (!l) {
-      const own: U = { uL: { value: new Matrix4() }, uM: { value: new Matrix4() }, uColor: { value: new Vector3() }, uTan: { value: 1 }, uCore: { value: 1 }, uSoft: { value: 0 }, uBlur: { value: 0 }, uNear: { value: 1 }, uHard: { value: 1 }, uTile: { value: new Vector4() }, uGobo: { value: new Vector4() }, uPrism: { value: new Vector4() }, uDir: { value: new Vector3() } };
+      const own: U = { uL: { value: new Matrix4() }, uM: { value: new Matrix4() }, uColor: { value: new Vector3() }, uTan: { value: 1 }, uCore: { value: 1 }, uSoft: { value: 0 }, uBlur: { value: 0 }, uNear: { value: 1 }, uShade: { value: 1 }, uReach: { value: 0 }, uDoorUp: { value: new Vector2() }, uDoor: { value: new Vector4() }, uDoorSoft: { value: new Vector4() }, uHard: { value: 1 }, uTile: { value: new Vector4() }, uGobo: { value: new Vector4() }, uPrism: { value: new Vector4() }, uDir: { value: new Vector3() } };
       const cone = (fragmentShader: string, res: Vector2) => { const m = new Mesh(this.cone, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_CONE, fragmentShader, uniforms: { ...this.u, ...own, uRes: { value: res } }, side: BackSide, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending })); m.frustumCulled = false; return m; };
       const glow = new Mesh(lens.geometry, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_LENS, fragmentShader: F_LENS, uniforms: { ...this.u, ...own, uColor: { value: new Vector3() }, uRes: { value: this.size } }, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending, side: DoubleSide })); glow.matrixAutoUpdate = false; glow.frustumCulled = false;
-      l = { key: "", dirty: true, cam: new PerspectiveCamera(), u: own, surf: cone(F_SURF, this.size), fog: cone(F_FOG, this.fogSize), lens: glow, base: new Vector3(), strobe: 0, gobo: [0, 0], prism: [0, 0], dir: new Vector3(), hit: new Vector4(), mid: new Vector3() };
+      l = { key: "", dirty: true, cam: new PerspectiveCamera(), u: own, surf: cone(F_SURF, this.size), fog: cone(F_FOG, this.fogSize), lens: glow, base: new Vector3(), strobe: 0, gobo: [0, 0], prism: [0, 0], dir: new Vector3(), hit: new Vector4(), mid: new Vector3(), share: 1 };
       this.surf.add(l.surf); this.fog.add(l.fog); this.lensScene.add(glow); this.lamps.set(item.id, l);
     }
     const soft = op.edge === "weich", { r, out } = lens.userData as { r: number; out: number }, core = Math.tan((s.zoom / 2) * d2r) * (0.3 + 0.7 * (s.iris / 100)) * (1 + s.frost / 130);
-    const edge = soft ? 1.75 : 1 + 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6, tan = Math.min(core * (edge + (s.prism ? 0.8 : 0)), 3.7), near = r / core + 12;
+    const edge = soft ? 1.75 : 1 + 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6, tan = Math.min(core * (edge + (s.prism ? 0.8 : 0)), 3.7), near = r / core + 12, door = cut(item, part), shade = door ? door.reach + 6 : near;   // Schatten erst hinter den Torblenden: Ihre weiche Kante wird gerechnet
     // Der Strahl kommt gedanklich aus einem Punkt hinter der Linse, so passt seine Breite an der Linse
     const head = lens.parent!, q = head.getWorldQuaternion(new Quaternion()), dir = new Vector3(0, -1, 0).applyQuaternion(q), apex = head.localToWorld(new Vector3(0, -out, 0)).addScaledVector(dir, -r / core);
-    l.cam.position.copy(apex); l.cam.quaternion.copy(q).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)); l.cam.fov = (2 * Math.atan(tan)) / d2r; l.cam.near = near; l.cam.far = LEN; l.cam.updateProjectionMatrix(); l.cam.updateMatrixWorld(true);
+    l.cam.position.copy(apex); l.cam.quaternion.copy(q).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)); l.cam.fov = (2 * Math.atan(tan)) / d2r; l.cam.near = shade; l.cam.far = LEN; l.cam.updateProjectionMatrix(); l.cam.updateMatrixWorld(true);
     l.u.uM.value.copy(l.cam.matrixWorld); l.u.uL.value.copy(l.cam.matrixWorldInverse); l.dir.copy(dir); l.u.uDir.value.copy(dir); l.lens.matrix.copy(lens.matrixWorld); l.lens.matrixWorld.copy(lens.matrixWorld); l.lens.geometry = lens.geometry;
+    if (door) { l.u.uDoor.value.fromArray(door.at.map((x) => x / core)); l.u.uDoorSoft.value.fromArray(door.soft.map((x) => x / core)); l.u.uDoorUp.value.set(-Math.sin(door.turn), -Math.cos(door.turn)); }
+    l.u.uReach.value = door?.reach ?? 0; l.u.uShade.value = shade;
+    // Wohin die Mitte des Lichts zeigt, das die Torblenden durchlassen
+    const rest = door ? passed(door) : { share: 1, x: 0, y: 0 }; l.share = rest.share; dir.add(new Vector3(-rest.x, 0, rest.y).applyQuaternion(q)).normalize();
     // Auftreffpunkt in m: Podest oder Boden. w = wie viel die Fläche zurückwirft
     let far = dir.y < -0.02 ? -apex.y / dir.y : LEN, back = far < LEN ? 0.05 : 0;
     for (const d of this.decks) { const t = (d.y - apex.y) / dir.y, x = d.to.copy(apex).addScaledVector(dir, t).applyMatrix4(d.inv); if (t > 0 && t < far && Math.abs(x.x) <= d.w && Math.abs(x.z) <= d.d) { far = t; back = 0.06; } }
     far = Math.min(far, 20000); l.hit.set(apex.x + dir.x * far, apex.y + dir.y * far, apex.z + dir.z * far, 0).multiplyScalar(0.001).setW(back); l.mid.copy(apex).addScaledVector(dir, far / 2).multiplyScalar(0.001);
-    const key = [...apex.toArray(), ...q.toArray(), tan, near].map((x) => x.toFixed(3)).join(); if (key !== l.key) { l.key = key; l.dirty = true; }
+    const key = [...apex.toArray(), ...q.toArray(), tan, shade].map((x) => x.toFixed(3)).join(); if (key !== l.key) { l.key = key; l.dirty = true; }
     // Lichtstärke = Lichtstrom je Raumwinkel. Leicht gestaucht, sonst überstrahlen enge Spots jeden Wash
     const omega = 2 * Math.PI * (1 - Math.cos(Math.atan(Math.tan((s.zoom / 2) * d2r) * (soft ? 0.8 : 1)))), power = 1.1 * (op.lm / omega / 1000) ** 0.72 * (s.dim / 100) ** 1.6 / (1 + s.frost / 90);
     l.base.set(...colour(item, part)).multiplyScalar(power); l.strobe = s.strobe;
@@ -322,8 +332,8 @@ export class Live {
       l.surf.visible = l.fog.visible = l.lens.visible = c.lengthSq() > 1e-10; l.fog.visible &&= this.look.haze > 0;
       (l.lens.material as ShaderMaterial).uniforms.uColor.value.copy(c).multiplyScalar(1 / Math.max(c.length() ** 0.45, 1e-3)).multiplyScalar(0.14);
       l.u.uGobo.value.z = l.gobo[0] + l.gobo[1] * this.time; l.u.uPrism.value.y = l.prism[0] + l.prism[1] * this.time;
-      if (count < MAX && l.surf.visible) { this.u.uHit.value[count].copy(l.hit); this.u.uMid.value[count].copy(l.mid); this.u.uFlux.value[count++].copy(c).multiplyScalar((l.u.uCore.value as number) ** 2); }
-      bounce.addScaledVector(c, (l.u.uTan.value as number) ** 2 * (l.dir.y < 0.2 ? 0.008 : 0.0025));
+      if (count < MAX && l.surf.visible) { this.u.uHit.value[count].copy(l.hit); this.u.uMid.value[count].copy(l.mid); this.u.uFlux.value[count++].copy(c).multiplyScalar((l.u.uCore.value as number) ** 2 * l.share); }
+      bounce.addScaledVector(c, (l.u.uTan.value as number) ** 2 * (l.dir.y < 0.2 ? 0.008 : 0.0025) * l.share);
     }
     this.u.uCount.value = count;
     const haze = this.look.haze / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096;

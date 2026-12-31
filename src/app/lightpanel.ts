@@ -1,5 +1,5 @@
 // Bedienung der Lampen: Auswahlliste, Einstellungen und das Bild der Live-Ansicht.
-import { DEFAULT_COLOR, GOBOS, lamps, LOOK, optics, PRISMS, settings, STATICS, WHEEL, type Light, type Look } from "../core/light.ts";
+import { cut, DEFAULT_COLOR, DOOR, GOBOS, lamps, LOOK, OPEN, optics, PRISMS, settings, SIDES, spread, STATICS, WHEEL, type Light, type Look } from "../core/light.ts";
 import { activeItems, type Item, type Plan, type Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 import { drawGobo } from "./gobos.ts";
@@ -51,6 +51,12 @@ export function lampPanel(c: Ctx): Child[] {
   const wheel = (k: "gobo" | "gobo2", label: string, names: string[], who: typeof list) => { if (!who.length) return null; const now = settings(who[0].item, who[0].part)[k]; return h("div", {}, h("p", { className: "muted" }, `${label}: ${now ? names[now - 1] : "offen"}`), h("div", { className: "gobos" }, ...[null, ...names].map((n, i) => h("button", { className: i === now ? "on" : "", title: n ?? "offen", "aria-label": n ?? "offen", "aria-pressed": i === now, onclick: () => c.edit(() => put({ [k]: i }, who)) }, h("img", { src: pic(n), alt: "", width: 34, height: 34 }))))); };
   const mix = can((x) => x.mix), cw = can((x) => x.wheel), cct = can((x) => x.cct), g = can((x) => x.gobos), pr = can((x) => x.prism), zoom = can((x) => x.zoom[0] < x.zoom[1]), aim: Vec3 = first.item.aim ?? (c.viewer.target(first.item)?.toArray().map(Math.round) as Vec3 | undefined) ?? [0, 0, 0];
   const zr = zoom.length ? optics(zoom[0].part)!.zoom : [0, 0], kr = cct.length ? optics(cct[0].part)!.cct! : [0, 0];
+  const doors = can((x) => x.doors), angle = h("p", { className: "muted" });
+  /** Winkel, der nach Zoom und Torblenden bleibt */
+  const measure = () => { const i = doors[0] && c.plan().items.find((x) => x.id === doors[0].item.id), k = i && cut(i, doors[0].part); if (!k) return; const { wide, high } = spread(k), z = settings(i, doors[0].part).zoom, n = (x: number) => `${Math.round(x)}°`; angle.textContent = wide < 1 || high < 1 ? "Die Torblenden sind zu, es kommt kein Licht durch." : Math.min(wide, high) > z - 0.5 ? `Abstrahlwinkel ${n(z)}, die Torblenden begrenzen ihn nicht.` : `Abstrahlwinkel ${n(wide)} breit und ${n(high)} hoch, ohne Torblenden ${n(z)}.`; };
+  const angled = (k: keyof Light, label: string, lim: [number, number, number], reset: number, who: typeof list) => who.length ? slider(c, label, "°", settings(who[0].item, who[0].part)[k], lim, reset, (v) => { put({ [k]: v }, who); measure(); }) : null;
+  const all = (v?: number) => c.edit(() => { const w = new Set(doors.map((l) => l.item.id)); each((i) => { if (!w.has(i.id)) return; const l = { ...i.light }; for (const k of SIDES) if (v === undefined) delete l[DOOR[k]]; else l[DOOR[k]] = v; if (v === undefined) delete l.doorTurn; i.light = l; }); });
+  measure();
   return [
     h("h2", {}, list.length === 1 ? `${first.part.name} ${first.no}` : `${list.length} Lampen`),
     list.length > 1 && h("p", { className: "muted" }, "Änderungen gelten für alle ausgewählten Lampen, die das können."),
@@ -64,8 +70,11 @@ export function lampPanel(c: Ctx): Child[] {
       ...["#ffffff", "#ffd9a8", "#ff2a12", "#ff8a00", "#ffe000", "#18ff3c", "#00d8ff", "#1f3cff", "#8a2bff", "#ff2fa8"].map((v) => swatch(v, v, mix.every((l) => l.item.color === v), () => c.edit(() => { const w = new Set(mix.map((l) => l.item.id)); each((i) => { if (w.has(i.id)) i.color = v; }); })))),
     cw.length && h("div", {}, h("p", { className: "muted" }, `Farbrad: ${settings(cw[0].item, cw[0].part).wheel ? WHEEL[settings(cw[0].item, cw[0].part).wheel - 1][0] : "offen"}`), h("div", { className: "row" }, ...[["offen", "#ffffff"], ...WHEEL].map(([n, v], i) => swatch(v, n, settings(cw[0].item, cw[0].part).wheel === i, () => c.edit(() => put({ wheel: i }, cw)))))),
     cct.length && slider(c, "Farbtemperatur", "K", settings(cct[0].item, cct[0].part).kelvin || 6500, [kr[0], kr[1], 100], 6500, (v) => put({ kelvin: v }, cct)),
-    h("h2", {}, "Strahl"), zoom.length && val("zoom", "Zoom", "°", [zr[0], zr[1], 0.5], zoom[0].part.beam!, zoom), !zoom.length && h("p", { className: "muted" }, `Fester Winkel ${s.zoom}°`),
+    h("h2", {}, "Strahl"), angled("zoom", "Zoom", [zr[0], zr[1], 0.5], zoom[0]?.part.beam ?? 0, zoom), !zoom.length && h("p", { className: "muted" }, `Fester Winkel ${s.zoom}°`),
     val("focus", "Fokus", "%", [0, 100, 1], 100, g), val("iris", "Iris", "%", [5, 100, 1], 100, can((x) => x.iris)), val("frost", "Frost", "%", [0, 100, 1], 0, can((x) => x.frost)),
+    ...(doors.length ? [h("h2", {}, "Torblenden"), angle, ...SIDES.map((k) => angled(DOOR[k], `Flügel ${k}`, [0, 180, 1], OPEN, doors)), angled("doorTurn", "Rahmen drehen", [-180, 180, 1], 0, doors),
+      h("p", { className: "muted" }, "0° ist zu, 90° steht parallel zum Strahl. Links und rechts in Lichtrichtung gesehen."),
+      h("div", { className: "row" }, h("button", { onclick: () => all() }, "Ganz öffnen"), h("button", { title: "Alle Flügel parallel zum Strahl", onclick: () => all(90) }, "Alle auf 90°"), h("button", { onclick: () => all(0) }, "Schließen"))] : []),
     (g.length > 0 || pr.length > 0) && h("h2", {}, "Gobo und Prisma"), wheel("gobo", "Goborad 1, drehbar", GOBOS, g), g.length && val("goboTurn", "Lage", "°", [0, 360, 1], 0, g), g.length && val("goboSpin", "Drehung", "°/s", [-180, 180, 1], 0, g), wheel("gobo2", "Goborad 2, fest", STATICS, can((x) => x.statics)),
     pr.length && h("label", { className: "muted" }, "Prisma", h("select", { onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; c.edit(() => put({ prism: v }, pr)); } }, ...PRISMS.map((n, i) => h("option", { value: String(i), selected: settings(pr[0].item, pr[0].part).prism === i }, n)))),
     ...(pr.length && settings(pr[0].item, pr[0].part).prism ? [val("prismTurn", "Lage Prisma", "°", [0, 360, 1], 0, pr), val("prismSpin", "Drehung Prisma", "°/s", [-180, 180, 1], 0, pr)] : []),

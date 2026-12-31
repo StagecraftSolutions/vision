@@ -2,9 +2,10 @@
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { holes, made } from "./made.ts";
-import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
+import { extent, type Item, type Joint, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
-import { colour, optics, panTilt, settings } from "../core/light.ts";
+import { colour, cut, DOOR, optics, outline, panTilt, settings, SIDES, type Cut } from "../core/light.ts";
+import { jointMatrix } from "../core/joints.ts";
 import { TRUSS } from "../core/parts.ts";
 
 const mat = (color: number, metalness = 0, roughness = 0.7) => new MeshStandardMaterial({ color, metalness, roughness });
@@ -59,6 +60,23 @@ function lamp(p: Part, kind: Shape): Group {
   tilt.add(new Mesh(mergeGeometries(head), BLACK), lens, beam);
   return g;
 }
+/** Setzt Linse und Lichtkegel in das Lampenmodell der Library. Die Gruppe `tilt` sitzt im Drehpunkt und leuchtet wie bei den eigenen Formen nach -y */
+export function mountLamp(body: Object3D, p: Part) {
+  const rig = p.rig, node = rig && body.getObjectByName(rig.tilt.id); if (!rig || !node) return;
+  const tilt = new Group(), out = rig.lens.origin[2] - rig.tilt.origin[2] + 2, lens = new Mesh(new CylinderGeometry(rig.lens.r, rig.lens.r, 1, 40).translate(0, -out, 0), LENS), beam = new Mesh(BEAM_SHAPE, BEAM);
+  tilt.name = "tilt"; tilt.rotation.x = -Math.PI / 2; tilt.scale.setScalar(0.001); tilt.position.set(...rig.tilt.origin).multiplyScalar(0.001);
+  lens.name = "lens"; lens.userData = { r: rig.lens.r, out }; beam.name = "beam"; beam.position.y = -out; beam.raycast = () => {}; tilt.add(lens, beam); node.add(tilt);
+}
+/** Stellt ein Gelenk im Library-Modell ein. Das Modell rechnet in Metern, die Gelenke in mm */
+export function setJoint(o: Object3D, j: Joint, value: number) {
+  const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, value).decompose(n.position, n.quaternion, n.scale); if (!n.userData.mm) n.position.divideScalar(1000); }
+}
+/** Lichtkegel, den Torblenden beschneiden: Spitze oben, Höhe 1 */
+function cutBeam(c: Cut): BufferGeometry {
+  const poly = outline(c), pos: number[] = [], col: number[] = [];
+  poly.forEach((a, k) => { const b = poly[(k + 1) % poly.length]; pos.push(0, 0, 0, -a[0], -1, a[1], -b[0], -1, b[1]); col.push(1, 1, 1, ...Array(6).fill(0.06)); });
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("color", new Float32BufferAttribute(col, 3)); return g;
+}
 /** Lautsprecher: Gehäuse und dunkles Gitter an der Vorderseite */
 function speaker(p: Part): Group {
   const g = new Group(), [w, h, d] = p.size, e = extent(p), y = p.model && "shape" in p.model && p.model.shape === "speaker" && p.clamp ? -HOOK - h / 2 : (e.min[1] + e.max[1]) / 2;
@@ -87,6 +105,7 @@ export function shape(p: Part): Group {
     const x = new Vector3(1, 0, 0), geo = (m.arms ?? []).flatMap((a) => trussRun(-TRUSS.chord, p.docks[0].origin.reduce((s, v) => Math.max(s, Math.abs(v)), 0)).map((t) => t.applyQuaternion(new Quaternion().setFromUnitVectors(x, new Vector3(...a)))));
     g.add(new Mesh(mergeGeometries(geo), ALU));
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
+  else if (p.rig) g.add(lamp(p, "lamp"));   // bis das Modell geladen ist und ohne Netz
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
   else if (m?.shape === "shackle") {   // Bügel oben in der Schlinge, Bolzen unten durch das Loch
     const y = e.min[1] + 12, r = 36, bow: Vec3[] = [[r, y, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [r * Math.cos((k / 8) * Math.PI), 7 - r + r * Math.sin((k / 8) * Math.PI), 0] as Vec3), [-r, y, 0]];
@@ -102,16 +121,24 @@ export function shape(p: Part): Group {
 
 /** Dreht eine Lampe auf ihr Ziel oder ihre Kopfstellung und stellt Länge, Breite, Farbe und Helligkeit des Kegels ein */
 export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot">, show: boolean) {
-  const pan = o.getObjectByName("pan"), tilt = o.getObjectByName("tilt"), beam = o.getObjectByName("beam") as Mesh | undefined, lens = o.getObjectByName("lens") as Mesh | undefined;
+  const rig = o.getObjectByName(p.rig?.tilt.id ?? "") ? p.rig! : null, pan = o.getObjectByName(rig?.pan.id ?? "pan"), tilt = o.getObjectByName("tilt"), beam = o.getObjectByName("beam") as Mesh | undefined, lens = o.getObjectByName("lens") as Mesh | undefined;
   if (!pan || !tilt || !beam || !lens || !optics(p)) return;
   o.updateMatrixWorld(true);
-  const from = pan.getWorldPosition(new Vector3()), head = panTilt(item, p, from), s = settings(item, p), wide = s.zoom; o.userData.head = head;
-  pan.rotation.y = (head.pan * Math.PI) / 180; tilt.rotation.x = (-head.tilt * Math.PI) / 180; pan.updateMatrixWorld(true);
+  const from = rig ? new Vector3(...rig.tilt.origin).applyMatrix4(o.matrixWorld) : pan.getWorldPosition(new Vector3()), head = panTilt(item, p, from), s = settings(item, p), wide = s.zoom; o.userData.head = head;
+  if (rig) {
+    setJoint(o, rig.pan, head.pan); setJoint(o, rig.tilt, 90 - head.tilt); if (rig.turn) setJoint(o, rig.turn, s.doorTurn);
+    if (rig.doors) for (const k of SIDES) setJoint(o, rig.doors[k], s[DOOR[k]] - (rig.doors[k].zero ?? 0));
+  } else { pan.rotation.y = (head.pan * Math.PI) / 180; tilt.rotation.x = (-head.tilt * Math.PI) / 180; }
+  pan.updateMatrixWorld(true);
   const down = new Vector3(0, -1, 0).transformDirection(tilt.matrixWorld);
   let len = item.aim ? new Vector3(...item.aim).distanceTo(from) : down.y < -0.05 ? Math.min(from.y / -down.y, 20000) : 8000;
   len = Math.max(300, Math.min(len + beam.position.y, wide >= 50 ? 1600 : Infinity));   // Blinder: nur ein kurzer Schein, sonst verdeckt er die Bühne
   const r = len * Math.tan((wide * Math.PI) / 360), c = new Color().setRGB(...colour(item, p)), k = s.dim / 100;
-  beam.scale.set(r, len, r); beam.visible = show && k > 0; beam.material = light(c, Math.min(0.34, 2.4 / wide) * Math.max(k, 0.15)); lens.material = k ? light(c) : OFF;
+  const doors = cut(item, p);
+  if (doors) { const key = [doors.core, doors.turn, ...doors.at].map((x) => x.toFixed(4)).join(); if (beam.userData.key !== key) { if (beam.userData.key) beam.geometry.dispose(); beam.geometry = cutBeam(doors); beam.userData.key = key; } beam.scale.setScalar(len); }
+  else beam.scale.set(r, len, r);
+  if (rig) lens.visible = k > 0;   // aus: Die Linse des Modells ist zu sehen
+  beam.visible = show && k > 0; beam.material = light(c, Math.min(0.34, 2.4 / wide) * Math.max(k, 0.15)); lens.material = k ? light(c) : OFF;
 }
 const lights = new Map<string, MeshBasicMaterial>(), OFF = new MeshBasicMaterial({ color: 0x2a2e35 });
 /** Mit `strength` der Kegel, ohne die Linse. Enge Kegel sind heller als weite */

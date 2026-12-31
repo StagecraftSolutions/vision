@@ -97,7 +97,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     put(kind, [s * x, midY - CHORD, c.mid + CHORD], look[kind]);
   }
   for (const s of both) {
-    for (const x of c.arri) put("arri_650_plus", [s * x, high - CHORD, front - CHORD], { light: { dim: 90, zoom: 40, doorUp: 75 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
+    for (const x of c.arri) put("arri_650_plus", [s * x, high - CHORD, front - CHORD], { light: { dim: 70, zoom: 40, doorUp: 75 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
     for (const x of c.front) put("blinder", [s * x, high - CHORD, front + CHORD], { color: "#ffffff", light: { dim: 9 }, aim: [s * x * 1.2, 1500, front + 6000] });
   }
 

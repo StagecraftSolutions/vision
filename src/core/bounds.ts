@@ -28,7 +28,7 @@ export const BOUNDS: Record<string, [number, number, number, number, number, num
   nivtec_gelaenderbolzen: [-40, -34, -40, 40, 168, 40],
   nivtec_gelaenderverbinder_110: [-77, -20, -22, 77, 20, 38],
   nivtec_gelaenderverbinder_150: [-97, -20, -22, 97, 20, 38],
-  arri_650_plus: [-165, -417, -180, 165, 34, 197],
+  arri_650_plus: [-163, -415, -152, 163, 34, 161],
   adamhall_sls36tv28: [-23, -80, -23, 23, 110, 23],
   adamhall_slstv28m10: [-14, -100, -14, 14, 15, 14],
   dbtechnologies_m12_35: [-21, -80, -21, 21, 28, 49],

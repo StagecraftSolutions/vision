@@ -7,7 +7,7 @@ import {
   AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
   NearestFilter, NoBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer, type IUniform,
 } from "three";
-import { colour, cut, GOBOS, LOOK, optics, passed, settings, type Look } from "../core/light.ts";
+import { colour, cut, GOBOS, LOOK, optics, lumens, passed, settings, type Look } from "../core/light.ts";
 import type { Item, Part } from "../core/plan.ts";
 import { goboTexture } from "./gobos.ts";
 
@@ -287,7 +287,7 @@ export class Live {
     far = Math.min(far, 20000); l.hit.set(apex.x + dir.x * far, apex.y + dir.y * far, apex.z + dir.z * far, 0).multiplyScalar(0.001).setW(back); l.mid.copy(apex).addScaledVector(dir, far / 2).multiplyScalar(0.001);
     const key = [...apex.toArray(), ...q.toArray(), tan, shade].map((x) => x.toFixed(3)).join(); if (key !== l.key) { l.key = key; l.dirty = true; }
     // Lichtstärke = Lichtstrom je Raumwinkel. Leicht gestaucht, sonst überstrahlen enge Spots jeden Wash
-    const omega = 2 * Math.PI * (1 - Math.cos(Math.atan(Math.tan((s.zoom / 2) * d2r) * (soft ? 0.8 : 1)))), power = 1.1 * (op.lm / omega / 1000) ** 0.72 * (s.dim / 100) ** 1.6 / (1 + s.frost / 90);
+    const omega = 2 * Math.PI * (1 - Math.cos(Math.atan(Math.tan((s.zoom / 2) * d2r) * (soft ? 0.8 : 1)))), power = 1.1 * (lumens(op, s.zoom) / omega / 1000) ** 0.72 * (s.dim / 100) ** 1.6 / (1 + s.frost / 90);
     l.base.set(...colour(item, part)).multiplyScalar(power); l.strobe = s.strobe;
     l.u.uTan.value = tan; l.u.uCore.value = core; l.u.uNear.value = near; l.u.uHard.value = soft ? 0 : 1; l.u.uBlur.value = Math.min(1, (1 - s.focus / 100) + s.frost / 100); l.u.uSoft.value = Math.min(0.95, 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6);
     l.u.uGobo.value.set(s.gobo, s.gobo2 ? GOBOS.length + s.gobo2 : 0, 0, 0); l.u.uPrism.value.set(s.prism, 0, 0, 0); l.gobo = [s.goboTurn * d2r, s.goboSpin * d2r]; l.prism = [s.prismTurn * d2r, s.prismSpin * d2r];

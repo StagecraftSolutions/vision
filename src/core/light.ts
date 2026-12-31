@@ -5,7 +5,8 @@ import type { Item, Part, Plan, Vec3 } from "./plan.ts";
 /** Fähigkeiten eines Modells. Nur was hier steht, bietet die Oberfläche an. */
 export interface Optics {
   /** Lichtstrom in Lumen */
-  lm: number;
+  /** Zwei Werte: beim kleinsten und beim größten Zoom */
+  lm: number | [number, number];
   /** Kleinster und größter Öffnungswinkel in Grad */
   zoom: [number, number];
   /** Scharf abbildende Optik (Spot) oder weicher Rand (Wash, Stufenlinse, Blinder) */
@@ -155,6 +156,8 @@ export function kelvin(k: number): Vec3 {
 }
 /** Glühlicht, wie eine auf 4.500 K eingestellte Kamera es sieht: warm, aber nicht orange. Gedimmt sinkt die Temperatur */
 function glow(full: number, dim: number): Vec3 { const a = kelvin(full * (0.6 + 0.4 * (dim / 100) ** 0.5)), w = kelvin(4500), c = a.map((x, k) => x / w[k]), m = Math.max(...c); return c.map((x) => x / m) as Vec3; }
+/** Lichtstrom beim eingestellten Zoom */
+export function lumens(o: Optics, zoom: number): number { if (typeof o.lm === "number") return o.lm; const [a, b] = o.lm, [lo, hi] = o.zoom; return hi > lo ? a + (b - a) * clamp((zoom - lo) / (hi - lo), 0, 1) : b; }
 /** Lichtfarbe aus Mischung, Farbrad und Temperatur, linear 0 bis 1 */
 export function colour(i: Pick<Item, "light" | "color">, p: Part): Vec3 {
   const o = optics(p)!, s = settings(i, p), out = hex(i.color ?? (o.tungsten ? "#ffffff" : DEFAULT_COLOR));

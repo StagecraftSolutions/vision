@@ -142,18 +142,23 @@ function right() {
       out.push(h("p", { className: "muted" }, "Leuchtet auf diesen Punkt, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((t, k) => num(t, aim[k], (v) => change((i) => { const a: Vec3 = i.aim ? [...i.aim] : [i.pos[0], 0, i.pos[2]]; a[k] = v; i.aim = a; }), 100))),
         h("div", { className: "row" }, h("label", {}, "Lichtfarbe ", h("input", { type: "color", value: l.color ?? "#ffe2a6", onchange: (e: Event) => { const c = (e.target as HTMLInputElement).value; change((i) => { i.color = c; }); } })), h("button", { onclick: () => change((i) => { delete i.aim; }) }, "Nach unten")));
     }
-    const truss = items.filter((i) => plan.parts[i.part].docks.some((k) => k.system.startsWith("truss-")));
-    if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "Traverse in Schwarz")));
+    const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
+    if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
     out.push(h("div", { className: "row" }, h("button", { title: "Taste R dreht passend zur Ansicht, mit Umschalt um 15°", onclick: () => rotate(new Vector3(0, 1, 0), 90) }, "Drehen"), !decks && h("button", { onclick: () => rotate(new Vector3(0, 0, 1), 90) }, "Aufstellen"), !decks && h("button", { onclick: () => rotate(new Vector3(1, 0, 0), 90) }, "Kippen"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), h("button", { title: "Entf", onclick: remove }, "Löschen")));
   } else out.push(h("h2", {}, "Raum"), h("div", { className: "grid3" }, ...([["Breite m", "width"], ["Tiefe m", "depth"], ["Höhe m", "height"]] as const).map(([l, k]) => num(l, plan.room[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { plan.room[k] = v * 1000; }); else show(); }, 0.5))),
     h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene, Umschalt wählt dazu."));
   const mats = materials(plan);
   const stand = feet(activeItems(plan), plan.parts), heights = new Map<number, number>();
   for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
+  // Wie viele Podeste 4, 2 oder 1 Fuß bekommen
+  const per = new Map<string, number>(), split = new Map<number, number>();
+  for (const f of stand) per.set(f.item, (per.get(f.item) ?? 0) + 1);
+  for (const n of per.values()) split.set(n, (split.get(n) ?? 0) + 1);
+  const rule = [...split].sort((a, b) => b[0] - a[0]).map(([n, c]) => `${c} × ${n}`).join(", ");
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
   out.push(h("h2", {}, "Material ", h("small", {}, `${activeItems(plan).length} Teile`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
-    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : [])));
+    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));

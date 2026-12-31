@@ -3,18 +3,20 @@
 import { Quaternion, Vector3 } from "three";
 import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
-import { DROP } from "./gear.ts";
+import { feet } from "./feet.ts";
+import { SLING } from "./gear.ts";
 
 export type Size = "m" | "l";
-interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; from: Vec3; to: Vec3 }[] }
+interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
 
 /** Oberkante Bühne */
 export const DECK = 1000;
-const BLACK = /^hofkon_290_4/, CHORD = 120;
+/** In Schwarz ausgeführt: Traversen, Eckaussteifungen, Doppelschellen */
+const BLACK = /^(hofkon_290_4|hof_eckaussteifung|globaltruss_8231_b)/, CHORD = 120;
 const S = {
-  m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -1000, mid: -311, back: 700,
+  m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -500, right: [850, 0, 1850], mid: -311, back: 700,
     midRow: [["wash", 2900], ["spot", 2200], ["blinder", 1500], ["wash", 700]], arri: [2600, 900], front: [1800], subs: [700, 2100], line: 4, tops: 1 },
-  l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [18000, 17000, 7000], stairs: -2000, mid: -426, back: 1000,
+  l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [18000, 17000, 7000], stairs: -1500, right: [850, 0, 1850, 850, 850], mid: -426, back: 1000,
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
 
@@ -35,24 +37,52 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
 
   // Dach
   for (const p of roof.parts) put(p.article, p.pos, { rot: p.rot, ...(BLACK.test(p.article) ? { finish: "schwarz" as const } : {}) });
+  // Planenträger liegen mit Haken auf den Gurtrohren, ihr Rohr 60 mm darüber. Gezeichnet in der nötigen Länge
+  const LIFT = 60;
   for (const o of roof.open) {
-    const a = new Vector3(...o.from), d = new Vector3(...o.to).sub(a), len = Math.round(d.length());
-    put({ id: `form_planentraeger_${len}`, name: `Planenträger, ausgezogen auf ${(len / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, layer: "traversen", size: [len, 50, 50], docks: [], rails: [], model: { shape: "tube" }, origin: "center", source: "beispiel", info: "Länge aus der Lage gerechnet, Artikel offen" },
-      a.clone().addScaledVector(d, 0.5).toArray(), { rot: round(new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), d.clone().normalize())) });
+    const a = new Vector3(...o.from), d = new Vector3(...o.to).sub(a), len = Math.round(d.length()), up = new Vector3(0, d.z, -d.y).normalize().multiplyScalar(LIFT), base = articles.find((x) => x.id === o.article);
+    put({ id: `form_${o.article}_${len}`, name: `${base?.name ?? o.name}, ausgezogen auf ${(len / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, layer: "traversen", size: [len, 50, 50], docks: [], rails: [], model: { shape: "tube" }, origin: "center", source: "beispiel", info: "Länge zwischen den Rohrmitten aus der Lage gerechnet" },
+      a.addScaledVector(d, 0.5).add(up).toArray(), { rot: round(new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), d.clone().normalize())) });
   }
   const o = roof.open[0], run = new Vector3(...o.to).sub(new Vector3(...o.from)), x0 = Math.abs(o.from[0]), corner = roof.parts[0].pos;   // corner: Steher hinten links
   const front = -corner[2], w = 2 * x0 + 290, len = Math.round(run.length()) + 300, slope = Math.atan2(run.y, run.z);
   put({ id: `form_plane_${w}x${len}`, name: `Dachplane, etwa ${(w / 1000).toFixed(1).replace(".", ",")} × ${(len / 1000).toFixed(1).replace(".", ",")} m`, layer: "dach", size: [w, 4, len], docks: [], rails: [], model: { shape: "sheet" }, origin: "center", source: "beispiel", info: "Größe angenommen" },
-    [0, (o.from[1] + o.to[1]) / 2 + 30 * Math.cos(slope), (o.from[2] + o.to[2]) / 2 - 30 * Math.sin(slope)], { rot: turn([1, 0, 0], -slope) });
+    [0, (o.from[1] + o.to[1]) / 2 + (LIFT + 30) * Math.cos(slope), (o.from[2] + o.to[2]) / 2 - (LIFT + 30) * Math.sin(slope)], { rot: turn([1, 0, 0], -slope) });
 
   // Bühne: 2 × 1 m, lange Seite quer
   const X = c.w / 2, Z = c.d / 2;
   for (let z = -Z + 500; z < Z; z += 1000) for (let x = -X + 1000; x < X; x += 2000) put("nivtec_podest_200x100", [x, DECK, z]);
-  for (let x = -X + 1000; x < X; x += 2000) { put("nivtec_gelaender_100_185", [x, DECK, -Z + 20]); put("globaltruss_skirt_100_205", [x, 0, Z + 24 + ((x + X) % 4000 === 1000 ? 0 : 5)]); }
+  for (let x = -X + 1000; x < X; x += 2000) put("globaltruss_skirt_100_205", [x, 0, Z + 24 + ((x + X) % 4000 === 1000 ? 0 : 5)]);
   for (let x = -X + 50; x <= X; x += (c.w - 100) / (c.w / 500)) put("klett", [x, DECK, Z]);
   const out = turn([0, 1, 0], Math.PI / 2);
   put("globaltruss_treppe_60_100", [X, 0, c.stairs], { rot: out });
   put("globaltruss_handlauf_links", [X, 0, c.stairs + 500], { rot: out }); put("globaltruss_handlauf_rechts", [X, 0, c.stairs - 500], { rot: out });
+
+  // Geländer nach Aufbauanleitung: erst hinten, dann die Seiten. Pfosten stehen auf den Öffnungen 75 mm ab Kante
+  const HOLE = 75, BESIDE = 45, black = { finish: "schwarz" as const }, posts: [number, number][] = [];
+  const legsAt = new Set(feet(items, parts).map((f) => { const i = items.find((k) => k.id === f.item)!; return `${Math.round(i.pos[0] + f.at[0])}|${Math.round(i.pos[2] + f.at[1])}`; }));
+  const link = (x: number, z: number, side: boolean) => put("nivtec_gelaenderverbinder_150", [x, DECK + 900, z], { ...black, ...(side ? { rot: out } : {}) });
+  for (let x = -X + 1000; x < X; x += 2000) {
+    put("nivtec_gelaender_100_185", [x, DECK, -Z + HOLE], black); posts.push([x - 925, -Z + HOLE], [x + 925, -Z + HOLE]);
+    if (x + 1000 < X) link(x + 1000, -Z + HOLE, false);
+  }
+  for (const [s, rails] of [[-1, Array.from({ length: c.d / 2000 }, () => 1850)], [1, [...c.right]]] as const) {
+    let z = -Z, before = false;
+    for (const len of rails) {   // 0 = Lücke von 1 m für die Treppe
+      if (len) {
+        const x = s * (X - HOLE), a = z + HOLE, b = a + len, first = z === -Z, off = first ? s * BESIDE : 0;   // an der Ecke steht der Pfosten neben dem des hinteren Geländers, ohne eigenen Bolzen
+        put(`nivtec_gelaender_100_${len / 10}`, [x + off / 2, DECK, (a + b) / 2], { ...black, rot: turn([0, 1, 0], Math.PI / 2 - Math.atan2(off, len)) });
+        if (first) for (const y of [220, 850]) put("nivtec_eck_gelaenderverbinder", [x + off / 2, DECK + y, a], black);
+        else posts.push([x, a]);
+        posts.push([x, b]); if (before) link(x, z, true);
+      }
+      before = !!len; z += len ? len + 150 : 1000;
+    }
+  }
+  for (const [x, z] of posts) {
+    put("nivtec_gelaenderbolzen", [x, DECK, z], black);
+    if (!legsAt.has(`${Math.round(x)}|${Math.round(z)}`)) put("nivtec_adapter_48", [x, DECK, z]);   // hier steht nach 4-2-2-1 kein Fuß
+  }
 
   // Licht. Alles hängt an unteren Gurten, Abstand zu den Traversenstößen mindestens 50 mm
   const high = Math.max(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), low = Math.min(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), midY = roof.parts.find((p) => Math.abs(p.pos[2] - c.mid) < 1 && p.article.startsWith("hofkon"))!.pos[1];
@@ -71,17 +101,25 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
 
   // Ton: Bässe immer, an den Auslegern entweder Line-Array oder Topteile
   for (const s of both) {
-    for (const x of c.subs) put("vio_s118", [s * x, 0, Z + 60 + 348]);
+    for (const x of c.subs) put("dbtechnologies_vio_s118r", [s * x, 0, Z + 60 + 348]);
     const x = s * (x0 + 555), y = high - CHORD;
     const line = { option: { choice: "pa", value: 0 } }, tops = { option: { choice: "pa", value: 1 } };
-    put("vio_flug", [x, y, front], line);
+    // Flugrahmen DRK-208 hängt am Loch nahe der Gehäusemitte unter dem Anschlagmittel
+    put("anschlag", [x, y, front], line);
+    const eye = part("dbtechnologies_drk_208").docks.find((k) => k.id === "mitte")!.origin, at = new Vector3(x, y - SLING - eye[1], front - eye[2]);
+    put("dbtechnologies_drk_208", at.toArray(), line);
     // Bogen: jedes Element etwas stärker nach unten geneigt, Drehpunkt ist die Mitte der Fuge
-    const at = new Vector3(x, y - DROP, front);
     for (let i = 0, a = 0; i < c.line; i++) {
       a += Math.min(i, 4) * 1; const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (a * Math.PI) / 180), half = new Vector3(0, -130, 0).applyQuaternion(q);
-      put("vio_l208", at.add(half).toArray(), { ...line, rot: round(q) }); at.add(half);
+      put("dbtechnologies_vio_l208", at.add(half).toArray(), { ...line, rot: round(q) }); at.add(half);
     }
-    for (let i = 0; i < c.tops; i++) put("vio_x206", [x + s * (c.tops === 1 ? 100 : -45 + i * 290), y, front - CHORD], { ...tops, rot: turn([0, 1, 0], c.tops === 1 ? 0 : s * (i ? 0.2 : -0.1)) });
+    // Topteile im Schwenkbügel VB-2X6, der mit C-Klammer am unteren Gurt sitzt
+    for (let i = 0; i < c.tops; i++) {
+      const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), c.tops === 1 ? 0 : s * (i ? 0.16 : -0.1)), p = new Vector3(x + s * (c.tops === 1 ? 100 : -75 + i * 330), y, front - CHORD);
+      const from = part("dbtechnologies_vb_2x6_haengend").docks[0].origin, to = part("dbtechnologies_vio_x206").docks.find((k) => k.id === "oben")!.origin;
+      put("dbtechnologies_vb_2x6_haengend", p.toArray(), { ...tops, rot: round(q) });
+      put("dbtechnologies_vio_x206", new Vector3(...from).sub(new Vector3(...to)).applyQuaternion(q).add(p).toArray(), { ...tops, rot: round(q) });
+    }
   }
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
@@ -89,7 +127,8 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 }],
     notes: [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",
-      "Angenommen: Nivtec-Podeste 2 × 1 m, Bühnenhöhe 1 m, Höhe der Spindelfüße, Länge der Planenträger, Zahl und Modell der nicht genannten Lampen und Lautsprecher.",
+      "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Anschlagmittel und C-Klammern der Lautsprecher.",
+      "Füße nach der Nivtec-Regel 4-2-2-1. Geländer hinten und an den Seiten mit 1 m Lücke an der Treppe, je hinterer Ecke zwei Eckverbinder nach Aufbauanleitung.",
       "Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",
     ],
   };

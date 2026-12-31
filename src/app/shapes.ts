@@ -6,7 +6,7 @@ import { HOOK } from "../core/gear.ts";
 import { TRUSS } from "../core/parts.ts";
 
 const mat = (color: number, metalness = 0, roughness = 0.7) => new MeshStandardMaterial({ color, metalness, roughness });
-const ALU = mat(0xb9bec6, 0.35, 0.45), BOX = mat(0x5b6474), BLACK = mat(0x20242b), DECK = mat(0x4a3526), LENS = new MeshBasicMaterial({ color: 0xfff1cf }), CASE = mat(0x262a31), GRILLE = mat(0x14171c, 0.2, 0.9), SHEET = new MeshStandardMaterial({ color: 0x3a4150, transparent: true, opacity: 0.38, roughness: 0.9, side: DoubleSide, depthWrite: false });
+const ALU = mat(0xb9bec6, 0.35, 0.45), BOX = mat(0x5b6474), BLACK = mat(0x20242b), DECK = mat(0x1d1b1a), LENS = new MeshBasicMaterial({ color: 0xfff1cf }), CASE = mat(0x262a31), GRILLE = mat(0x14171c, 0.2, 0.9), SHEET = new MeshStandardMaterial({ color: 0x3a4150, transparent: true, opacity: 0.38, roughness: 0.9, side: DoubleSide, depthWrite: false });
 ALU.name = "alu";
 /** Lichtkegel: Spitze oben, Höhe und Radius 1, zum Ende hin schwächer */
 const BEAM = new MeshBasicMaterial({ color: 0xffe2a6, transparent: true, opacity: 1, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, vertexColors: true });
@@ -76,9 +76,9 @@ export function shape(p: Part): Group {
     g.add(new Mesh(mergeGeometries(geo), ALU));
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
-  else if (m?.shape === "flybar") {
-    const y = e.min[1];
-    g.add(new Mesh(mergeGeometries([new BoxGeometry(w, 50, 50).translate(0, y + 30, d / 2 - 25), new BoxGeometry(w, 50, 50).translate(0, y + 30, 25 - d / 2), new BoxGeometry(50, 50, d).translate(25 - w / 2, y + 30, 0), new BoxGeometry(50, 50, d).translate(w / 2 - 25, y + 30, 0), new BoxGeometry(60, 60, d).translate(0, y + 32, 0), new BoxGeometry(60, 70, 60), tube([0, y + 40, 0], [0, 0, 0], 9)]), BLACK));
+  else if (m?.shape === "sling") {
+    const y = e.min[1] + 10;
+    g.add(new Mesh(mergeGeometries([new BoxGeometry(60, 70, 60), tube([0, y + 40, 0], [0, 0, 0], 9), new BoxGeometry(44, 60, 14).translate(0, y + 20, 0)]), BLACK));
   } else if (m?.shape === "tube") g.add(new Mesh(tube([-w / 2, 0, 0], [w / 2, 0, 0], d / 2), ALU));
   else if (m?.shape === "sheet") g.add(new Mesh(new BoxGeometry(w, h, d), SHEET));
   else {
@@ -110,13 +110,14 @@ function light(color = "#ffe2a6", strength = 0): MeshBasicMaterial {
   return m;
 }
 
-/** Schwarze Ausführung: nur Material mit passendem Namen, bei Traversen das Aluminium. Bolzen und Schrauben bleiben */
+/** Schwarze Ausführung: nur Material mit passendem Namen, bei Traversen das Aluminium. Bolzen und Schrauben bleiben, bei Geländern wird alles schwarz */
+export const FINISH = { traversen: /^alu/i, buehne: /^(alu|steel|zinc)/i } as const;
 const dark = new Map<string, MeshStandardMaterial>();
-export function blacken(o: Object3D, only = /^alu/i) {
+export function blacken(o: Object3D, only = /^alu/i, color = only.test("black") ? 0x15171b : 0x23262c) {
   o.traverse((x) => {
     const m = x as Mesh; if (!m.isMesh || Array.isArray(m.material) || !only.test(m.material.name)) return;
-    const k = m.material.uuid; let b = dark.get(k);
-    if (!b) { b = (m.material as MeshStandardMaterial).clone(); b.name = "schwarz"; b.color.set(only.test("black") ? 0x15171b : 0x23262c); b.metalness = 0.25; b.roughness = 0.55; dark.set(k, b); }
+    const k = m.material.uuid + only + color; let b = dark.get(k);
+    if (!b) { b = (m.material as MeshStandardMaterial).clone(); b.name = "schwarz"; b.color.set(color); b.metalness = 0.25; b.roughness = 0.55; dark.set(k, b); }
     m.material = b;
   });
 }

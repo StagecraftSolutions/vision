@@ -27,7 +27,7 @@ export const LAYERS: Record<Layer, string> = {
 };
 
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
-export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "flybar" | "holder" | "tube" | "sheet";
+export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "sling" | "holder" | "tube" | "sheet";
 
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
@@ -57,7 +57,7 @@ export interface Part {
 
 export interface Item {
   id: string; part: string; pos: Vec3; rot: Quat;
-  /** Oberfläche, bisher nur Traversen */
+  /** Oberfläche, Traversen, Aussteifungen und Geländer */
   finish?: "schwarz";
   /** Punkt im Raum, auf den eine Lampe zeigt. Ohne Angabe leuchtet sie nach unten */
   aim?: Vec3;

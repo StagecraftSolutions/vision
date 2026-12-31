@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { feet } from "../core/feet.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
-import { aimLamp, blacken, legs, shape } from "./shapes.ts";
+import { aimLamp, blacken, FINISH, legs, shape } from "./shapes.ts";
 
 export type View = "3d" | "oben" | "vorn" | "seite";
 const DIR: Record<Exclude<View, "3d">, { look: Vec3; up: Vec3 }> = {
@@ -130,9 +130,9 @@ export class Viewer {
     aimLamp(o, part, i, this.beams);
   }
   private build(part: Part, finish?: string): Group {
-    const o = new Group(), body = shape(part); o.add(body); if (finish) blacken(body);
+    const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body); if (part.layer === "buehne") blacken(body, /^black$/); this.style(); this.draw(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } this.style(); this.draw(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     return o;
   }
   private model(file: string) {

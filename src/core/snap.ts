@@ -78,7 +78,7 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
   const targets = freeDocks(fixed, parts), found: { score: number; snap: Snap }[] = [];
 
   for (const m of freeDocks(moving, parts)) for (const t of targets) {
-    if (!fit(m.dock, t.dock) || (view && Math.abs(t.axis.dot(view)) > 0.9)) continue;
+    if (!fit(m.dock, t.dock) || (view && Math.abs(t.axis.dot(view)) > 0.9 && !t.dock.system.startsWith("oeffnung-"))) continue;   // Geländer stehen immer auf dem Podest, auch in der Draufsicht
     const d = gap(m.at, t.at);
     if (d > o.reach) continue;
     const r = turnTo(m, t), a = angle(r);

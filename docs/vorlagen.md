@@ -6,9 +6,24 @@ Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan un
 - Das Dach kommt aus der Library (`data/templates/buehne_*.json`), alles andere baut `src/core/stage.ts`.
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt
   auch `src/core/bounds.ts`: Ausdehnung der Modelle, für die der Artikel keine vollständigen Maße hat.
-- Lampen und Lautsprecher sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
+- Lautsprecher, Flugrahmen und Schwenkbügel kommen aus der Library (`dbtechnologies_*`) und rasten an ihren Verbindungspunkten ein.
+- Lampen und Anschlagmittel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.
+
+## Podeste und Geländer
+
+Quelle: Aufbauanleitung und Katalog 2019 von Nivtec.
+
+- **Füße, Regel 4-2-2-1** (`src/core/feet.ts`): Aufbau beginnt hinten rechts. Das erste Podest bekommt 4 Füße, die rechte Spalte je 2
+  vorn, die hintere Reihe je 2 links, alle anderen 1 vorn links. „Hinten“ und „rechts“ meint die Seiten mit Feder.
+- **Bolzen:** In das Gewinde des Fußes kommt der Geländerbolzen mit Teller, darauf steckt der Pfosten. Pfosten und Öffnungen liegen 75 mm ab
+  Podestkante, deshalb passt ein Geländer 185 auf 2 m.
+- **Adapter Ø 48,3 mm:** ersetzt den Fuß, wo nach der Regel keiner steht.
+- **Geländerverbinder 150 mm, verstärkt:** einer je Stoß in der Flucht.
+- **Eckverbinder:** zwei je hinterer Ecke. Der hintere Pfosten des Seitengeländers steht neben dem Eckpfosten und hat keinen Bolzen.
+
+Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Adapter und Verbinder setzt bisher nur die Vorlage.
 
 ## Zusätze im Planformat
 
@@ -16,7 +31,7 @@ Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan un
 |---|---|
 | `choices` | umschaltbare Varianten: `id`, `name`, `options`, `active` |
 | `item.option` | `{ choice, value }`: Das Objekt zählt nur in dieser Variante, auch in Materialliste und Einrasten |
-| `item.finish` | `schwarz` für Traversen |
+| `item.finish` | `schwarz` für Traversen, Aussteifungen und Geländer |
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
 | `notes` | Hinweise und Annahmen, immer sichtbar |
 | `part.box` | Ausdehnung um den Ursprung, wenn sie nicht aus `size` folgt |

@@ -7,10 +7,10 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 
 | Bereich | Schon da | Als Nächstes | Später |
 |---|---|---|---|
-| Bühne | setzen, einrasten, Höhe, Füße zählen, Vorlagen M und L | Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
+| Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Vorlagen M und L | Bolzen und Verbinder der Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung | Klammern mit zwei Schellen einrasten (#20) | bewegliche Teile (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben | | GDTF, Patch, MVR (#24 bis #26) |
-| Ton | Lautsprecher in vereinfachter Form, Varianten umschalten | | Lautsprecher aus der Library |
+| Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten | Winkel im Line-Array einstellen | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
 | Racks und Geräte | Library-Geräte als Modell oder Kasten (#19) | | geplante Racks als fertige Objekte (#21) |
 | Live | | | Art-Net, Live-Ansicht (#27 bis #30) |

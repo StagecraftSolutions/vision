@@ -79,3 +79,13 @@ halten und nur das Material anpassen.
 
 Alles davon geht auch ganz ohne StageCraft mit einem lokalen Ordner. Weil die Rack-Manufaktur in Vision aufgeht,
 müssen sich auch deren vorhandene Rack-Projektordner unverändert laden lassen (#21, #46).
+
+## Zwei Zugänge (31.12.2026)
+
+- **Über die allgemeine Vision-Seite:** ohne Anmeldung, mit lokalem Ordner.
+- **Aus dem eigenen StageCraft:** Vision als Plugin betrachten, unter einer eigenen Adresse
+  (`vision.<eigene-domain>`), mit Anmeldung am eigenen StageCraft wie bei anderen Plugins.
+
+Das ersetzt den früheren Vorschlag „kein StageCraft-Plugin“. Der Nachteil bleibt: Ein Plugin ist ein eigener Dienst,
+den man einrichten und aktuell halten muss. Offen ist, wie der Editor dabei aus StageCraft heraus im Vollbild öffnet
+und zurückschreibt.

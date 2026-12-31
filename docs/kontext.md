@@ -17,7 +17,7 @@ Komponente, Baugruppe, Design und Raum, dazu die geprüften CAD-Projekte: [baust
 
 ## Aufbau (Vorschlag)
 - TypeScript und three.js. Kern (Viewer, Editor, Abgleich) als Paket, das die eigenständige App und StageCraft mit
-  fester Version einbinden. Kein Submodul, kein StageCraft-Plugin (das wäre ein eigener Dienst zum Einrichten).
+  fester Version einbinden. Kein Submodul. Für StageCraft ist Vision als Plugin angedacht, siehe [bausteine.md](bausteine.md).
 - `src/core/` ist dieser Kern (Datenformat, Einrasten, Teile) und bleibt frei von Browserfunktionen. `src/app/` ist die
   eigenständige App mit Zeichenfläche, Ablage und Oberfläche.
 - Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert im Browser und in einem

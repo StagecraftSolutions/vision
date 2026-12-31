@@ -177,17 +177,17 @@ export function route(a: Port, b: Port, items: Item[], parts: Record<string, Par
 }
 
 // ---------- Liste ----------
-export interface Row { wire: Wire; from: Item; /** fehlt, wenn es den Anschluss nicht mehr gibt */ a?: Port; b?: Port; check?: Check; plugs: string[]; short: boolean }
+export interface Row { wire: Wire; from: Item; /** fehlt, wenn es den Anschluss nicht mehr gibt */ a?: Port; b?: Port; check?: Check; plugs: string[]; /** Artikel dazu, soweit bekannt */ plugIds: (string | null)[]; /** Artikel der Leitung bei selbst konfektionierten */ bulk?: string; short: boolean }
 /** Alle Kabel mit Anschlüssen, Prüfung und den Kabelsteckern für selbst konfektionierte */
 export function rows(items: Item[], parts: Record<string, Part>, kit: Kit, all?: Port[]): Row[] {
   const list = wiresOf(items); if (!list.length) return [];
   const at = new Map((all ?? ports(items, parts, kit, new Set(list.flatMap((x) => [x.from.id, x.wire.to])))).map((p) => [p.key, p]));
   return list.map(({ from, wire: raw }) => {
-    let wire = raw; const a = at.get(`${from.id}|${wire.own}`), b = at.get(`${wire.to}|${wire.at}`); if (!a || !b) return { wire, from, ...(a ? { a } : {}), ...(b ? { b } : {}), plugs: [], short: false };
+    let wire = raw; const a = at.get(`${from.id}|${wire.own}`), b = at.get(`${wire.to}|${wire.at}`); if (!a || !b) return { wire, from, ...(a ? { a } : {}), ...(b ? { b } : {}), plugs: [], plugIds: [], short: false };
     // Übernommene Kabel ohne Namen bekommen ihn aus der Library
-    const name = wire.name ?? kit.wiring.cables[wire.cable ?? bulkFor(a, b, kit.wiring) ?? ""]?.n; if (name && !wire.name) wire = { ...wire, name };
+    const bulk = wire.cable ? null : bulkFor(a, b, kit.wiring), name = wire.name ?? kit.wiring.cables[wire.cable ?? bulk ?? ""]?.n, ends = wire.cable ? [] : [a, b].flatMap((p) => (p.mate?.face ? [{ mate: p.mate, plug: plugFor(kit.wiring, p.mate) }] : [])); if (name && !wire.name) wire = { ...wire, name };
     const c = check(a, b, kit.wiring); if (wire.cable && c.fit !== "bad" && !c.cables.includes(wire.cable)) { c.fit = "warn"; c.text = ["Das gewählte Kabel passt nicht auf beiden Seiten", c.text].filter(Boolean).join(". "); }
-    return { wire, from, a, b, check: c, short: short(wire, a, b), plugs: wire.cable ? [] : [a, b].flatMap((p) => { const f = p.mate?.face ? plugFor(kit.wiring, p.mate) : null; return p.mate?.face ? [f?.art ?? f?.n ?? `Kabelstecker passend zu ${sideName(kit.wiring, p.mate)}`] : []; }) };
+    return { wire, from, a, b, check: c, short: short(wire, a, b), ...(bulk ? { bulk } : {}), plugs: ends.map(({ mate, plug: f }) => f?.art ?? f?.n ?? `Kabelstecker passend zu ${sideName(kit.wiring, mate)}`), plugIds: ends.map(({ plug: f }) => (f ? Object.keys(kit.wiring.plugs).find((k) => kit.wiring.plugs[k] === f) ?? null : null)) };
   });
 }
 export const m = (x: number) => `${x.toLocaleString("de", { maximumFractionDigits: 2 })} m`;
@@ -207,8 +207,9 @@ const PINS: Record<string, string> = {
 };
 /** Übliche Belegung für selbst konfektionierte Kabel */
 export function pinout(r: Row): string[] { return [...new Set([r.a, r.b].flatMap((p) => { const f = p && signal(p)?.face; return !f ? [] : /^(powercon|iec|schuko)/.test(f) ? ["Netz: L braun, N blau, PE grün-gelb"] : PINS[f] ? [PINS[f]] : []; }))]; }
+/** Feld einer CSV-Datei, ohne dass Excel es als Formel liest */
+export const cell = (x: string | number) => { const s = String(x), t = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 /** Kabelliste zum Beschriften und Bestellen, für Excel mit Semikolon */
 export function csv(list: Row[]): string {
-  const q = (x: string | number) => { const s = String(x), t = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  return `\ufeff${[["Nummer", "Von", "Anschluss", "Nach", "Anschluss", "Kabel", "Länge m", "Beschriftung", "Prüfung"], ...list.map((r) => [r.wire.nr, ...[r.a, r.b].flatMap((p) => (p ? [`${p.owner}${p.where ? ` (${p.where})` : ""}`, p.label] : ["Anschluss fehlt", ""])), wireName(r.wire), r.wire.len.toLocaleString("de", { useGrouping: false }), r.wire.label ?? "", r.check ? [FITS[r.check.fit], r.check.text].filter(Boolean).join(": ") : ""])].map((l) => l.map(q).join(";")).join("\r\n")}\r\n`;
+  return `\ufeff${[["Nummer", "Von", "Anschluss", "Nach", "Anschluss", "Kabel", "Länge m", "Beschriftung", "Prüfung"], ...list.map((r) => [r.wire.nr, ...[r.a, r.b].flatMap((p) => (p ? [`${p.owner}${p.where ? ` (${p.where})` : ""}`, p.label] : ["Anschluss fehlt", ""])), wireName(r.wire), r.wire.len.toLocaleString("de", { useGrouping: false }), r.wire.label ?? "", r.check ? [FITS[r.check.fit], r.check.text].filter(Boolean).join(": ") : ""])].map((l) => l.map(cell).join(";")).join("\r\n")}\r\n`;
 }

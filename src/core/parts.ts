@@ -5,6 +5,7 @@ import { GOBOS, STATICS, type Optics, type Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
 import { caseBox } from "./make.ts";
+import type { Goods } from "./order.ts";
 import type { Sound } from "./sound.ts";
 import { HE } from "./rack.ts";
 import type { Io } from "./wiring.ts";
@@ -15,6 +16,7 @@ interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string; a
 interface ArticleOptics extends Partial<Pick<Optics, "mix" | "wheel" | "gobos" | "statics" | "prism" | "iris" | "frost" | "strobe" | "cct" | "tungsten">> {
   wheels?: { name: string; slots: { name: string; color?: string }[] }[]; emitters?: { name: string }[];
 }
+interface Price { eur?: number | null; source?: string; note?: string }
 export interface Article {
   id: string; name: string; category: string; kind: string; weightKg?: number | null;
   manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
@@ -26,7 +28,8 @@ export interface Article {
   /** Zeichenangaben der Einbauteile */
   part3d?: Kit | null;
   /** Bauhöhen eines Gehäuses, jede mit eigener Artikelnummer */
-  variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null }[] | null;
+  variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null; price?: Price | null }[] | null;
+  url?: string | null; price?: Price | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
   specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; loadNote?: string | null; loadBasis?: string | null; splMax?: number | null; innerWidth?: number | null };
@@ -90,6 +93,11 @@ export function casesOf(a: Article): { part: Part; no?: string }[] {
   });
 }
 
+/** Angaben zum Einkauf, bei Gehäusen je Bauhöhe */
+export function goodsOf(a: Article): Goods[] {
+  const one = (id: string, name: string, no?: string | null, p?: Price | null): Goods => { const pack = /(\d+) Stk/.exec(name)?.[1], note = p?.note ?? (p?.source === "check" ? "Artikel vor dem Bestellen prüfen" : undefined); return { id, name, ...(a.manufacturer ? { maker: a.manufacturer } : {}), ...(no ? { no } : {}), ...(a.url ? { url: a.url } : {}), ...(typeof p?.eur === "number" ? { price: p.eur } : {}), ...(note ? { note } : {}), ...(a.weightKg ? { kg: a.weightKg } : {}), ...(pack ? { pack: +pack } : {}) }; };
+  return a.kind === "case" ? (a.variants ?? []).flatMap((o) => (o.units ? [one(`${a.id}@${o.units}`, `${a.name}, ${o.units} HE`, o.partNumber, o.price)] : [])) : [one(a.id, a.name, a.partNumber, a.price)];
+}
 const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, drive, label }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}), ...(drive ? { drive } : {}), ...(label ? { label } : {}) }) as Joint;
 /** Scheinwerfer: Lichtdaten und Gelenke aus dem Feld `beam`. Ohne die Gelenke `drehung` und `neigung` bleibt er ein Teil ohne Licht */
 function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {

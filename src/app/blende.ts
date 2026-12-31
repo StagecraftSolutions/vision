@@ -104,12 +104,12 @@ export function flatBar(flat: Flat): Child[] {
     box("Lochbild", o.holes, (holes) => flat.save({ holes }), "Ausschnitte und Flansche der Stecker zeigen"), h("button", { className: "main", title: "Taste F", onclick: () => flat.fit() }, "Alles zeigen")];
 }
 /** Beschriftungsstreifen: Teilung und Texte */
-export function stripForm(s: Strip | undefined, set: (s: Strip | undefined) => void, below: (() => string[]) | null): Child[] {
+export function stripForm(s: Strip | undefined, set: (s: Strip | undefined) => void, below: (() => string[]) | null, print: () => void): Child[] {
   if (!s) return [h("h2", {}, "Beschriftungsstreifen"), h("div", { className: "row" }, h("button", { className: "main", id: "strip-new", onclick: () => set(newStrip()) }, "Streifen beschriften"))];
   const cell = (i: number, k: number) => h("input", { value: s.cells[i][k], "data-key": `feld${i}.${k}`, "aria-label": `Feld ${i + 1}, Zeile ${k + 1}`, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); later(() => set({ ...s, cells: s.cells.map((c, a) => (a === i ? c.map((x, b) => (b === k ? v : x)) : c)) })); } });
   return [h("h2", {}, "Beschriftungsstreifen"), h("div", { className: "grid3" }, field("Felder", s.div, 1, 48, (v) => set(resize(s, Math.round(v), s.lines)), 1), field("Zeilen", s.lines, 1, 4, (v) => set(resize(s, s.div, Math.round(v))), 1), field("Teilung mm", s.pitch, 1, 500, (pitch) => set({ ...s, pitch }), 0.1), field("Versatz mm", s.offset, -300, 300, (offset) => set({ ...s, offset })), field("Breite mm", s.w, 10, 480, (w) => set({ ...s, w })), field("Höhe mm", s.h, 3, 22, (v) => set({ ...s, h: v }))),
     h("p", { className: "muted" }, `Die Teilung ${pitchOf(s.div).toLocaleString("de")} mm passt zu einem Steckerfeld mit ${s.div} Löchern nebeneinander.`),
-    h("div", { className: "row" }, below && h("button", { title: "Teilung und Beschriftungen des nächsten Steckerfelds im Rack", onclick: () => { const l = below(), n = resize(s, l.length, s.lines); set({ ...n, offset: 0, pitch: pitchOf(l.length), cells: n.cells.map((c, i) => c.map((x, k) => (k ? x : l[i] || x))) }); } }, "Vom Steckerfeld übernehmen"), h("button", { onclick: () => set(undefined) }, "Streifen entfernen")),
+    h("div", { className: "row" }, below && h("button", { title: "Teilung und Beschriftungen des nächsten Steckerfelds im Rack", onclick: () => { const l = below(), n = resize(s, l.length, s.lines); set({ ...n, offset: 0, pitch: pitchOf(l.length), cells: n.cells.map((c, i) => c.map((x, k) => (k ? x : l[i] || x))) }); } }, "Vom Steckerfeld übernehmen"), h("button", { id: "strip-pdf", title: "In Originalgröße auf A4", onclick: print }, "Als PDF"), h("button", { onclick: () => set(undefined) }, "Streifen entfernen")),
     ...s.cells.map((_, i) => h("div", { className: "cells" }, h("small", {}, i + 1), ...Array.from({ length: s.lines }, (_, k) => cell(i, k))))];
 }
 export type { Sheet };

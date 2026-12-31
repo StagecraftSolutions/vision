@@ -23,8 +23,8 @@ ausdrücklicher Freigabe.
 | 3 | Rack-Projekte aus Datei und Ordner laden (#21, #46), ohne die Originale zu ändern | da |
 | 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF. Feste Ansicht von vorn und hinten, Beispielracks | da |
 | 5 | Verkabelung im Rack: Anschlüsse verbinden mit Prüfung, Kabel und Länge vorschlagen, Kabelliste ([verkabelung.md](verkabelung.md)) | da |
-| 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage | als Nächstes, Bauanleitung ist da |
-| 7 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus. Dann Weiterleitung und Abschaltung | nur nach Freigabe |
+| 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage ([stueckliste.md](stueckliste.md)) | da, Anfrage als Text statt direkt an die Bestellseite |
+| 7 | Lücken schließen (Deckel, Rollenbrett, Geräte in Schubladen, SYSBOXX), dann Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus. Dann Weiterleitung und Abschaltung | nur nach Freigabe |
 
 Die Kabelplanung für die ganze Veranstaltung ist davon getrennt (#51).
 
@@ -64,7 +64,7 @@ Wer ein Rack aus der Liste „Baugruppen“ öffnet, ändert nur die Vorlage. Da
 „Bauanleitung“ rechts im Rack fasst zusammen, was in welcher Reihenfolge zu tun ist: Blenden bohren und bestücken, Rückseiten anschließen,
 Gehäuse vorbereiten, Wannen bestücken, von unten nach oben einbauen, verkabeln, beschriften, prüfen. Dazu Bilder von vorn und hinten, das Material
 und offene Meldungen. Drucken oder als PDF sichern geht über den Druckdialog. Die Schritte entstehen jedes Mal neu aus dem Rack
-(`src/core/guide.ts`). Bezugsquellen kommen mit dem Rest von Schritt 6.
+(`src/core/guide.ts`). Das Material steht nach Bezugsquelle geordnet.
 
 ## Rackblenden und Steckerfelder in 2D
 
@@ -93,7 +93,8 @@ nur und schreibt nichts in den Ordner. „Pläne“, „Datei öffnen“ erkennt
   Stecker nicht, bleibt sein Ausschnitt. Racks aus einer früheren Übernahme ohne Stecker lassen sich noch einmal übernehmen, solange
   sie niemand geändert hat.
 - **Kabel** kommen mit, siehe [verkabelung.md](verkabelung.md).
-- **Noch nicht zu sehen:** Inhalt von Schubladen, Deckel und eigene Preise. Ein Hinweis am Rack nennt
+- **Eigene Preise und Kleinmaterial** kommen mit, siehe [stueckliste.md](stueckliste.md).
+- **Noch nicht zu sehen:** Inhalt von Schubladen und Deckel. Ein Hinweis am Rack nennt
   die Anzahl. Die Angaben bleiben in `Plan.imported.data` erhalten, damit die nächsten Schritte sie verwenden können.
 - **Erneut laden:** Unveränderte Projekte sind als „schon übernommen“ markiert. Eine neuere Datei ersetzt das Rack in Vision, solange
   es dort niemand geändert hat. Sonst kommt sie als weiteres Rack dazu.

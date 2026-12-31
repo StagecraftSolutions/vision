@@ -17,13 +17,16 @@ import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
-import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
+import { cargo, cases, moveTo, HE, nextSlot, number, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { rackImport } from "./rackimport.ts";
 import { fromRack, rackProjects, titleOf, type RackProject } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
 import { flatBar, palette, picked, save as saveAs, sheetForm, stripForm } from "./blende.ts";
 import { Cabling } from "./cabling.ts";
+import { byShop, HAVE, lines, mergeOwn } from "../core/order.ts";
+import { orderPanel } from "./order.ts";
+import { bytes, stripPdf } from "../core/drill.ts";
 import { cableList, renumber, rows as cableRows, wiresOf } from "../core/wiring.ts";
 import { $, h, type Child } from "./dom.ts";
 import { Flat, type Sheet } from "./flat.ts";
@@ -42,7 +45,7 @@ const store = new Store(), lib = new Library();
 let plan: Plan = emptyPlan(), sel: string[] = [], deckHeight = 800, conflict: Plan | null = null, storageError = "";
 let undo: string[] = [], redo: string[] = [];
 /** Eigene Komponenten und Baugruppen; was gerade im eigenen Editor offen ist, liegt über dem Design in `trail` */
-let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[]; spot: Spot; sel: string[]; room: string; of?: string }[] = [];
+let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[]; spot: Spot; sel: string[]; room: string; of?: string; buy?: Plan["buy"] }[] = [];
 /** Offener Raum der Venue, leer: die ganze Venue */
 let inRoom = "";
 
@@ -93,7 +96,7 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen, buy: plan.buy });
 let timer = 0, last = "";
 function edit(f: () => void) {
   const before = dragged || state(); dragged = ""; f(); settled(before);
@@ -148,7 +151,7 @@ function drag(f: () => void) { dragged ||= state(); f(); if (plan.twins) { const
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
 function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
 function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
@@ -156,13 +159,14 @@ function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!insid
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
 /** Öffnet den Editor über dem, was gerade offen ist */
 async function enter(doc: Plan, fresh = false, of?: string) {
-  if (dragged) commit(); await save(); trail.push({ plan, undo, redo, spot: viewer.spot(), sel, room: inRoom, ...(of ? { of } : {}) }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
+  if (dragged) commit(); await save(); trail.push({ plan, undo, redo, spot: viewer.spot(), sel, room: inRoom, ...(of ? { of, buy: doc.buy } : {}) }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
 }
 async function leave() {
   if (dragged) commit(); await save();
   // „Fertig“ schließt die Arbeit ab: Ist ein Ordner verbunden, kommt der Stand auch in die Datei
   if (store.ready && !conflict && store.filed(plan.id).dirty && (await store.get(plan.id).catch(() => undefined))) await saveFile();
   if (conflict) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return; }
+  const buy = plan.buy;
   // Ohne Speicher bleibt die Änderung wenigstens bis zum Neuladen erhalten
   if (storageError) { docs = [...docs.filter((d) => d.id !== plan.id), structuredClone(slim(plan))]; lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); } else await reload();
   const up = trail.pop(), rec = up ? await store.get(up.plan.id).catch(() => undefined) : (await store.all().catch(() => [])).find((r) => !r.example);
@@ -171,10 +175,11 @@ async function leave() {
   if (!newer) { undo = up.undo; redo = up.redo; }
   // Aus dem Design heraus geöffnet: Das Fertige gilt dort sofort, Rückgängig nimmt es zurück
   const done = up.of && outdated(plan, docs).find((x) => x.doc.id === up.of);
-  if (done) { edit(() => update(plan, done.doc)); say(`„${done.doc.name}“ übernommen${done.count > 1 ? `, an allen ${done.count} Exemplaren` : ""}`); }
+  if (up.of) { const next = mergeOwn(plan.buy, up.buy, buy); edit(() => { if (done) update(plan, done.doc); if (next) plan.buy = next; else delete plan.buy; }); }
+  if (done) { say(`„${done.doc.name}“ übernommen${done.count > 1 ? `, an allen ${done.count} Exemplaren` : ""}`); }
   sel = whole(up.sel, activeItems(plan)); inRoom = plan.rooms?.some((r) => r.id === up.room) || up.room === NONE ? up.room : ""; show(); viewer.go(up.spot); tabs(); bar();
 }
-function openAssembly(of: string) { const d = docs.find((x) => x.id === of && x.level === "baugruppe"); void enter(d && d.updated >= plan.assemblies![of].updated ? d : restore(plan, of), false, of); }
+function openAssembly(of: string) { const d = docs.find((x) => x.id === of && x.level === "baugruppe"); const doc = d && d.updated >= plan.assemblies![of].updated ? d : restore(plan, of), buy = { ...doc.buy, ...plan.buy }; void enter(Object.keys(buy).length ? { ...doc, buy } : doc, false, of); }
 /** Ein Rack, das noch lose im Design steht, wird zur Baugruppe und öffnet sich */
 async function openRack(c: Item) {
   const items = [c, ...cargo([c.id], activeItems(plan), plan.parts)], { doc } = assembly(plan.parts[c.part].name, "rack", plan, items);
@@ -595,7 +600,7 @@ function right() {
     fill(out); return;
   }
   const asm = only(items), slot = mounted(), act = inRoom ? inside(plan, inRoom) : activeItems(plan);
-  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring };
+  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring, strips: () => void printStrips(act) };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", id: "asm-open", onclick: () => openAssembly(asm.of) }, a.kind === "rack" ? "Rack bearbeiten" : "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
   const weigh = loads(act, plan.parts);
   if (items.length) {
@@ -605,7 +610,7 @@ function right() {
     if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (one && faced(p!)) {
       if (flatItem) out.unshift(h("div", { className: "row" }, h("button", { className: "main", id: "flat-back", onclick: () => { flatItem = ""; show(); } }, "Zurück zum Rack")), ...picked(flat));
-      if (isStrip(p!)) out.push(...stripForm(one.face?.strip, (strip) => setFace(one.id, strip ? { strip } : {}), under(one)));
+      if (isStrip(p!)) out.push(...stripForm(one.face?.strip, (strip) => setFace(one.id, strip ? { strip } : {}), under(one), () => void printStrips([one])));
       else { const n = one.face?.plugs?.filter(Boolean).length ?? 0, [c, r] = (p!.model as { holes: [number, number] }).holes; out.push(h("p", { className: "muted" }, `${n} von ${c * r} Löchern belegt`)); }
       if (!flatItem) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "flat-open", title: "Auch per Doppelklick", onclick: () => openFace(one.id) }, isStrip(p!) ? "In 2D zeigen" : "Stecker einsetzen")));
     }
@@ -651,6 +656,7 @@ function right() {
   const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
+  if (act.length) out.push(h("div", { className: "row" }, h("button", { id: "order", title: "Mit Artikelnummern, Bezugsquellen und Preisen", onclick: () => void showOrder() }, "Stückliste")));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   fill(out);
 }
@@ -681,18 +687,36 @@ function bar() {
 
 // ---------- Fenster ----------
 const dialog = $<HTMLDialogElement>("dialog");
-const frame = (title: string, ...kids: Child[]) => { dialog.replaceChildren(h("header", {}, h("h1", {}, title), h("button", { onclick: () => dialog.close() }, "Schließen")), ...kids.filter((c): c is Node => c instanceof Node)); if (!dialog.open) dialog.showModal(); };
+const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("broad"); dialog.replaceChildren(h("header", {}, h("h1", {}, title), h("button", { onclick: () => dialog.close() }, "Schließen")), ...kids.filter((c): c is Node => c instanceof Node)); if (!dialog.open) dialog.showModal(); };
+/** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */
+async function orderLines() {
+  const act = activeItems(plan), [cons, kit] = await Promise.all([lib.connectors().catch(() => null), wiresOf(act).length ? lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null]);
+  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : [], legs = new Map<number, number>(); for (const f of feet(now, plan.parts)) legs.set(f.height, (legs.get(f.height) ?? 0) + 1); return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, [...legs].sort((a, b) => a[0] - b[0]).map(([mm, n]) => ({ key: `fuss@${mm}`, name: `Podestfuß für ${(mm / 10).toLocaleString("de")} cm`, n }))) }; };
+}
+async function showOrder() {
+  const mine = plan, now = await orderLines(); if (mine !== plan) return; const box = () => cases(activeItems(plan), plan.parts)[0], first = now(), g = plan.level && box() ? guide(plan, activeItems(plan), first.cons, first.runs) : null;
+  orderPanel({ name: plan.name, facts: g?.facts.slice(0, 2) ?? [], lines: () => now().list, buy: () => plan.buy, set: (buy) => edit(() => { if (buy) plan.buy = buy; else delete plan.buy; }),
+    box: plan.level && box() ? box : null, small: lib.small, put: (extra) => edit(() => { const c = box(); if (extra.length) c.extra = extra; else delete c.extra; }), say, show: (...kids) => { frame(`Stückliste ${plan.name}`, ...kids); dialog.classList.add("broad"); },
+    ...(lib.goods.size && first.cons ? {} : { note: "Die Library ist nicht erreichbar, deshalb fehlen Artikelnummern, Preise und ein Teil der Kabel." }) });
+  dialog.scrollTop = 0;
+}
+/** Beschriftungsstreifen in Originalgröße */
+async function printStrips(items: Item[]) {
+  const all = items.flatMap((i) => { const strip = i.face?.strip, p = plan.parts[i.part], s = slotOf(i, activeItems(plan), plan.parts), bay = s && plan.parts[s.case.part].bay; return strip ? [{ name: `${p.name}${s && bay ? ` (HE ${number(s, bay.he).toLocaleString("de")}, ${s.side})` : ""}`, strip }] : []; });
+  if (!(await ready(all.flatMap((x) => stripTexts(x.strip, HE))))) { say("Die Schrift lässt sich nicht laden, bitte noch einmal versuchen"); return; }
+  const list = all.map((x) => ({ ...x, texts: stripTexts(x.strip, HE, engraver.size).map((text) => ({ text, shape: engraver.of(text)! })) }));
+  saveAs(`${plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Rack"} Beschriftungsstreifen.pdf`, bytes(stripPdf(`Beschriftungsstreifen ${plan.name}`, list)), "application/pdf");
+}
 /** Bauanleitung des offenen Racks. Gedruckt wird nur dieses Fenster */
 async function showGuide() {
   const cons = await lib.connectors().catch(() => null), act = activeItems(plan), kit = wiresOf(act).length ? await lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null, runs = kit ? cableRows(act, plan.parts, kit) : [], g = guide(plan, act, cons, runs); if (!g) return;
   const image = (side: "vorn" | "hinten", name: string) => h("figure", {}, h("img", { src: viewer.shot(side, 900), alt: `Rack von ${side}` }), h("figcaption", {}, name));
-  const mats = materials(plan), plugs = plugList(activeItems(plan), plan.parts), rows: (readonly [string, string | number])[] = [...mats.flatMap((m) => m.rows.map((r) => [r.part.name, r.count] as const)), ...plugs.map((p) => [p.name, p.count] as const), ...cableList(act, runs).map((x) => [x.name, x.count] as const)];
-  const box = cases(activeItems(plan), plan.parts)[0], bay = plan.parts[box.part].bay!; if (bay.rear === "optional" && railOf(box, bay) !== null) rows.push(["Rackschienenpaar hinten", 1]);
+  const groups = byShop((await orderLines())().list);
   frame(`Bauanleitung ${plan.name}`, h("p", { className: "muted" }, `${g.facts.join(". ")}. Stand ${new Date(plan.updated).toLocaleDateString("de")}.`), h("div", { className: "row" }, h("button", { className: "main", id: "guide-print", onclick: () => print() }, "Drucken oder als PDF sichern")),
     cons ? null : h("p", { className: "note" }, "Die Library ist nicht erreichbar, deshalb fehlen Angaben zu den Steckern."), ...g.problems.map((t) => h("p", { className: "note" }, t)),
     h("div", { className: "shots" }, image("vorn", "Vorn"), image("hinten", "Hinten")),
     h("ol", { className: "guide" }, ...g.phases.map((p) => h("li", {}, h("h2", {}, p.name), ...p.steps.map((s) => h("section", {}, h("b", {}, s.title), s.care ? h("span", { className: "tag jetzt" }, "Fachgerecht ausführen") : null, s.text ? h("p", {}, s.text) : null, s.list?.length ? h("ul", {}, ...s.list.map((t) => h("li", {}, t))) : null))))),
-    h("h2", {}, "Material"), h("ul", {}, ...rows.map(([t, c]) => h("li", {}, h("span", {}, t), h("b", {}, c)))));
+    h("h2", {}, "Material nach Bezugsquelle"), ...groups.flatMap(([shop, l]) => [h("h3", {}, shop === HAVE ? "Schon vorhanden" : shop), h("ul", {}, ...l.map((x) => h("li", {}, h("span", {}, x.name, x.no ? h("small", { className: "muted" }, x.no) : null), h("b", {}, x.unit === "Stk." ? x.n : `${x.n.toLocaleString("de")} ${x.unit}`))))]));
   dialog.scrollTop = 0;
 }
 function roadmap() {

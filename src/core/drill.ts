@@ -1,7 +1,7 @@
 // Fertigungsdaten einer Rackblende im Maßstab 1:1: DXF für Fräse und Laser, Bohrschablone als PDF. Ohne Browser nutzbar.
 import type { Outline, Point } from "./engrave.ts";
 import { EAR, FRONT, HE, holesOf, room, type Make } from "./make.ts";
-import type { Text } from "./panel.ts";
+import type { Strip, Text } from "./panel.ts";
 
 type Blende = Extract<Make, { kind: "blende" }>;
 /** Text mit Umriss */
@@ -57,9 +57,43 @@ export function drillPdf(m: Blende, title: string, texts: Cut[]): string {
     const small = holes.filter((q) => q.t === "h"); write(`${i + 1}: ${name}${o.label ? ` „${o.label}“` : ""}, x ${de(o.x)} / y ${de(o.y)}, ${holes.filter((q) => q.t !== "h").map(cutText).join(", ")}${small.length ? `, ${small.length} × Ø ${de(small[0].d!)}` : ""}`, M + (i % 2) * (FRONT / 2), top + H + 7 + Math.floor(i / 2) * 3.6, 6);
   });
   pen(0.1); for (const { text: t, shape } of texts) for (const l of shape.lines) poly(l.map(([a, b]) => [M + t.x + a, top + t.y + b]));
-  const body = c.join("\n"), font = (b: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${b} /Encoding /WinAnsiEncoding >>`;
-  const objs = ["<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n3(W * PT)} ${n3(tall * PT)}] /Contents 4 0 R /Resources << /Font << /F 5 0 R /B 6 0 R >> >> >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, font(""), font("-Bold")];
+  return document([{ w: W, h: tall, body: c.join("\n") }]);
+}
+/** PDF aus Seiten mit Maßen in mm. Der Druckdialog schlägt die tatsächliche Größe vor */
+function document(pages: { w: number; h: number; body: string }[]): string {
+  const font = (b: string) => `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${b} /Encoding /WinAnsiEncoding >>`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${5 + 2 * i} 0 R`).join(" ")}] /Count ${pages.length} >>`, font(""), font("-Bold"),
+    ...pages.flatMap((p, i) => [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n3(p.w * PT)} ${n3(p.h * PT)}] /Contents ${6 + 2 * i} 0 R /Resources << /Font << /F 3 0 R /B 4 0 R >> >> >>`, `<< /Length ${p.body.length} >>\nstream\n${p.body}\nendstream`])];
   let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const at = objs.map((o, i) => { const p = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }), xref = out.length;
   return `${out}xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
+/** Ein Streifen mit seinen Texten auf einer Blende mit 1 HE (`stripTexts(strip, HE)`) */
+export interface Label { name: string; strip: Strip; texts: Cut[] }
+/** Wo ein Streifen geteilt wird, damit er auf A4 quer passt: an der Feldgrenze nächst der Mitte */
+export function splitStrip(s: Strip, max: number): number[] {
+  if (s.w <= max) return [0, s.w];
+  const edges = Array.from({ length: s.div + 1 }, (_, i) => s.w / 2 + s.offset + (i - s.div / 2) * s.pitch).filter((x) => x >= s.w - max && x <= max), mid = s.w / 2;
+  return [0, edges.reduce((b, x) => (Math.abs(x - mid) < Math.abs(b - mid) ? x : b), edges[0] ?? mid), s.w];
+}
+/** Beschriftungsstreifen in Originalgröße auf A4 quer. Zu lange Streifen kommen in zwei Teilen */
+export function stripPdf(title: string, list: Label[]): string {
+  const W = 297, T = 210, M = 10, pages: string[][] = []; let c: string[] = [], y = 0;
+  const X = (x: number) => n3(x * PT), Y = (v: number) => n3((T - v) * PT), line = (x: number, v: number, x2: number, v2: number) => c.push(`${X(x)} ${Y(v)} m ${X(x2)} ${Y(v2)} l S`);
+  const write = (s: string, x: number, v: number, pt: number, bold = false) => c.push(`BT /${bold ? "B" : "F"} ${pt} Tf ${X(x)} ${Y(v)} Td (${latin(s).replace(/[\\()]/g, "\\$&")}) Tj ET`);
+  const page = () => { pages.push(c = []); write(title, M, M + 2, 11, true); write("Mit „Tatsächliche Größe“ (100 %) drucken und am Kontrollmaß prüfen. An der Außenkante schneiden, geteilte Streifen an der Schnittkante stoßen.", M, M + 7, 7.5); c.push(`${n3(0.3 * PT)} w`); line(M, M + 12, M + 100, M + 12); for (const x of [0, 100]) line(M + x, M + 10.5, M + x, M + 13.5); write("Kontrollmaß 100 mm", M + 102, M + 13, 7.5); y = M + 22; };
+  page();
+  for (const { name, strip: s, texts } of list) {
+    const cuts = splitStrip(s, W - 2 * M), left = (FRONT - s.w) / 2, top = HE / 2 - s.h / 2;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      if (y + s.h + 8 > T - M) page(); const a = cuts[k], w = cuts[k + 1] - a, at = y + 3;
+      write(`${name}, ${de(s.w)} × ${de(s.h)} mm, ${s.div} Felder je ${de(s.pitch)} mm${cuts.length > 2 ? `, Teil ${k + 1} von 2` : ""}`, M, y, 7);
+      c.push(`q ${X(M)} ${Y(at + s.h)} ${n3(w * PT)} ${n3(s.h * PT)} re W n`);
+      c.push(`0.7 G ${n3(0.1 * PT)} w`); for (let i = 0; i <= s.div; i++) { const x = s.w / 2 + s.offset + (i - s.div / 2) * s.pitch; if (x > a + 0.1 && x < a + w - 0.1) line(M + x - a, at, M + x - a, at + s.h); }
+      c.push("0 G"); for (const { text: t, shape } of texts) if (shape.lines.length && t.x - shape.w / 2 < left + a + w && t.x + shape.w / 2 > left + a) c.push(`${shape.lines.map((l) => `${l.map(([x, v], i) => `${X(M + t.x + x - left - a)} ${Y(at + t.y + v - top)} ${i ? "l" : "m"}`).join(" ")} h`).join("\n")} f`);
+      c.push(`Q ${n3(0.15 * PT)} w ${X(M)} ${Y(at + s.h)} ${n3(w * PT)} ${n3(s.h * PT)} re S`); y = at + s.h + 9;
+    }
+  }
+  return document(pages.map((p) => ({ w: W, h: T, body: p.join("\n") })));
 }
 export const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));

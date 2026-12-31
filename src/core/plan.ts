@@ -5,6 +5,7 @@ import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
 import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
+import { validBuy, validExtras, type Extra, type Own } from "./order.ts";
 import { validWires, type Wire } from "./wiring.ts";
 import type { Sound } from "./sound.ts";
 import { validMake, type Make } from "./make.ts";
@@ -158,6 +159,8 @@ export interface Item {
   links?: Link[];
   /** Kabel, die an diesem Teil beginnen (src/core/wiring.ts) */
   wires?: Wire[];
+  /** Rackgehäuse: zusätzliches Kleinmaterial (src/core/order.ts) */
+  extra?: Extra[];
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
   asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
@@ -196,6 +199,8 @@ export interface Plan {
   twins?: Record<string, Twin>;
   /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
   look?: Look;
+  /** Eigene Preise, Artikelnummern und Bezugsquellen je Artikel (src/core/order.ts) */
+  buy?: Record<string, Own>;
   /** Aus der Rack-Manufaktur übernommen */
   imported?: Imported;
   /** Publikum für die Lautsprecherberechnung: Anfang und Ende in m ab dem Array, Ohrhöhe in m. Ohne Angabe schätzt Vision */
@@ -242,6 +247,8 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.face !== undefined && !validFace(i.face)) || Object.values(p.assemblies ?? {}).some((a) => a?.items?.some?.((i) => i?.face !== undefined && !validFace(i.face)))) throw new Error("Der Plan enthält ein unlesbares Steckerfeld.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.wires !== undefined && !validWires(i.wires)))) throw new Error("Der Plan enthält eine unlesbare Verkabelung.");
+  if (p.buy !== undefined && !validBuy(p.buy)) throw new Error("Der Plan enthält unlesbare Angaben zum Einkauf.");
+  if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.extra !== undefined && !validExtras(i.extra)))) throw new Error("Der Plan enthält unlesbares Kleinmaterial.");
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");

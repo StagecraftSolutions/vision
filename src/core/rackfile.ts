@@ -6,27 +6,28 @@ import { fitsD, FONTS, gridOf, pitchOf, resize, type Connectors, type Face, type
 import type { Article } from "./parts.ts";
 import { emptyPlan, extent, newId, type Item, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { FLOOR, HE, face, railOf, seat, units, type Side } from "./rack.ts";
+import { setOwn, type Extra } from "./order.ts";
 import type { Wiring } from "./wiring.ts";
 
 // ---------- Dateiformat der Rack-Manufaktur, Fassung 1 bis 6 ----------
-interface Dev { id?: string; dev: string; x?: number; z?: number; r?: number; gap?: number; on?: string }
+interface Dev { id?: string; dev: string; x?: number; z?: number; r?: number; gap?: number; on?: string; owned?: boolean }
 interface Con { id?: string; k: string; x?: number; y?: number; label?: string; mount?: string }
 interface RackItem {
   id?: string; kind: string; he?: number; pos?: number; side?: string; name?: string; depth?: number; dev?: string; devKey?: string; variant?: string; dw?: string; shelf?: string;
   slots?: string[]; labels?: string[]; mounts?: string[]; cons?: Con[]; texts?: { s?: string; x?: number; y?: number; h?: number; font?: string; b?: boolean; al?: string }[]; cells?: string[][]; text?: string;
   div?: number; lines?: number; pitch?: number; offset?: number; stripW?: number; stripH?: number; rows?: { slots?: string[] }[][];
-  devs?: Dev[]; devsUnknown?: Dev[]; foam?: boolean; inlay?: string; tray?: { he?: number } | null;
+  devs?: Dev[]; devsUnknown?: Dev[]; owned?: boolean; foam?: boolean; inlay?: string; tray?: { he?: number } | null;
 }
 interface LibDev { n?: string; he?: number; w?: number; h?: number; d?: number; frac?: number }
 export interface RackProject {
   id?: string; v?: number; updated?: string; project?: { name?: string; client?: string; note?: string };
   case: { type?: string; he?: number; depth?: number; rear?: boolean; railRear?: number; lidF?: boolean; lidR?: boolean; free?: boolean; name?: string };
-  items: RackItem[]; wires?: ({ id?: string; a?: string; b?: string; cable?: string; len?: number; label?: string } | null)[]; ov?: Record<string, unknown>; lib?: { src?: unknown; dev?: Record<string, LibDev> };
+  items: RackItem[]; wires?: ({ id?: string; a?: string; b?: string; cable?: string; len?: number; label?: string } | null)[]; ov?: Record<string, { price?: number | string | null; art?: string | null; shop?: string | null } | null>; acc?: ({ id?: string; n?: string; art?: string; qty?: number; price?: number | null } | null)[]; lib?: { src?: unknown; dev?: Record<string, LibDev> };
 }
 /** Herkunft einer übernommenen Baugruppe. `at` ist der Stand direkt nach dem Übernehmen, `data` das Projekt in seiner ursprünglichen Form */
 export interface Imported { app: "rack-manufaktur"; id: string; updated: string; at: string; /** Fassung der Übernahme, ohne Angabe 1 */ rev?: number; data: unknown }
-/** 2: Stecker, Texte und Beschriftungsstreifen kommen mit. 3: Kabel kommen mit */
-const REV = 3;
+/** 2: Stecker, Texte und Beschriftungsstreifen kommen mit. 3: Kabel kommen mit. 4: eigene Preise und Kleinmaterial kommen mit */
+const REV = 4;
 
 const isProject = (o: unknown): o is RackProject => { const p = o as RackProject; return !!p && typeof p === "object" && Array.isArray(p.items) && !!p.case && typeof p.case === "object" && (p as { format?: string }).format === undefined; };
 /** Projekte einer Datei: ein einzelnes Projekt oder das Paket „Alle Projekte“. Leer, wenn die Datei etwas anderes ist */
@@ -62,6 +63,11 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   const own = (name: string, make: Make) => use(build({ id: `eigen_${newId()}`, name, layer: "racks" }, make));
   const known = (key: string) => { const k = keys.get(key), part = k && parts.get(k.id); return part ? use(part) : null; };
   const lost = new Set<string>();
+  /** Positionen der Stückliste in der Rack-Manufaktur und ihr Artikel in Vision */
+  const goods = new Map<string, string>(), mine = (id: string, o: { price?: number | string | null; art?: string | null; shop?: string | null }) => {
+    const price = o.price === null || o.price === undefined || o.price === "" ? NaN : +o.price, buy = setOwn(doc.buy, id, { ...(price >= 0 && price < 1e7 ? { price } : {}), ...(o.art ? { no: String(o.art).slice(0, 200) } : {}), ...(o.shop === "Vorhanden" ? { have: true } : o.shop ? { shop: String(o.shop).slice(0, 200) } : {}) }); if (buy) doc.buy = buy;
+  };
+  const article = (k: string) => { const at = goods.get(k), m = /^(p|c|w|wm|wp)_(.+)$/.exec(k); if (at) return at; if (!m) return k === "case" ? housing.id : k === "rail_rear" ? k : keys.get(`art:${k}`)?.id; const [, t, id] = m; if (t === "w") { const x = /^(.+)_([\d.]+)$/.exec(id); return x ? `${x[1]}@${+x[2]}` : undefined; } return t === "p" ? keys.get(`panel:${id}`)?.id : t === "c" ? keys.get(`con:${id}`)?.id : id.startsWith("open") ? undefined : id; };
   /** Anschluss-Schlüssel der Rack-Manufaktur ohne die laufende Nummer, und wo er in Vision liegt */
   const ends = new Map<string, { item: Item; port: string }>();
 
@@ -83,10 +89,12 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
     const i: Item = { id: newId(), part: part.id, pos: new Vector3(...at).applyQuaternion(q).add(new Vector3(...base.pos)).toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: r.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Item["rot"] }; doc.items.push(i); return i;
   };
   const device = (id: string) => known(`dev:${id}`) ?? (() => { const d = p.lib?.dev?.[id]; const made = own(d?.n || id, { kind: "kasten", size: size(d) }); missing.add(made.name); return made; })(), missing = new Set<string>();
+  /** Als vorhanden gilt ein Artikel nur, wenn alle seine Geräte so markiert sind */
+  const have = new Map<string, boolean>(), owned = (id: string, x?: boolean) => { have.set(id, !!x && have.get(id) !== false); };
   /** Geräte einer Wanne oder frei im Gehäuse. `front` und `floor`: Vorderkante und Boden ab dem Ursprung von `base` */
   const load = (list: Dev[], base: Item, inner: number, front: number, floor: number, cells = 0, of?: string) => {
     const all = list.filter((o) => o?.dev).map((o) => ({ o, part: device(String(o.dev)) }));
-    const know = (o: Dev, i: Item) => { if (of && o.id) ends.set(`s:${of}:${o.id}`, { item: i, port: "" }); };
+    const know = (o: Dev, i: Item) => { if (o.id) goods.set(`sdev_${o.id}`, i.part); owned(i.part, o.owned); if (of && o.id) ends.set(`s:${of}:${o.id}`, { item: i, port: "" }); };
     for (const { o, part } of all) {
       const [w, , d] = part.size;
       if (cells) { const cw = INNER / cells, span = Math.max(1, Math.round((w / 432) * cells)); know(o, stand(part, base, [-INNER / 2 + (num(o.x, 0) + span / 2) * cw, floor, front - d / 2], 0)); continue; }
@@ -117,7 +125,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
       case "device": case "custom": {
         const id = i.dev || i.devKey, part = id ? known(`dev:${id}`) : null, name = i.name || (id && p.lib?.dev?.[id]?.n) || id || (i.kind === "custom" ? "Eigenes Element" : "Gerät");
         if (id && !part) missing.add(name);
-        const it = at(part ?? own(name, { kind: "kasten", size: [482.6, Math.round((h0 * HE - 0.8) * 10) / 10, Math.max(1, num(i.depth, 250))] })); if (it && i.id) ends.set(`d:${i.id}`, { item: it, port: "" }); break;
+        const it = at(part ?? own(name, { kind: "kasten", size: [482.6, Math.round((h0 * HE - 0.8) * 10) / 10, Math.max(1, num(i.depth, 250))] })); if (it && i.id) { ends.set(`d:${i.id}`, { item: it, port: "" }); goods.set(`dev_${i.id}`, it.part); goods.set(`cus_${i.id}`, it.part); } if (it) owned(it.part, i.owned); break;
       }
       case "dpanel": { const part = known(`panel:${i.variant && keys.has(`panel:${i.variant}`) ? i.variant : "d12tb"}`) ?? plain("Steckerfeld"), grid = part.model && "holes" in part.model ? gridOf(part.model.holes) : [];
         let left = cased(i.slots); const list = grid.map((_, k): Plug | null => { const key = i.slots?.[k], p = key && key !== "open" ? plug(key, i.labels?.[k], i.mounts ? i.mounts[k] : "r") : null; if (!p || !fitsD(p.c)) return null; if (key !== "blank") left--; return { con: key!, name: p.name, ...(p.label ? { label: p.label } : {}), ...(p.behind ? { mount: "hinten" as const } : {}) }; }), it = at(part);
@@ -151,15 +159,20 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
 
   // Kabel: `d:Element:Seite:Gruppe:Nummer`, `s:Wanne:Gerät:Seite:Gruppe:Nummer`, `p:Element:Loch`, `c:Element:Stecker`
   const end = (k?: string) => { const m = typeof k === "string" ? /^([ds]:.+):([fr]:\d+:\d+)$/.exec(k) : null, e = m ? ends.get(m[1]) : k ? ends.get(k) : undefined; return e && { item: e.item, port: m ? m[2] : e.port }; };
+  for (const [id, all] of have) if (all) mine(id, { shop: "Vorhanden" });
   let wires = 0; (p.wires ?? []).forEach((w, k) => {
     const a = end(w?.a), b = end(w?.b); if (!w || !a || !b) { wires++; return; }
     const name = w.cable && cables?.[w.cable]?.n, label = String(w.label ?? "").trim().slice(0, 200);
     (a.item.wires ??= []).push({ id: newId(), nr: k + 1, own: a.port, to: b.item.id, at: b.port, ...(w.cable ? { cable: String(w.cable).slice(0, 80) } : {}), ...(name ? { name } : {}), len: Math.min(1000, Math.max(0.05, num(w.len, 1))), ...(label ? { label } : {}) });
   });
 
+  // Kleinmaterial und eigene Angaben zum Einkauf. Der Schlüssel der Stückliste führt zum Artikel
+  const extra = (p.acc ?? []).flatMap((a): Extra[] => { const k = Math.round(num(a?.qty, 0)); if (!a || k < 1) return []; const id = a.id && keys.get(`acc:${a.id}`)?.id, key = id || `frei_${newId()}`; if (a.id) goods.set(`acc_${a.id}`, key); if (!id && (a.art || a.price)) mine(key, { price: a.price, art: a.art }); return [{ id: key, n: Math.min(10000, k), ...(id ? {} : { name: String(a.n || "Kleinmaterial").slice(0, 200) }) }]; });
+  if (extra.length) box.extra = extra.slice(0, 200);
+  let prices = 0; for (const [k, o] of Object.entries(p.ov ?? {})) { const id = article(k); if (!o || !Object.values(o).some((x) => x !== null && x !== undefined && x !== "")) continue; if (id) mine(id, o); else prices++; }
   if (missing.size) notes.push(`Die Library kennt ${missing.size === 1 ? "dieses Gerät" : "diese Geräte"} nicht, ${missing.size === 1 ? "es steht" : "sie stehen"} als einfacher Kasten im Rack: ${[...missing].join(", ")}.`);
   if (lost.size) notes.push(`Ohne passenden Platz, deshalb nicht eingebaut: ${[...lost].join(", ")}.`);
-  const later = [...plus(plugs, "Stecker", "Stecker"), ...plus(texts, "Beschriftung", "Beschriftungen"), ...plus(wires, "Kabel", "Kabel"), ...plus(drawers, "Schublade mit Inhalt", "Schubladen mit Inhalt"), ...plus(+!!c.lidF + +!!c.lidR, "Deckel", "Deckel"), ...plus(Object.keys(p.ov ?? {}).length, "eigener Preis", "eigene Preise")];
+  const later = [...plus(plugs, "Stecker", "Stecker"), ...plus(texts, "Beschriftung", "Beschriftungen"), ...plus(wires, "Kabel", "Kabel"), ...plus(drawers, "Schublade mit Inhalt", "Schubladen mit Inhalt"), ...plus(+!!c.lidF + +!!c.lidR, "Deckel", "Deckel"), ...plus(prices, "eigener Preis", "eigene Preise")];
   if (later.length) notes.push(`Aus der Rack-Manufaktur gespeichert, aber in Vision noch nicht dargestellt: ${later.join(", ")}.`);
   if (p.project?.note?.trim()) notes.push(`Notiz aus der Rack-Manufaktur: ${p.project.note.trim()}`);
   if (notes.length) doc.notes = notes;
@@ -173,8 +186,8 @@ export type State = "neu" | "da" | "neuer" | "mehr" | "beides";
 export function stateOf(p: RackProject, docs: Plan[]): { state: State; doc?: Plan } {
   const id = keyOf(p), mine = docs.filter((d) => d.imported?.id === id).sort((a, b) => b.imported!.updated.localeCompare(a.imported!.updated)), doc = mine[0]; if (!doc) return { state: "neu" };
   const same = doc.updated === doc.imported!.at;
-  // Früher ohne Stecker und Texte oder ohne Kabel übernommen und seitdem nicht geändert: noch einmal übernehmen
-  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length);
+  // Früher ohne Stecker und Texte ohne Kabel oder ohne eigene Preise übernommen und seitdem nicht geändert: noch einmal übernehmen
+  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length) || (rev < 4 && (!!Object.keys(p.ov ?? {}).length || !!p.acc?.some((a) => (a?.qty ?? 0) > 0)));
   if (String(p.updated ?? "") <= doc.imported!.updated) return { state: same && less ? "mehr" : "da", doc };
   return { state: same ? "neuer" : "beides", doc };
 }

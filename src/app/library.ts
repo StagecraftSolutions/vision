@@ -1,7 +1,8 @@
 // Verbindung zur Library: Artikel laden, für den Betrieb ohne Netz merken.
 import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
-import { EXAMPLES, type Article } from "../core/parts.ts";
+import { EXAMPLES, goodsOf, type Article } from "../core/parts.ts";
+import type { Goods } from "../core/order.ts";
 import { rackKeys, type Key } from "../core/rackfile.ts";
 import type { Connectors } from "../core/panel.ts";
 import type { DeviceView, Io, Kit, Wiring } from "../core/wiring.ts";
@@ -26,6 +27,8 @@ export class Library {
   entries: Entry[] = EXAMPLES.map(ownEntry);
   /** Schlüssel der Rack-Manufaktur, um ihre Projekte zu lesen */
   keys = new Map<string, Key>();
+  /** Artikelnummern, Bezugsquellen und Richtpreise */
+  goods = new Map<string, Goods>(); /** Kleinmaterial für Racks */ small: Goods[] = [];
   /** Anschlüsse der Geräte */
   private io = new Map<string, Io>(); private views = new Map<string, DeviceView | null>(); private wires: Promise<Wiring> | null = null;
   tree: Category[] = [];
@@ -36,6 +39,7 @@ export class Library {
   private use(d: Data) {
     this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
     this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles); this.io = new Map(d.articles.flatMap((a) => (a.io ? [[a.id, a.io]] : []))); this.views.clear();
+    this.goods = new Map(d.articles.flatMap(goodsOf).map((g) => [g.id, g])); this.small = [...this.keys].flatMap(([k, x]) => (k.startsWith("acc:") && this.goods.has(x.id) ? [this.goods.get(x.id)!] : []));
     this.commit = d.commit; this.date = d.commitDate;
   }
   /** Eigene Komponenten stehen in der Teileauswahl neben denen der Library */

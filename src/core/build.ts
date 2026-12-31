@@ -61,7 +61,7 @@ export function template(name: string, kind: Kind, from: Plan, items: Item[]): {
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
   doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, twin, ...i }) => ({ ...i, id: newId() }));
   relink(doc.items, new Map(items.map((i, k) => [i.id, doc.items[k].id])));
-  doc.files = from.files; const out = slim(doc);
+  doc.files = from.files; if (from.buy) doc.buy = structuredClone(from.buy); const out = slim(doc);
   return { doc: out, origin };
 }
 /** Macht aus den Teilen, aus denen `doc` gerade entstanden ist, das erste Exemplar */
@@ -75,6 +75,7 @@ function remember(plan: Plan, doc: Plan) {
   (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, twin, ...i }) => i) };
   for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
   if (doc.files) plan.files = { ...doc.files, ...plan.files };
+  if (doc.buy) plan.buy = { ...doc.buy, ...plan.buy };
 }
 /** Setzt eine Baugruppe mit ihrem Ursprung nach `at`. Ergebnis: die neuen Objekte */
 export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
@@ -125,7 +126,7 @@ export function update(plan: Plan, doc: Plan): void {
 /** Vorlage aus dem Stand im Design, wenn die Datei der Baugruppe hier fehlt */
 export function restore(plan: Plan, of: string): Plan {
   const a = plan.assemblies![of];
-  return slim({ ...emptyPlan(a.name), id: of, updated: a.updated, level: "baugruppe", kind: a.kind, items: structuredClone(a.items), parts: structuredClone(pick(plan.parts, a.items.map((i) => i.part))), files: plan.files });
+  return slim({ ...emptyPlan(a.name), id: of, updated: a.updated, level: "baugruppe", kind: a.kind, items: structuredClone(a.items), parts: structuredClone(pick(plan.parts, a.items.map((i) => i.part))), files: plan.files, ...(plan.buy ? { buy: structuredClone(plan.buy) } : {}) });
 }
 /** Kopien in neuen Gruppen und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
 export function copies(items: Item[], by: Vec3): Item[] {

@@ -57,7 +57,8 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
 }
 for (const [s, bolts, adapters, links, long, short] of [["m", 12, 4, 3, 6, 1], ["l", 20, 8, 7, 8, 3]] as const) test(`Vorlage ${s.toUpperCase()}: Geländer mit Bolzen, Adaptern und Verbindern`, () => {
   const p = load(s), n = count(p);
-  assert.deepEqual([n.nivtec_gelaenderbolzen, n.nivtec_adapter_48, n.nivtec_gelaenderverbinder_150, n.nivtec_gelaender_100_185, n.nivtec_gelaender_100_85, n.nivtec_eck_gelaenderverbinder], [bolts, adapters, links, long, short, 4]);
+  assert.deepEqual([n.nivtec_gelaenderbolzen, n.nivtec_adapter_48, n.nivtec_gelaenderverbinder_150, n.nivtec_gelaender_100_185, n.nivtec_gelaender_100_85, n.nivtec_eck_gelaenderverbinder], [bolts, adapters, links, long, short, 2]);
+  p.choices!.find((c) => c.id === "ecke")!.active = 1; assert.equal(count(p).nivtec_eck_gelaenderverbinder, 4);
   assert.ok(p.items.filter((i) => /gelaender_|eckaussteifung/.test(i.part)).every((i) => i.finish === "schwarz"));
   // Jedes Geländer steckt mindestens auf einer Öffnung im Podest
   for (const i of p.items.filter((k) => k.part.startsWith("nivtec_gelaender_"))) assert.ok(connected(i.id, p.items, p.parts).size > 1, `${i.part} ${i.pos}`);

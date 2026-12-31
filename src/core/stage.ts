@@ -72,7 +72,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       if (len) {
         const x = s * (X - HOLE), a = z + HOLE, b = a + len, first = z === -Z, off = first ? s * BESIDE : 0;   // an der Ecke steht der Pfosten neben dem des hinteren Geländers, ohne eigenen Bolzen
         put(`nivtec_gelaender_100_${len / 10}`, [x + off / 2, DECK, (a + b) / 2], { ...black, rot: turn([0, 1, 0], Math.PI / 2 - Math.atan2(off, len)) });
-        if (first) for (const y of [220, 850]) put("nivtec_eck_gelaenderverbinder", [x + off / 2, DECK + y, a], black);
+        if (first) { put("nivtec_eck_gelaenderverbinder", [x + off / 2, DECK + 850, a], black); put("nivtec_eck_gelaenderverbinder", [x + off / 2, DECK + 220, a], { ...black, option: { choice: "ecke", value: 1 } }); }   // der zweite, untere ist einstellbar
         else posts.push([x, a]);
         posts.push([x, b]); if (before) link(x, z, true);
       }
@@ -124,11 +124,12 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
     room: { width: c.room[0], depth: c.room[1], height: c.room[2] }, items, parts,
-    choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 }],
+    choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 },
+      { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
     notes: [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",
       "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Anschlagmittel und C-Klammern der Lautsprecher.",
-      "Füße nach der Nivtec-Regel 4-2-2-1. Geländer hinten und an den Seiten mit 1 m Lücke an der Treppe, je hinterer Ecke zwei Eckverbinder nach Aufbauanleitung.",
+      "Füße nach der Nivtec-Regel 4-2-2-1. Geländer hinten und an den Seiten mit 1 m Lücke an der Treppe, je hinterer Ecke ein Eckverbinder. Die Aufbauanleitung verlangt zwei, die Zahl ist oben einstellbar.",
       "Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",
     ],
   };

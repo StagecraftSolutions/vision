@@ -21,7 +21,7 @@ Quelle: Aufbauanleitung und Katalog 2019 von Nivtec.
   Podestkante, deshalb passt ein Geländer 185 auf 2 m.
 - **Adapter Ø 48,3 mm:** ersetzt den Fuß, wo nach der Regel keiner steht.
 - **Geländerverbinder 150 mm, verstärkt:** einer je Stoß in der Flucht.
-- **Eckverbinder:** zwei je hinterer Ecke. Der hintere Pfosten des Seitengeländers steht neben dem Eckpfosten und hat keinen Bolzen.
+- **Eckverbinder:** Voreinstellung einer je hinterer Ecke, umschaltbar auf zwei (`choices`, `ecke`). Die Anleitung verlangt zwei. Der hintere Pfosten des Seitengeländers steht neben dem Eckpfosten und hat keinen Bolzen.
 
 Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Adapter und Verbinder setzt bisher nur die Vorlage.
 

@@ -39,7 +39,11 @@ Die Liste sagt, was und wie viel, der Plan sagt, wo. Jedes Unterprojekt kann ein
 | Artikel durch Alternative ersetzen | Position bleibt, Modell wird getauscht |
 
 - Neues Material aus dem Plan landet in Gruppen nach Ebene (Bühne, Traversen, Licht, Ton, Video).
-- Kabel, Verbrauchsmaterial und Dienstleistungen erscheinen nicht im Plan.
+- Verbrauchsmaterial und Dienstleistungen erscheinen nicht im Plan, Kabel nicht als einzelne Objekte.
+
+## Kabelwege
+Vision deckt neben dem Bühnenplaner auch Kabelwege ab. Vorschlag: Wege im Plan zeichnen, Längen daraus berechnen und die
+passenden Kabel über den Sync in die Materialliste übernehmen.
 
 Festgelegt:
 - Einstellbar, ob bei Änderungen automatisch angepasst oder erst gewarnt wird.

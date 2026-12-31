@@ -1,6 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import type { Imported } from "./rackfile.ts";
 import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
@@ -162,6 +163,8 @@ export interface Plan {
   choices?: Choice[];
   /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
   look?: Look;
+  /** Aus der Rack-Manufaktur übernommen */
+  imported?: Imported;
   /** Hinweise und Annahmen, immer sichtbar */
   notes?: string[];
 }
@@ -212,6 +215,7 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
+  if (p.imported !== undefined && ![p.imported?.app, p.imported?.id, p.imported?.updated, p.imported?.at].every((x) => typeof x === "string")) throw new Error("Der Plan enthält eine unlesbare Herkunft.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
 }

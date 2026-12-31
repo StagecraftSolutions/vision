@@ -14,7 +14,9 @@ export interface Article {
   manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
   /** Rackgeräte haben Höheneinheiten oder einen Anteil der Rackbreite statt eigener Maße */
   rack?: { mount?: string; units?: number | null; fraction?: number | null; width?: number | null; height?: number | null; depth?: number | null } | null;
-  view?: { front?: boolean } | null; rackmanufaktur?: { extra?: { col?: string; rail?: string; rear?: string; railMin?: number; railMax?: number; use?: number; body?: CaseBody } | null } | null;
+  view?: { front?: boolean } | null; rackmanufaktur?: { key?: string; extra?: { col?: string; rail?: string; rear?: string; railMin?: number; railMax?: number; use?: number; body?: CaseBody } | null } | null;
+  /** Ausschnitt eines Steckers ohne D-Form */
+  cutout?: { cut?: { t: string; d?: number; w?: number; h?: number }[] } | null;
   /** Zeichenangaben der Einbauteile */
   part3d?: Kit | null;
   /** Bauhöhen eines Gehäuses, jede mit eigener Artikelnummer */

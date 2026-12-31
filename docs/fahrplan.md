@@ -12,8 +12,8 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | Flugmechanik mit zwei Motoren | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
-| Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten ([rack-manufaktur.md](rack-manufaktur.md)) | Rack-Projekte laden (#21, #46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
-| Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | geplante Racks als fertige Objekte (#21) |
+| Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten, Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Steckerfeld mit Steckern und Texten, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
+| Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
 | Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
 | Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
@@ -22,8 +22,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 
 - **Raum der Location:** `room.source` im Plan nimmt den Verweis auf die Venue und ihr 3D-Modell auf. Länge, Breite und Höhe
   bleiben als Rückfall. Laden kommt mit #22.
-- **Geplante Racks:** Ein Rack ist ein Teil mit Maßen und 3D-Modell, Ebene „Racks“. Die Rack-Manufaktur muss dafür das fertige
-  Rack als glTF ausgeben. Kommt mit #21.
+- **Geplante Racks:** Projekte der Rack-Manufaktur kommen als Baugruppe in den Plan (#21). In StageCraft fehlt dafür noch der Abruf aus dem Projekt.
 
 Beides braucht noch die Schnittstelle in StageCraft.
 

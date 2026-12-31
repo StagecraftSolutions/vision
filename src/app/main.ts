@@ -9,6 +9,8 @@ import { hitchOf, slides } from "../core/joints.ts";
 import { adjust, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
+import { rackImport } from "./rackimport.ts";
+import { rackProjects } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
 import { $, h, type Child } from "./dom.ts";
@@ -112,12 +114,21 @@ const shelfOn = {
     const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind: "rack", parts: { [part.id]: structuredClone(part) }, items: [{ id: newId(), part: part.id, pos: [0, stand(part), 0], rot: [0, 0, 0, 1], ...(rail ? { rail } : {}) }] };
     dialog.close(); void enter(doc, true);
   })); },
+  load: () => loadRacks(),
   housing: () => void enter(component("Neues Rackgehäuse", "rack", "racks", { kind: "gehaeuse", he: 6, w: 550, d: 600, pad: 30, use: 450, rear: "optional", free: true }), true),
   assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
   panel: () => void enter(component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }), true),
   box: () => void enter(component("Neuer Kasten", filter || "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 400] }), true),
   async model(f: File) { try { const { make, data } = await readModel(f), c = component(f.name.replace(/\.glb$/i, ""), filter || "sonstiges", "sonstiges", make); c.files = { [make.file]: data }; await enter(c, true); } catch (e) { fail("3D-Datei", e); } },
 };
+/** Projekte der Rack-Manufaktur als Baugruppen übernehmen */
+function loadRacks(files?: File[]) {
+  const title = "Aus der Rack-Manufaktur"; if (!lib.keys.size) { frame(title, h("p", { className: "note" }, "Die Library ist nicht erreichbar. Ohne sie fehlen Gehäuse und Geräte, bitte später noch einmal versuchen.")); return; }
+  rackImport({ parts: lib.parts, keys: lib.keys, docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
+    for (const d of list) await store.save(d);
+    area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
+  } }, files);
+}
 /** Gehäuse aus der Library und eigene */
 const housings = () => [...lib.parts.values()].filter((p) => p.bay);
 /** Fragt nach Name und Art und macht aus der Auswahl eine Baugruppe */
@@ -465,7 +476,7 @@ async function plans(message = "") {
   const folder = !store.canPick ? h("p", { className: "note info" }, "Ein lokaler Ordner geht in Chrome und Edge über https oder localhost. Hier bleiben die Pläne im Browser, als Datei geht es über Herunterladen und Öffnen.")
     : h("div", {}, h("p", {}, store.dir ? store.ready ? `Alle Pläne liegen als Dateien im Ordner „${store.dir.name}“.` : `Der Ordner „${store.dir.name}“ muss nach dem Neustart wieder verbunden werden.` : "Wähle einen Ordner, dann liegt jeder Plan dort als eigene Datei."),
       h("div", { className: "row" }, store.dir && !store.ready && h("button", { className: "main", onclick: run(async () => { if (await store.connect(true)) await sync(); }) }, "Verbinden"), h("button", { className: store.dir ? "" : "main", onclick: run(async () => { await store.pick(); await sync(); }) }, store.dir ? "Anderen Ordner wählen" : "Ordner wählen"), store.ready && h("button", { onclick: run(sync) }, "Neu einlesen"), store.dir && h("button", { onclick: run(() => store.unlink()) }, "Trennen")));
-  const file = h("input", { type: "file", accept: ".json", hidden: true, onchange: run(async () => { const f = file.files?.[0]; if (f) { const p = readPlan(await f.text()); const q = (await store.get(p.id)) ? { ...renew(p), name: `${p.name} (geöffnet)` } : p; if (q.level === "komponente") partOf(q).name = q.name; openPlan(q); touch(); last = ""; await save(); } }) });
+  const file = h("input", { type: "file", accept: ".json", hidden: true, onchange: async () => { const f = file.files?.[0]; if (f && rackProjects(await f.text()).length) loadRacks([f]); else await run(async () => { const f = file.files?.[0]; if (f) { const p = readPlan(await f.text()); const q = (await store.get(p.id)) ? { ...renew(p), name: `${p.name} (geöffnet)` } : p; if (q.level === "komponente") partOf(q).name = q.name; openPlan(q); touch(); last = ""; await save(); } })(); } });
   frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     h("ul", {}, ...all.map((r) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
       h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all())[0]?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen")))),

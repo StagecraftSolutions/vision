@@ -9,7 +9,7 @@ export interface Handlers {
   docs(): Plan[];
   filter(): Kind | ""; setFilter(k: Kind | ""): void;
   edit(d: Plan): void; insert(d: Plan): void; copy(d: Plan): void; remove(d: Plan): void;
-  rack(): void; assembly(): void; panel(): void; housing(): void; box(): void; model(f: File): void;
+  rack(): void; load(): void; assembly(): void; panel(): void; housing(): void; box(): void; model(f: File): void;
 }
 const he = (v: number) => `${v.toLocaleString("de")} HE`;
 const about = (d: Plan) => {
@@ -23,7 +23,7 @@ export function shelf(level: Level, on: Handlers): Child[] {
   return [
     h("h2", {}, group ? "Baugruppen" : "Eigene Komponenten"),
     h("p", { className: "muted" }, group ? "Mehrere Teile als Ganzes, zum Beispiel ein Rack oder ein Traversensystem. Aus einem Design entsteht eine Baugruppe über die Auswahl, rechts mit „Als Baugruppe speichern“." : "Einzelne Teile, die es in der Library nicht gibt. In der Teileauswahl stehen sie unter „Eigene Komponenten“."),
-    h("div", { className: "row" }, ...(group ? [h("button", { className: "main", id: "new-rack", onclick: on.rack }, "Neues Rack"), h("button", { onclick: on.assembly }, "Neue Baugruppe")] : [h("button", { className: "main", onclick: on.panel }, "Neue Rackblende"), h("button", { onclick: on.housing }, "Rackgehäuse nach Maß"), h("button", { onclick: on.box }, "Kasten nach Maß"), h("button", { title: "GLB mit Maßen in Metern, zum Beispiel aus Fusion über Blender", onclick: () => file.click() }, "3D-Datei (GLB)"), file])),
+    h("div", { className: "row" }, ...(group ? [h("button", { className: "main", id: "new-rack", onclick: on.rack }, "Neues Rack"), h("button", { onclick: on.assembly }, "Neue Baugruppe"), h("button", { id: "load-racks", title: "Projekte der Rack-Manufaktur als Racks übernehmen", onclick: on.load }, "Aus der Rack-Manufaktur")] : [h("button", { className: "main", onclick: on.panel }, "Neue Rackblende"), h("button", { onclick: on.housing }, "Rackgehäuse nach Maß"), h("button", { onclick: on.box }, "Kasten nach Maß"), h("button", { title: "GLB mit Maßen in Metern, zum Beispiel aus Fusion über Blender", onclick: () => file.click() }, "3D-Datei (GLB)"), file])),
     (all.length > 0 || !!kind) && h("div", { className: "choice shelf-kind" }, h("label", {}, "Art", h("select", { id: "kind-filter", onchange: (e: Event) => on.setFilter((e.target as HTMLSelectElement).value as Kind | "") }, h("option", { value: "" }, "Alle"), ...kinds(kind)))),
     ...list.map((d) => h("section", { className: "own" }, h("b", {}, d.name), h("small", { className: "muted" }, `${KINDS[d.kind ?? "sonstiges"]}, ${about(d)}`),
       h("div", { className: "row" }, h("button", { disabled: !d.items.length, onclick: () => on.insert(d) }, "Einsetzen"), h("button", { onclick: () => on.edit(d) }, "Bearbeiten"), h("button", { onclick: () => on.copy(d) }, "Kopieren"),

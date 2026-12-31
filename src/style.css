@@ -63,6 +63,7 @@ dialog { margin: auto; width: min(720px, calc(100vw - 32px)); max-height: calc(1
 dialog::backdrop { background: var(--vis-glass) }
 dialog header { padding: 0 0 8px; justify-content: space-between } dialog h1 { font-size: 22px }
 dialog li { align-items: center } dialog li > span:first-child { flex: 1 }
+dialog li > label { flex: 1; display: flex; gap: 8px; align-items: flex-start; min-width: 0 } dialog li small { display: block }
 .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 24px }
 .tag { padding: 1px 8px; font-size: 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken); color: var(--sc-muted) }
 .tag.da { background: var(--sc-ok-soft); color: var(--sc-ok) } .tag.jetzt { background: var(--sc-accent-soft); color: var(--sc-accent) }

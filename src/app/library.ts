@@ -2,6 +2,7 @@
 import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, type Article } from "../core/parts.ts";
+import { rackKeys, type Key } from "../core/rackfile.ts";
 import { meta } from "./store.ts";
 
 const DEFAULT = "https://library.stagecraft.solutions/api/v1/";
@@ -21,6 +22,8 @@ export class Library {
   parts = new Map<string, Part>(EXAMPLES.map((p) => [p.id, p]));
   /** Alles für die Teileauswahl, auch Artikel ohne Maße */
   entries: Entry[] = EXAMPLES.map(ownEntry);
+  /** Schlüssel der Rack-Manufaktur, um ihre Projekte zu lesen */
+  keys = new Map<string, Key>();
   tree: Category[] = [];
   private from: Entry[] = EXAMPLES.map(ownEntry); private own: Part[] = [];
   commit = ""; date = ""; checked = 0;
@@ -28,7 +31,7 @@ export class Library {
 
   private use(d: Data) {
     this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
-    this.tree = d.taxonomy ?? [];
+    this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles);
     this.commit = d.commit; this.date = d.commitDate;
   }
   /** Eigene Komponenten stehen in der Teileauswahl neben denen der Library */

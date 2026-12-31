@@ -5,7 +5,8 @@ import { extent, type Bay, type Item, type Part, type Vec3 } from "./plan.ts";
 
 export const HE = 44.45, FRONT = 482.6;
 /** Stärke der Frontplatte vor der Schiene und Boden einer Rackwanne */
-const PLATE = 3, FLOOR = 2;
+const PLATE = 3;
+export const FLOOR = 2;
 export type Side = "vorn" | "hinten";
 export interface Slot { item: Item; part: Part; case: Item; side: Side; /** Unterkante in HE ab Unterkante der Öffnung */ u: number; he: number }
 interface Pose { pos: Vec3; rot: [number, number, number, number] }
@@ -19,7 +20,7 @@ const pose = (c: Item, at: Vector3, r: Quaternion): Pose => ({ pos: at.applyQuat
 export const units = (p: Part): number | null => (!p.bay && p.origin === "bottom" && Math.abs(p.size[0] - FRONT) < 0.5 ? Math.max(0.5, half((p.size[1] + 0.8) / HE)) : null);
 const cover = (p: Part) => p.rack?.role === "blende" || p.make?.kind === "blende", tray = (p: Part) => p.rack?.role === "wanne";
 /** Vorderkante der Frontplatte vor der Schiene, Tiefe dahinter */
-const face = (p: Part) => Math.min(PLATE, p.size[2]), deep = (p: Part) => (cover(p) ? 0 : p.size[2] - face(p));
+export const face = (p: Part) => Math.min(PLATE, p.size[2]), deep = (p: Part) => (cover(p) ? 0 : p.size[2] - face(p));
 /** Eine Blende darf vor einer Rackwanne liegen */
 const stacked = (a: Part, b: Part) => (cover(a) && tray(b)) || (cover(b) && tray(a));
 
@@ -95,11 +96,17 @@ export function trayPlace(i: Item, t: Item, fixed: Item[], parts: Parts, x?: num
   return pose(t, new Vector3(now.x + at - mid, now.y - lift + FLOOR, now.z + front - b.max.z), q(t).invert().multiply(q(i)));
 }
 
+/** Steht ein Gerät frei im Gehäuse, ohne Rackwanne? */
+export function loose(i: Item, c: Item, parts: Parts): boolean {
+  if (i.id === c.id || !rider(parts[i.part])) return false;
+  const b = parts[c.part].bay!, m = foot(i, c, parts).getCenter(new Vector3()); return Math.abs(m.x) < FRONT / 2 && m.y > 0 && m.y < b.he * HE && m.z < 0 && m.z > -b.use;
+}
 /** Was mitgeht, wenn sich diese Teile bewegen: der Inhalt eines Gehäuses, die Geräte auf einer Wanne */
 export function cargo(ids: Iterable<string>, items: Item[], parts: Parts): Item[] {
   const on = new Set(ids), out: Item[] = [], take = (i: Item) => { on.add(i.id); out.push(i); };
   for (const c of cases(items, parts)) if (on.has(c.id)) for (const s of slots(c, items, parts)) if (!on.has(s.item.id)) take(s.item);
   for (const t of items) if (on.has(t.id) && tray(parts[t.part])) for (const i of items) if (!on.has(i.id) && onTray(i, t, parts)) take(i);
+  for (const c of cases(items, parts)) if (on.has(c.id)) for (const i of items) if (!on.has(i.id) && loose(i, c, parts)) take(i);
   return out;
 }
 /** Setzt ein Teil an eine neue Lage und nimmt mit, was darauf steht */
@@ -110,8 +117,10 @@ function carry(i: Item, to: Pose, on: Item[]): void {
 }
 /** Ändert das Gehäuse. Alles darin behält Seite und Höhe, gezählt von oben */
 function refit(c: Item, items: Item[], parts: Parts, change: () => void): void {
-  const all = slots(c, items, parts).map((s) => ({ s, on: cargo([s.item.id], items, parts) })), total = parts[c.part].bay!.he;
+  const all = slots(c, items, parts).map((s) => ({ s, on: cargo([s.item.id], items, parts) })), total = parts[c.part].bay!.he, was = v(c.pos);
+  const riding = new Set(all.flatMap((x) => x.on.map((i) => i.id))), floor = items.filter((i) => !riding.has(i.id) && loose(i, c, parts));
   change(); const lift = parts[c.part].bay!.he - total;
+  for (const i of floor) i.pos = v(i.pos).add(v(c.pos)).sub(was).toArray().map(mm) as Vec3;
   for (const { s, on } of all) { const p = seat(s.part, c, parts, s.side, s.u + lift); if (p) carry(s.item, p, on); }
 }
 /** Verstellt die hintere Schiene (0 = ausgebaut) */

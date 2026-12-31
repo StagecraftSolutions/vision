@@ -41,3 +41,19 @@ Vision selbst (TypeScript, three.js).
 - Möglich für später: SolidCraft als Editor für einzelne Teile einbetten (`?embed=editor`,
   [Browser-API](https://github.com/tangency-labs/solidcraft/blob/main/docs/browser-api.md)). Laut deren Doku, nicht
   getestet.
+
+## In StageCraft (31.12.2026)
+
+So hängt Vision zusammen, wenn es in StageCraft eingebaut ist:
+
+| In Vision | In StageCraft |
+|---|---|
+| Raum (3D-Plan) | hängt am Kunden oder wird als Datei geladen |
+| Komponente, auch selbst angelegte | hängt am Artikel (Equipment) |
+| Baugruppe | Set im Bestand mit seinen Mengen |
+| Design | Vision-Projekt, gestartet aus einem Projekt |
+
+1. Aus einem Projekt heraus ein Vision-Projekt starten: Kunde ist vorausgewählt, das Material des Projekts ist geladen.
+2. Der Editor öffnet im Vollbild, Änderungen werden gespeichert.
+3. Weicht das Material danach vom Equipment im Projekt ab, gibt es im Projekt den Knopf „Bestand aktualisieren“. Er
+   fragt, ob der Preis gleich bleiben oder angepasst werden soll. Ohne diesen Schritt ändert sich nichts am Preis (#31).

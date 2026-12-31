@@ -5,7 +5,9 @@ import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
 import { feet } from "./feet.ts";
 import { SHACKLE } from "./gear.ts";
-import { hitchOf } from "./joints.ts";
+import { hungBy, link as join, swing } from "./axes.ts";
+import { controls, docksOf, hitchOf, setValue } from "./joints.ts";
+import { attach, mates } from "./snap.ts";
 
 export type Size = "m" | "l";
 interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
@@ -109,13 +111,19 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     // Steelflex 1 m durch den Ausleger über beide Obergurte, daran Schäkel und Flugrahmen DRK-208 am Loch nahe der Gehäusemitte
     const load = hitchOf(part(STEELFLEX), {})!.docks[0].origin, eyeY = high + CHORD + load[1];
     put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put("schaekel", [x, eyeY, front], line);
-    const eye = part("dbtechnologies_drk_208").docks.find((k) => k.id === "mitte")!.origin, at = new Vector3(x, eyeY - SHACKLE - eye[1], front - eye[2]);
-    put("dbtechnologies_drk_208", at.toArray(), line);
-    // Bogen: jedes Element etwas stärker nach unten geneigt, Drehpunkt ist die Mitte der Fuge
-    for (let i = 0, a = 0; i < c.line; i++) {
-      a += Math.min(i, 4) * 1; const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (a * Math.PI) / 180), half = new Vector3(0, -130, 0).applyQuaternion(q);
-      put("dbtechnologies_vio_l208", at.add(half).toArray(), { ...line, rot: round(q) }); at.add(half);
+    // Array an seinen Verbindungspunkten: vorn auf den Bolzen, hinten der Winkel (1, 2, 3, dann 4°). Vom Loch am Flugrahmen hängt die Neigung ab,
+    // gewählt ist das, bei dem der Rahmen am ehesten waagerecht hängt. Schwerpunkt vereinfacht in der Gehäusemitte
+    const drk = part("dbtechnologies_drk_208"), slot = controls(drk).find((k) => k.id === "flugpunkt")!, hook = items.at(-1)!;
+    let best: { items: Item[]; tilt: number } | null = null;
+    for (let w = slot.min; w <= slot.max; w += slot.step!) {
+      const frame: Item = { id: "rahmen", part: drk.id, pos: [0, 0, 0], rot: [0, 0, 0, 1], joints: setValue(slot, {}, w) }, eye = docksOf(drk, frame).find((k) => k.id === "mitte")!.origin, set = [hook, frame];
+      frame.pos = [x, eyeY - SHACKLE - eye[1], front - eye[2]];
+      for (let i = 0; i < c.line; i++) { const m: Item = { id: `l${i}`, part: part("dbtechnologies_vio_l208").id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(i < c.line - 1 ? { joints: { winkel: Math.min(i + 1, 4) } } : {}) }; Object.assign(m, attach(m, set.at(-1)!, set, parts)); set.push(m); }
+      const now = swing("rahmen", set, parts); for (const i of set) Object.assign(i, now.get(i.id) ?? {});
+      const hung = hungBy("rahmen", set, parts); if (!hung) continue;   // kippt um
+      const tilt = Math.abs(hung.tilt); if (!best || tilt < best.tilt) best = { items: set.slice(1), tilt };
     }
+    for (const { id: _, part: p, pos, rot, joints } of best!.items) put(p, pos, { ...line, rot, ...(joints && Object.values(joints).some(Boolean) ? { joints } : {}) });
     // Topteile im Schwenkbügel VB-2X6, der mit C-Klammer am unteren Gurt sitzt
     for (let i = 0; i < c.tops; i++) {
       const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), c.tops === 1 ? 0 : s * (i ? 0.16 : -0.1)), p = new Vector3(x + s * (c.tops === 1 ? 100 : -75 + i * 330), y, front - CHORD);
@@ -124,10 +132,18 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       put("dbtechnologies_vio_x206", new Vector3(...from).sub(new Vector3(...to)).applyQuaternion(q).add(p).toArray(), { ...tops, rot: round(q) });
     }
   }
+  // Demo neben der Bühne: links X206 im Schwenkbügel, rechts X205 auf dem Boxenadapter, beide auf einem ausgezogenen Stativ und fest verbunden
+  for (const [s, mount, box] of [[-1, "dbtechnologies_vb_2x6", "dbtechnologies_vio_x206"], [1, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as const) {
+    const stand = part("km_21436"), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } }, from = items.length;
+    put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, 360) });
+    for (const id of [mount, box]) { const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }; put(id, [0, 0, 0], { ...beside, ...attach(next, last, [last], parts) }); }
+    const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
+  }
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
     room: { width: c.room[0], depth: c.room[1], height: c.room[2] }, items, parts,
     choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 },
+      { id: "stativ", name: "Lautsprecher neben der Bühne", options: ["Auf Stativ, VIO X206 und X205", "Keine"], active: 0 },
       { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
     notes: [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",

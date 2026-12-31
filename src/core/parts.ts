@@ -1,6 +1,6 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
-import type { Clamp, Dock, Hitch, Joint, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import type { Clamp, Dock, Hitch, Joint, Layer, Part, Rail, Strand, Vec3 } from "./plan.ts";
 import type { Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
@@ -15,11 +15,11 @@ export interface Article {
   view?: { front?: boolean } | null; rackmanufaktur?: { extra?: { col?: string } | null } | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
-  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null };
+  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null };
   media?: { model?: { file?: string } | null };
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
-  motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: unknown[] | null;
+  motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;
   hitches?: { id: string; name: string; loadKg?: number; clamps?: Clamp[]; hang: Hang[] }[] | null;
 }
@@ -78,18 +78,18 @@ export function fromArticle(a: Article): Part | null {
   const docks = [...(a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : [])), ...hangDocks(a.hang ?? []),
     ...(deck && frame === "frame-nivtec" ? [-1, 1].flatMap((s) => [-1, 1].map((t) => hole(`ecke${s}${t}`, s * (w / 2 - inset), t * (d / 2 - inset), 1))) : []),
     ...(post ? [hole("a", -post, 0, -1), hole("b", post, 0, -1)] : [])];
-  // Bewegung übernimmt Vision bei Teilen mit Klammern: Aussteifungen, Planenträger, Schwenkbügel. Ketten, Schwanenhälse und Kugelgelenke folgen
-  const light = lampOf(a), motion = !light && a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
-    ? a.motion.map(joint) : null;
+  // Alle Schübe und Gelenke außer an Lampen, dort steuert das Licht die Gelenke. Schwanenhälse und Kugelgelenke folgen
+  const light = lampOf(a), motion = !light && a.motion?.every((j) => j.type === "slide" || j.type === "hinge") ? a.motion.map(joint) : null;
   const hitches = a.hitches?.map((k): Hitch => ({ id: k.id, name: k.name, ...(k.loadKg ? { loadKg: k.loadKg } : {}), clamps: k.clamps ?? [], docks: hangDocks(k.hang) }));
   const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
+  const strands = motion && a.strands?.map(({ d, from, to }) => ({ d, from, to }));
   return {
     id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.kind === "speaker_mount" && a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
     origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

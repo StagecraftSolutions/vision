@@ -36,8 +36,13 @@ function carry(items: Item[], r: Quaternion, pivot: Vector3, to: Vector3): Item[
 const pick = <T>(all: Record<string, T> | undefined, keys: Iterable<string>) => Object.fromEntries([...new Set(keys)].flatMap((k) => (all && Object.hasOwn(all, k) ? [[k, all[k]]] : [])));
 const filesOf = (parts: Parts) => Object.values(parts).flatMap((p) => (p.model && "own" in p.model ? [p.model.own] : []));
 
+/** Schreibt feste Verbindungen auf neue Kennungen um. Verbindungen zu Objekten, die nicht dabei sind, entfallen */
+function relink(items: Item[], to: Map<string, string>): void {
+  for (const i of items) if (i.links) { i.links = i.links.flatMap((l) => (to.has(l.to) ? [{ ...l, to: to.get(l.to)! }] : [])); if (!i.links.length) delete i.links; }
+}
 /** Räumt auf, was kein Objekt mehr braucht */
 export function prune(plan: Plan): void {
+  if (plan.items.some((i) => i.links)) relink(plan.items, new Map(plan.items.map((i) => [i.id, i.id])));
   plan.parts = pick(plan.parts, [...plan.items, ...Object.values(pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []))).flatMap((a) => a.items)].map((i) => i.part));
   const asm = pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []));
   if (Object.keys(asm).length) plan.assemblies = asm; else delete plan.assemblies;
@@ -54,6 +59,7 @@ export function template(name: string, kind: Kind, from: Plan, items: Item[]): {
   const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
   doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, ...i }) => ({ ...i, id: newId() }));
+  relink(doc.items, new Map(items.map((i, k) => [i.id, doc.items[k].id])));
   doc.files = from.files; const out = slim(doc);
   return { doc: out, origin };
 }
@@ -74,7 +80,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   // Ein neues Exemplar nimmt den Stand, den das Design schon kennt. So bleiben alle Exemplare gleich
   if (!plan.assemblies?.[doc.id]) remember(plan, doc);
   const id = newId(), made = carry(plan.assemblies![doc.id].items, new Quaternion(), ZERO(), v(at)).map((i) => ({ ...i, id: newId(), asm: { id, of: doc.id, src: i.id } }));
-  plan.items.push(...made); return made;
+  relink(made, new Map(made.map((i) => [i.asm!.src, i.id]))); plan.items.push(...made); return made;
 }
 
 const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, ...i }) => i)]);
@@ -106,6 +112,9 @@ export function update(plan: Plan, doc: Plan): void {
       if (mine && base) for (const k of OWN) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
       return item;
     });
+    // Verbindungen innerhalb kommen aus der Vorlage, die nach außen bleiben
+    const inside = new Set(set.map((i) => i.id)); relink(next, new Map(next.map((i) => [i.asm!.src, i.id])));
+    for (const i of next) { const out = have.get(i.asm!.src)?.links?.filter((l) => !inside.has(l.to)); if (out?.length) i.links = [...(i.links ?? []), ...structuredClone(out)]; }
     const first = plan.items.indexOf(set[0]), gone = new Set(set);
     plan.items = [...plan.items.slice(0, first), ...next, ...plan.items.slice(first).filter((i) => !gone.has(i))];
   }
@@ -118,11 +127,12 @@ export function restore(plan: Plan, of: string): Plan {
 /** Kopien in neuen Gruppen und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
 export function copies(items: Item[], by: Vec3): Item[] {
   const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
-  return items.map((i) => {
+  const out = items.map((i) => {
     const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
     delete c.locked; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
     return c;
   });
+  relink(out, new Map(items.map((i, k) => [i.id, out[k].id]))); return out;
 }
 /** Datei unter neuer Kennung öffnen, wenn es sie hier schon gibt */
 export function renew(doc: Plan): Plan {

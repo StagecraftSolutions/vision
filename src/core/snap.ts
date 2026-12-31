@@ -1,6 +1,6 @@
 // Einrasten: sucht zu bewegten Teilen den nächsten freien Verbindungspunkt.
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { bracePose, braceOf, clampsOf, docksOf, hitchOf } from "./joints.ts";
+import { bracePose, braceOf, clampsOf, docksOf, hitchOf, slides } from "./joints.ts";
 import type { Dock, Item, Part, Rail, Vec3 } from "./plan.ts";
 
 export interface Pose { pos: Vec3; rot: [number, number, number, number]; joints?: Record<string, number> }
@@ -34,7 +34,7 @@ export function worldDocks(items: Item[], parts: Parts): World[] {
 
 /** Gleiches System, aber nicht Stecker auf Stecker */
 const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender === "m" && b.gender === "m");
-const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < -0.99;
+const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < (a.dock.system === "hang" ? -0.5 : -0.99);   // ein hängender Flugrahmen neigt sich nach seinem Schwerpunkt
 
 /** Verbindungspunkte, an denen noch nichts sitzt */
 export function freeDocks(items: Item[], parts: Parts): World[] {
@@ -174,9 +174,13 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
   }
   // Klammern sitzen frei auf einem Rohr. Die Lampe behält ihre Drehung und hängt nach unten.
   const one = moving.length === 1 ? parts[moving[0].part] : undefined;
-  if (one?.clamps || (one && hitchOf(one, moving[0])?.clamps.length)) found.push(...(braceOf(one, moving[0]) ? snapBrace : snapFixed)(moving[0], one, lines(fixed, parts), o, gap, look));
-  else if (one?.clamp && !one.hitches) {
-    const at = v(moving[0].pos), sys = parts[moving[0].part].clamp;
+  const carries = one && one.clamps?.every((c) => slides(one, c.part));   // Gabellift: steht am Boden, die Traverse kommt zu ihm
+  if (carries) { /* keine eigene Klammer */ }
+  else if (one?.clamps || (one && hitchOf(one, moving[0])?.clamps.length)) found.push(...(braceOf(one, moving[0]) ? snapBrace : snapFixed)(moving[0], one, lines(fixed, parts), o, gap, look));
+  // Einzelne Klammer, auch an einer Baugruppe oder an fest Verbundenem (Box im Bügel): Alles behält seine Drehung
+  else for (const m of one || o.whole ? moving : []) {
+    const part = parts[m.part], c = clampsOf(part, m)[0]; if (!part.clamp || part.hitches || !c || (!one && (part.clamps?.length ?? 1) > 1)) continue;
+    const at = v(c.origin).applyQuaternion(q(m)).add(v(m.pos)), sys = part.clamp;
     for (const f of fixed) for (const rail of parts[f.part]?.rails ?? []) {
       if (rail.system !== sys) continue;
       const a = v(rail.from).applyQuaternion(q(f)).add(v(f.pos)), ab = v(rail.to).applyQuaternion(q(f)).add(v(f.pos)).sub(a);
@@ -188,6 +192,12 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
       if (d <= o.reach) found.push({ score: d + p.y * 1e-4 + depth(at, p), snap: { poses: moved(moving, new Quaternion(), at, p), at: arr(p), to: f.id } });
     }
   }
+  // Gabeln eines Lifts greifen ein Rohr der bewegten Traverse
+  for (const f of fixed) { const p = parts[f.part]; if (!p?.clamps?.some((c) => slides(p, c.part))) continue;
+    for (const c of clampsOf(p, f)) { const at = v(c.origin).applyQuaternion(q(f)).add(v(f.pos)), dir = v(c.along).applyQuaternion(q(f));
+      for (const l of lines(moving, parts)) { if (l.rail.system !== c.system || Math.abs(l.dir.dot(dir)) < 0.99) continue;
+        const t0 = nearest(l.a, l.dir, at, look) ?? 0, t = Math.max(0, Math.min(l.length, o.grid ? Math.round(t0 / o.grid) * o.grid : t0)), from = l.a.clone().addScaledVector(l.dir, t), d = gap(from, at);
+        if (d <= o.reach) found.push({ score: d + depth(from, at) - l.a.y * 1e-3 + 1, snap: { poses: moved(moving, new Quaternion(), from, at), at: arr(at), to: f.id } }); } } }
   const only = o.only && v(o.only.axis).normalize(), first = moving[0];
   const allowed = (s: Snap) => { if (!only) return true; const p = s.poses.get(first.id)!, d = v(p.pos).sub(v(first.pos)), k = d.dot(only); return (o.only!.plane ? Math.abs(k) : d.addScaledVector(only, -k).length()) < 1.5 && angle(new Quaternion(...p.rot).multiply(q(first).invert())) < 0.02; };
   found.sort((a, b) => a.score - b.score);
@@ -206,17 +216,29 @@ export function attach(item: Item, at: Item, all: Item[], parts: Parts): Pose | 
   return null;
 }
 
+/** Eine Seite einer Verbindung. `part`: das bewegliche Teil, auf dem der Punkt sitzt */
+export interface End { item: string; id: string; part?: string }
+export interface Mate { a: End; b: End; at: Vector3; axis: Vector3; system: string; /** rund: um `axis` drehbar */ round: boolean }
+/** Alle Stellen, an denen zwei Teile aneinandersitzen */
+export function mates(items: Item[], parts: Parts): Mate[] {
+  const docks = worldDocks(items, parts), out: Mate[] = [], cell = new Map<string, World[]>(), key = (x: number, y: number, z: number) => `${x},${y},${z}`, c = (n: number) => Math.floor(n / 50);
+  for (const d of docks) { const k = key(c(d.at.x), c(d.at.y), c(d.at.z)); (cell.get(k) ?? cell.set(k, []).get(k)!).push(d); }
+  for (const a of docks) for (let x = c(a.at.x - 2); x <= c(a.at.x + 2); x++) for (let y = c(a.at.y - 2); y <= c(a.at.y + 2); y++) for (let z = c(a.at.z - 2); z <= c(a.at.z + 2); z++)
+    for (const b of cell.get(key(x, y, z)) ?? []) if (a.item < b.item && near(a, b)) out.push({ a: { item: a.item, id: a.dock.id, part: a.dock.part }, b: { item: b.item, id: b.dock.id, part: b.dock.part }, at: a.at, axis: a.axis, system: a.dock.system, round: Math.min(a.dock.turns, b.dock.turns) >= 24 });
+  const all = lines(items, parts);
+  for (const l of items) for (const k of parts[l.part] ? clampsOf(parts[l.part], l) : []) {
+    const p = v(k.origin).applyQuaternion(q(l)).add(v(l.pos));
+    for (const f of all) if (f.item !== l.id && f.rail.system === k.system && onLine(f, p)) out.push({ a: { item: l.id, id: k.id, part: k.part }, b: { item: f.item, id: f.rail.id }, at: p, axis: f.dir, system: k.system, round: false });
+  }
+  return out;
+}
+
 /** Alles, was mit `start` zusammenhängt: über Verbindungspunkte und Klammern */
 export function connected(start: string, items: Item[], parts: Parts): Set<string> {
-  const docks = worldDocks(items, parts), seen = new Set([start]), todo = [start];
+  const seen = new Set([start]), todo = [start];
   const link = new Map<string, Set<string>>();
   const add = (a: string, b: string) => { (link.get(a) ?? link.set(a, new Set()).get(a)!).add(b); (link.get(b) ?? link.set(b, new Set()).get(b)!).add(a); };
-  for (const a of docks) for (const b of docks) if (a.item < b.item && near(a, b)) add(a.item, b.item);
-  const all = lines(items, parts);
-  for (const l of items) for (const c of parts[l.part] ? clampsOf(parts[l.part], l) : []) {
-    const p = v(c.origin).applyQuaternion(q(l)).add(v(l.pos));
-    for (const f of all) if (f.item !== l.id && f.rail.system === c.system && onLine(f, p)) add(l.id, f.item);
-  }
+  for (const m of mates(items, parts)) add(m.a.item, m.b.item);
   for (let id; (id = todo.pop());) for (const n of link.get(id) ?? []) if (!seen.has(n)) { seen.add(n); todo.push(n); }
   return seen;
 }

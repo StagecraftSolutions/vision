@@ -65,3 +65,28 @@ export function braceOf(part: Part, item: Pick<Item, "joints">) {
   if (!ends[0] || !ends[1]) return null;
   return { ends: [ends[0], ends[1]] as const, length: ends[0].pivot.distanceTo(ends[1].pivot), reach: ends[0].arm.length() };
 }
+
+/** Ein Regler: ein Gelenk oder mehrere mit gemeinsamem Antrieb (Teleskop). Der Wert ist der Weg ab gezeichneter Lage */
+export interface Control { id: string; name: string; type: Joint["type"]; joints: Joint[]; min: number; max: number; step?: number; zero: number; endless: boolean }
+export function controls(part: Part): Control[] {
+  const out: Control[] = [];
+  for (const j of part.motion ?? []) {
+    const c = j.drive ? out.find((x) => x.joints[0].drive === j.drive) : undefined;
+    if (c) { c.joints.push(j); c.max += j.max; continue; }
+    out.push({ id: j.id, name: j.name, type: j.type, joints: [j], min: j.min, max: j.max, step: j.step, zero: j.zero ?? 0, endless: j.type === "hinge" && j.max - j.min >= 360 });
+  }
+  return out;
+}
+export const valueOf = (c: Control, item: Pick<Item, "joints">) => c.joints.reduce((s, j) => s + (item.joints?.[j.id] ?? 0), 0);
+/** Hält einen Wert in den Grenzen und auf den Stufen. Endlose Achsen laufen über 180° hinaus weiter */
+export function limit(c: Pick<Control, "min" | "max" | "step" | "endless">, v: number): number {
+  if (c.endless) { const w = ((v + 180) % 360 + 360) % 360 - 180; return w === -180 ? 180 : w; }
+  return Math.max(c.min, Math.min(c.max, c.step ? Math.round((v - c.min) / c.step) * c.step + c.min : v));
+}
+export function setValue(c: Control, item: Pick<Item, "joints">, v: number): Record<string, number> {
+  const out = { ...item.joints }; for (const j of c.joints) out[j.id] = Math.round((c.joints.length > 1 ? (v * j.max) / c.max : v) * 1000) / 1000 + 0; return out;
+}
+/** Sitzt `id` auf einem Teil, das sich schieben lässt? */
+export const slides = (part: Part, id?: string): boolean => !!part.motion?.some((j) => j.id === id && j.type === "slide");
+/** Hängt das bewegliche Teil `id` an `root` oder ist es selbst? */
+export const under = (part: Part, id: string | undefined, roots: Set<string>): boolean => { for (let j = part.motion?.find((x) => x.id === id); j; j = part.motion!.find((x) => x.id === j!.parent)) if (roots.has(j.id)) return true; return false; };

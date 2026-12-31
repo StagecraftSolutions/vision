@@ -1,0 +1,129 @@
+// Bewegungsachsen im Plan: was sich an einem Teil verstellen lässt und was dabei mitgeht. Beschreibung: docs/verbindungen.md
+import { Matrix4, Quaternion, Vector3 } from "three";
+import { controls, limit, partMatrix, setValue, under, valueOf, type Control } from "./joints.ts";
+import { extent, type Item, type Part, type Vec3 } from "./plan.ts";
+import { mates, worldDocks, type Mate, type Pose } from "./snap.ts";
+
+type Parts = Record<string, Part>;
+/** Achse im Raum. `turn`: Drehung um eine runde Verbindung zweier Teile, sonst eine eingebaute Bewegung von `item` */
+export interface Axis {
+  key: string; item: string; name: string; kind: "slide" | "hinge" | "turn"; at: Vector3; dir: Vector3; zeroDir: Vector3;
+  value: number; min: number; max: number; step?: number; zero: number; endless: boolean; control?: Control; mate?: Mate;
+}
+const v = (a: Vec3) => new Vector3(...a);
+const matrix = (i: Pose) => new Matrix4().compose(v(i.pos), new Quaternion(...i.rot), new Vector3(1, 1, 1));
+const side = (dir: Vector3) => (Math.abs(dir.y) > 0.9 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)).addScaledVector(dir, -(Math.abs(dir.y) > 0.9 ? dir.z : dir.y)).normalize();
+
+/** Alle Achsen, an denen man das Teil selbst oder das, woran es sitzt, verstellen kann */
+export function axesOf(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Axis[] {
+  const out: Axis[] = [], byId = new Map(items.map((i) => [i.id, i])), me = byId.get(id); if (!me) return out;
+  const built = (i: Item, only?: string) => {
+    const part = parts[i.part], m = matrix(i);
+    for (const c of controls(part)) {
+      const last = c.joints.at(-1)!, ids = new Set(c.joints.map((j) => j.id)); if (only !== undefined && !under(part, only, ids)) continue;
+      const base = m.clone().multiply(partMatrix(part, i, c.joints[0].parent)), dir = v(c.joints[0].axis).transformDirection(base), at = v(c.joints[0].origin).applyMatrix4(base), value = valueOf(c, i);
+      if (c.type === "slide") { const d = worldDocks([i], parts).find((x) => x.dock.part && under(part, x.dock.part, ids)); if (d) at.copy(d.at); else { const { min, max } = extent(part), a = v(last.axis), far = Math.max(...[0, 1].map((k) => v(k ? max : min).dot(a))); at.addScaledVector(dir, far - v(last.origin).dot(a) + value); } }
+      out.push({ key: `${i.id}/${c.id}`, item: i.id, name: c.name, kind: c.type, at, dir, zeroDir: side(dir), value, min: c.min, max: c.max, step: c.step, zero: c.zero, endless: c.endless, control: c });
+    }
+  };
+  built(me);
+  for (const m of all) {
+    const mine = m.a.item === id ? m.a : m.b.item === id ? m.b : null; if (!mine) continue;
+    const other = mine === m.a ? m.b : m.a, there = byId.get(other.item)!;
+    if (other.part) built(there, other.part);   // sitzt das Teil auf einem beweglichen, zum Beispiel die Box im Bügel
+    if (!m.round || out.some((x) => x.kind !== "slide" && Math.abs(x.dir.dot(m.axis)) > 0.999 && x.at.clone().sub(m.at).cross(m.axis).length() < 2)) continue;
+    const up = (e: typeof mine) => worldDocks([byId.get(e.item)!], parts).find((d) => d.dock.id === e.id)!.up, dir = m.system === "hang" ? new Vector3(0, 1, 0) : m.axis.y < -0.5 ? m.axis.clone().negate() : m.axis.clone(), a = up(other), b = up(mine);
+    const value = Math.round((Math.atan2(a.clone().cross(b).dot(dir), a.dot(b)) * 180) / Math.PI * 10) / 10 + 0;
+    out.push({ key: `${id}/${mine.id}/${other.item}`, item: id, name: `Drehen an ${parts[there.part].name}`, kind: "turn", at: m.at.clone(), dir, zeroDir: side(dir), value, min: -180, max: 180, zero: 0, endless: true, mate: m });
+  }
+  return out;
+}
+
+/** Steht das am Boden oder ist es gesperrt? Dann bewegt sich lieber die andere Seite */
+const anchored = (ids: Iterable<string>, byId: Map<string, Item>, parts: Parts) => { for (const id of ids) { const i = byId.get(id)!; if (i.locked) return true; const { min, max } = extent(parts[i.part]), m = matrix(i); let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, new Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).applyMatrix4(m).y); if (low < 60) return true; } return false; };
+const shifted = (i: Item, d: Matrix4): Pose => { const p = new Vector3(), q = new Quaternion(); d.clone().multiply(matrix(i)).decompose(p, q, new Vector3()); return { pos: p.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: q.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Pose["rot"] }; };
+
+/**
+ * Stellt eine Achse auf `value`. Ergebnis: neue Lagen und Stellungen aller Teile, die sich dabei ändern.
+ * Was an der bewegten Seite sitzt, geht mit. Ist diese Seite fest (am Boden, gesperrt) und die andere frei, bewegt sich die andere.
+ */
+export function setAxis(axis: Axis, value: number, items: Item[], parts: Parts, all = mates(items, parts)): Map<string, Pose> {
+  const byId = new Map(items.map((i) => [i.id, i])), me = byId.get(axis.item)!, out = new Map<string, Pose>(), to = limit(axis, value);
+  const next = new Map<string, { self: Mate["a"]; other: Mate["a"] }[]>(), put = (id: string, self: Mate["a"], other: Mate["a"]) => (next.get(id) ?? next.set(id, []).get(id)!).push({ self, other });
+  for (const m of all) { put(m.a.item, m.a, m.b); put(m.b.item, m.b, m.a); }
+  /** Alles, was ab den Verbindungen `start` erreichbar ist, ohne über `me` zu gehen */
+  const reach = (start: { other: Mate["a"] }[], stop?: (e: Mate["a"]) => boolean) => { const seen = new Set<string>(), todo = start.map((s) => s.other); for (let e; (e = todo.pop());) { if (e.item === me.id || seen.has(e.item) || stop?.(e)) continue; seen.add(e.item); for (const n of next.get(e.item) ?? []) todo.push(n.other); } return seen; };
+  const mine = next.get(me.id) ?? [];
+  if (axis.kind === "turn") {
+    const other = axis.mate!.a.item === me.id ? axis.mate!.b : axis.mate!.a, far = reach([{ other }]), near = reach(mine.filter((n) => n.other.item !== other.item)), loop = [...near].some((x) => far.has(x));
+    const here = loop ? new Set([me.id]) : near.add(me.id), flip = !loop && anchored(here, byId, parts) && !anchored(far, byId, parts);
+    const d = new Matrix4().makeTranslation(axis.at).multiply(new Matrix4().makeRotationAxis(axis.dir, ((to - axis.value) * Math.PI) / 180 * (flip ? -1 : 1))).multiply(new Matrix4().makeTranslation(axis.at.clone().negate()));
+    for (const id of flip ? far : here) out.set(id, shifted(byId.get(id)!, d));
+    return out;
+  }
+  const c = axis.control!, part = parts[me.part], ids = new Set(c.joints.map((j) => j.id)), joints = setValue(c, me, to), last = c.joints.at(-1)!.id, m = matrix(me);
+  const delta = m.clone().multiply(partMatrix(part, { joints }, last)).multiply(partMatrix(part, me, last).invert()).multiply(m.clone().invert());
+  const moves = mine.filter((n) => under(part, n.self.part, ids)), stays = mine.filter((n) => !under(part, n.self.part, ids));
+  // Weitere Motoren oder Lifte an derselben Last fahren gleich weit mit, statt sich vom Fleck zu bewegen
+  const way = c.type === "slide" ? axis.dir.clone().multiplyScalar(to - axis.value) : null, partner = new Map<string, Record<string, number>>();
+  const along = (e: Mate["a"]) => {
+    if (!way) return false; const i = byId.get(e.item)!, p = parts[i.part], k = controls(p).find((x) => x.type === "slide" && under(p, e.part, new Set(x.joints.map((j) => j.id)))); if (!k) return false;
+    const dir = v(k.joints[0].axis).transformDirection(matrix(i)), by = way.dot(dir); if (Math.abs(dir.dot(axis.dir)) < 0.999) return false;
+    partner.set(i.id, setValue(k, i, limit(k, valueOf(k, i) + by))); return true;
+  };
+  const child = reach(moves, along), root = reach(stays), flip = anchored(child, byId, parts) && ![...root].some((x) => child.has(x)) && !anchored([...root, me.id], byId, parts);
+  if (flip) { const back = delta.clone().invert(); for (const id of root) out.set(id, shifted(byId.get(id)!, back)); out.set(me.id, { ...shifted(me, back), joints }); return out; }
+  // Beide Seiten sind fest: Nur das Teil selbst verstellt sich, zum Beispiel ein Half Coupler zwischen zwei Traversen
+  if (anchored(child, byId, parts)) { out.set(me.id, { pos: me.pos, rot: me.rot, joints }); return out; }
+  for (const id of child) out.set(id, shifted(byId.get(id)!, delta));
+  for (const [id, j] of partner) { const i = byId.get(id)!; out.set(id, { pos: i.pos, rot: i.rot, joints: j }); }
+  out.set(me.id, { pos: me.pos, rot: me.rot, joints });
+  return out;
+}
+
+export interface Hung { frame: string; ids: Set<string>; at: Vector3; center: Vector3; kg: number; open: number; tilt: number }
+/** Gehäuse, die an einem einzigen wählbaren Flugpunkt hängen, samt Schwerpunkt (Mitte jedes Teils angenommen) und Neigung nach vorn in Grad */
+export function hungBy(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Hung | null {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const m of all) if (m.system === "hang") for (const [e, up] of [[m.a, m.b], [m.b, m.a]]) {
+    const f = byId.get(e.item)!; if (!parts[f.part].motion?.some((j) => j.id === e.part && j.type === "slide")) continue;
+    if (worldDocks([f], parts).find((d) => d.dock.id === e.id)!.axis.y < 0) continue;
+    const ids = new Set([f.id]), todo = [f.id]; let loop = false;
+    for (let x; (x = todo.pop());) for (const k of all) { if (k === m) continue; const o = k.a.item === x ? k.b.item : k.b.item === x ? k.a.item : null; if (!o || ids.has(o)) continue; if (o === up.item) { loop = true; continue; } ids.add(o); todo.push(o); }
+    if (loop || !ids.has(id)) continue;
+    let kg = 0, open = 0; const center = new Vector3();
+    for (const x of ids) { const i = byId.get(x)!, p = parts[i.part], { min, max } = extent(p); if (!p.weightKg) { open++; continue; } kg += p.weightKg; center.addScaledVector(v(min).add(v(max)).multiplyScalar(0.5).applyMatrix4(matrix(i)), p.weightKg); }
+    if (!kg) return null;
+    const z = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...f.rot)); return { frame: f.id, ids, at: m.at.clone(), center: center.divideScalar(kg), kg, open, tilt: Math.round((Math.asin(-z.y) * 180) / Math.PI * 10) / 10 + 0 };
+  }
+  return null;
+}
+/** Lässt ein so aufgehängtes Array auspendeln: Der Schwerpunkt kommt senkrecht unter den Flugpunkt */
+export function swing(id: string, items: Item[], parts: Parts, all?: Mate[]): Map<string, Pose> {
+  const h = hungBy(id, items, parts, all), out = new Map<string, Pose>(); if (!h) return out;
+  const byId = new Map(items.map((i) => [i.id, i])), x = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...byId.get(h.frame)!.rot)), d = h.center.clone().sub(h.at); d.addScaledVector(x, -d.dot(x));
+  const down = new Vector3(0, -1, 0); down.addScaledVector(x, -down.dot(x)).normalize(); const w = Math.atan2(d.clone().cross(down).dot(x), d.dot(down)); if (Math.abs(w) < 1e-5) return out;
+  const m = new Matrix4().makeTranslation(h.at).multiply(new Matrix4().makeRotationAxis(x, w)).multiply(new Matrix4().makeTranslation(h.at.clone().negate()));
+  for (const i of h.ids) out.set(i, shifted(byId.get(i)!, m));
+  return out;
+}
+/** Wie `setAxis`, danach pendelt ein aufgehängtes Array aus */
+export function adjust(axis: Axis, value: number, items: Item[], parts: Parts): Map<string, Pose> {
+  const out = setAxis(axis, value, items, parts); if (axis.kind === "turn") return out;
+  const after = items.map((i) => ({ ...i, ...out.get(i.id) })); for (const [id, p] of swing(axis.item, after, parts)) out.set(id, { ...out.get(id), ...p });
+  return out;
+}
+
+// ---------- Feste Verbindungen ----------
+const pairs = (m: Mate): [Mate["a"], Mate["b"]][] => [[m.a, m.b], [m.b, m.a]];
+export const linked = (items: Item[], m: Mate) => pairs(m).some(([p, q]) => items.find((i) => i.id === p.item)?.links?.some((l) => l.own === p.id && l.to === q.item && l.at === q.id));
+export function link(items: Item[], m: Mate, on: boolean): void {
+  for (const [p, q] of pairs(m)) { const i = items.find((x) => x.id === p.item); if (!i?.links) continue; i.links = i.links.filter((l) => !(l.own === p.id && l.to === q.item && l.at === q.id)); if (!i.links.length) delete i.links; }
+  if (on) (items.find((i) => i.id === m.a.item)!.links ??= []).push({ own: m.a.id, to: m.b.item, at: m.b.id });
+}
+/** Erweitert eine Auswahl auf alles, was fest damit verbunden ist */
+export function rigid(ids: Iterable<string>, items: Item[]): string[] {
+  const on = new Set(ids), all = items.flatMap((i) => (i.links ?? []).map((l) => [i.id, l.to])), have = new Set(items.map((i) => i.id));
+  for (let n = -1; n !== on.size;) { n = on.size; for (const [a, b] of all) if (have.has(b) && (on.has(a) || on.has(b))) { on.add(a); on.add(b); } }
+  return [...on];
+}

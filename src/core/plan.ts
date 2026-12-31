@@ -26,7 +26,11 @@ export interface Dock {
 /** Klammer: Mitte und Richtung des Rohrs, das sie greift */
 export interface Clamp { id: string; system: string; origin: Vec3; along: Vec3; part?: string }
 /** Bewegliches Teil aus der Library: schieben in mm oder drehen in Grad, 0 ist die gezeichnete Lage */
-export interface Joint { id: string; name: string; type: "slide" | "hinge"; parent?: string; origin: Vec3; axis: Vec3; min: number; max: number; step?: number; zero?: number }
+export interface Joint { id: string; name: string; type: "slide" | "hinge"; parent?: string; origin: Vec3; axis: Vec3; min: number; max: number; step?: number; zero?: number; drive?: string }
+/** Kette zwischen zwei Punkten, gezeichnet in der aktuellen Länge */
+export interface Strand { d: number; from: { origin: Vec3; part?: string }; to: { origin: Vec3; part?: string } }
+/** Feste Verbindung: eigener Punkt, anderes Objekt, Punkt dort (Verbindungspunkt, Klammer oder Rohr). Bewegungsachsen bleiben frei */
+export interface Link { own: string; to: string; at: string }
 /** Anschlagart einer Schlinge mit eigenen Klammern und Lastpunkt */
 export interface Hitch { id: string; name: string; loadKg?: number; clamps: Clamp[]; docks: Dock[] }
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
@@ -59,6 +63,9 @@ export interface Part {
   hitches?: Hitch[];
   /** Modell aus der Library (Dateiname), eigene 3D-Datei (Schlüssel in `Plan.files`), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
   model?: { file: string } | { own: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
+  strands?: Strand[];
+  /** Traglast laut Hersteller */
+  loadKg?: number;
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
@@ -99,6 +106,8 @@ export interface Item {
   joints?: Record<string, number>;
   /** Gewählte Anschlagart */
   hitch?: string;
+  /** Fest verbunden mit, steht nur an einem der beiden Teile */
+  links?: Link[];
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
   asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
@@ -175,6 +184,7 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
@@ -193,7 +203,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

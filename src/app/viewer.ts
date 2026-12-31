@@ -16,9 +16,10 @@ import { drawnCase, drawnKit, plainCase } from "./kit.ts";
 import { frontTexture } from "./front.ts";
 import { parseGlb } from "./own.ts";
 import { adjust, axesOf, rigid, type Axis as Motion } from "../core/axes.ts";
-import { AXES, type Axis, Gizmo, type Handle, Rings } from "./gizmo.ts";
+import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
 import { Live } from "./live.ts";
 import { LOOK } from "../core/light.ts";
+import { alarmOf, loads, type Alarm } from "../core/load.ts";
 import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
 
 export type View = "live" | "3d" | "oben" | "vorn" | "seite";
@@ -29,10 +30,11 @@ const FAR = 60000;
 /** Kräftige Umrandung: heller Strich auf dunklem Grund, damit sie sich von jedem Hintergrund abhebt */
 const EDGES = new LineSegmentsGeometry().fromEdgesGeometry(new EdgesGeometry(new BoxGeometry(1, 1, 1)));
 const line = (color: number, linewidth: number, opacity = 1) => new LineMaterial({ color, linewidth, opacity, transparent: true, depthTest: false });
-const CASING = line(0x06142a, 5.5, 0.75), LINES = { on: line(0x7cc4ff, 2.8), locked: line(0xf2b13b, 2.8), snap: line(0x4fcf83, 2.8) };
-const THIN = { on: line(0x7cc4ff, 1.2, 0.8), locked: line(0xf2b13b, 1.2, 0.8) };
+const CASING = line(0x06142a, 5.5, 0.75), LINES = { on: line(0x7cc4ff, 2.8), locked: line(0xf2b13b, 2.8), snap: line(0x4fcf83, 2.8), over: line(0xff4136, 2.8), warn: line(0xff9f1c, 2.4) };
+const THIN = { on: line(0x7cc4ff, 1.2, 0.8), locked: line(0xf2b13b, 1.2, 0.8), over: line(0xff4136, 1.4), warn: line(0xff9f1c, 1.2) };
 const tint = (color: number, opacity: number) => new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const TINTS = { on: tint(0x2f8dff, 0.5), locked: tint(0xf2b13b, 0.35) };
+const TINTS = { on: tint(0x2f8dff, 0.5), locked: tint(0xf2b13b, 0.35), over: tint(0xff2418, 0.62), warn: tint(0xff9100, 0.4) };
+type Look = "on" | "locked" | "snap" | Alarm;
 const CHAIN = new CylinderGeometry(1, 1, 1, 8), STEEL = new MeshStandardMaterial({ color: 0x8d9299, metalness: 0.7, roughness: 0.4 });
 const BALL = new SphereGeometry(1, 12, 8), WAY = ["links/rechts", "Höhe", "vorn/hinten"], FLAT = ["Senkrecht, von der Seite gesehen", "Waagerecht", "Senkrecht, von vorn gesehen"];
 const signed = (mm: number) => `${mm < 0 ? "−" : "+"}${(Math.abs(mm) / 1000).toLocaleString("de", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m`;
@@ -74,7 +76,7 @@ export class Viewer {
   private ortho = new OrthographicCamera(-1, 1, 1, -1, 10, FAR * 2);
   private c3: OrbitControls;
   private c2: OrbitControls | null = null;
-  private room = new Group(); private objs = new Map<string, Group>(); private marks = new Group(); private glows = new Group(); private guide = new Group(); private gizmo = new Gizmo(); private rings = new Rings();
+  private room = new Group(); private objs = new Map<string, Group>(); private marks = new Group(); private glows = new Group(); private guide = new Group(); private alerts = new Group(); private gizmo = new Gizmo(); private rings = new Rings();
   private ambient = new AmbientLight(0xffffff, 1); private hemi = new HemisphereLight(0xffffff, 0x3a4152, 1); private sun = new DirectionalLight(0xffffff, 1.6);
   private live: Live | null = null; private overlay = new Scene(); private kept: { pos: Vector3; target: Vector3 } | null = null;
   private models = new Map<string, Promise<Object3D | null>>();
@@ -87,7 +89,7 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.append(this.renderer.domElement);
     this.sun.position.set(4000, 9000, 6000);
-    this.marks.add(this.glows, this.guide);
+    this.marks.add(this.alerts, this.glows, this.guide);
     this.scene.add(this.room, this.marks, this.gizmo, this.rings, this.ambient, this.hemi, this.sun);
     this.drag();   // vor den Kamerasteuerungen anmelden: Ein Griff auf ein Teil bewegt das Teil, nicht die Kamera
     this.c3 = this.controls(this.persp);
@@ -264,7 +266,8 @@ export class Viewer {
   private style() {
     wipe(this.glows); wipe(this.guide); this.gizmo.visible = false; this.rings.visible = false;
     if (!this.plan) return;
-    if (this.view === "live") { this.aims(); return; }
+    if (this.view === "live") { wipe(this.alerts); this.aims(); return; }
+    this.weigh(this.active());
     for (const id of this.sel) { const o = this.objs.get(id); if (o?.visible) this.outline(o); }
     const items = this.chosen();
     if (this.task) { this.showTask(); return; }
@@ -314,23 +317,41 @@ export class Viewer {
   }
   private ring: Vector3 | null = null; private saving = false;
   /** Markierung eines Teils: Umrandung, dazu eingefärbte Flächen. Geht beim Ziehen mit dem Teil mit */
-  private outline(o: Group, look: "on" | "locked" | "snap" = this.plan.items.find((i) => i.id === o.userData.id)?.locked ? "locked" : "on", into = this.glows) {
+  private outline(o: Group, look: Look = this.plan.items.find((i) => i.id === o.userData.id)?.locked ? "locked" : "on", into = this.glows, fill = true) {
     const p = o.userData.part as Part, hitch = hitchOf(p, o.userData.stance ?? {}), g = new Group(), arms = p.model && "shape" in p.model && p.model.arms, b = new Box3();
     if (arms) { b.set(new Vector3(-145, -145, -145), new Vector3(145, 145, 145)); for (const a of arms) b.expandByPoint(new Vector3(...a).multiplyScalar(355)); }
     else if (o.userData.stance?.joints && p.motion) { const back = o.matrixWorld.clone().invert(), one = new Box3(); o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name.startsWith("strand")) return; m.geometry.computeBoundingBox(); b.union(one.copy(m.geometry.boundingBox!).applyMatrix4(back.clone().multiply(m.matrixWorld))); }); b.expandByScalar(4); }
     else { const e = hitch ? hitchBox(hitch) : extent(p); b.set(new Vector3(...e.min), new Vector3(...e.max)).expandByScalar(4); }
-    const many = this.sel.size > 40 && look !== "snap";   // viele Teile: dünner, sonst deckt die Umrandung alles zu
-    for (const [k, m] of (many ? [THIN[look]] : [CASING, LINES[look]]).entries()) { const l = new LineSegments2(EDGES, m); b.getSize(l.scale); b.getCenter(l.position); l.renderOrder = 3 + k; g.add(l); }
-    if (look !== "snap" && this.view !== "live") {
+    const alarm = look === "over" || look === "warn", many = (alarm ? this.alarms.size > 12 : this.sel.size > 40) && look !== "snap";   // viele Teile: dünner, sonst deckt die Umrandung alles zu
+    for (const [k, m] of (many ? [THIN[look as Exclude<Look, "snap">]] : [CASING, LINES[look]]).entries()) { const l = new LineSegments2(EDGES, m); b.getSize(l.scale); b.getCenter(l.position); l.renderOrder = 3 + k; g.add(l); }
+    if (look !== "snap" && fill && (alarm || !this.alarms.has(o.userData.id)) && this.view !== "live") {
       const back = o.matrixWorld.clone().invert();
       o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens") return; const t = new Mesh(m.geometry, TINTS[look]); t.matrixAutoUpdate = false; t.matrix.multiplyMatrices(back, m.matrixWorld); t.renderOrder = 1; g.add(t); });
     }
     g.userData.of = o; g.position.copy(o.position); g.quaternion.copy(o.quaternion); into.add(g);
   }
+  private alarms = new Map<string, Alarm>(); private weighed = { key: "", took: 0, at: 0 };
+  /**
+   * Färbt Lasten rot, die nicht gehalten werden, und orange, was der Hersteller so nicht belegt. Das tragende Teil bekommt nur die Umrandung.
+   * `items`: die Teile in ihrer Lage beim Ziehen. Ergebnis: Satz für den Hinweis
+   */
+  private weigh(items: Item[], moved = false, again = false): string {
+    const w = this.weighed, t = performance.now(); if (moved && w.took > 12 && t - w.at < w.took * 6) { this.follow(this.alerts); return this.said; }   // große Pläne: nicht bei jedem Bild
+    const list = this.plan.level === "komponente" ? [] : loads(items, this.plan.parts).filter(alarmOf), on = new Map<string, Alarm>(), by = new Map<string, Alarm>();
+    for (const kind of ["warn", "over"] as const) for (const l of list) if (alarmOf(l) === kind) { for (const id of l.on) on.set(id, kind); for (const id of l.ids) by.set(id, kind); }
+    this.alarms = new Map([...by, ...on]); w.took = performance.now() - t; w.at = t;
+    const key = JSON.stringify([[...on], [...by]]);
+    if (!moved || again || key !== w.key) { wipe(this.alerts); for (const [id, a] of this.alarms) { const o = this.objs.get(id); if (o?.visible) this.outline(o, a, this.alerts, on.has(id)); } w.key = key; } else this.follow(this.alerts);
+    const own = list.filter((l) => [...l.ids, ...l.on].some((id) => this.sel.has(id))), worst = own.find((l) => l.state === "over") ?? own[0]; this.rings.tone = worst ? (worst.state === "over" ? 0xff4136 : 0xff9f1c) : MOTION;
+    const top = moved && (own.find((l) => l.state === "over") ?? list.find((l) => l.state === "over") ?? worst);
+    return (this.said = top ? `${top.state === "over" ? "Überlast" : "Nicht belegt"}: ${this.plan.parts[items.find((i) => i.id === top.ids[0])!.part].name}, ${top.kg.toLocaleString("de")} kg${top.limit ? ` von ${top.limit.toLocaleString("de")} kg` : ""}. ` : "");
+  }
+  private said = "";
+  private follow(g: Group) { for (const x of g.children) { const o = x.userData.of as Group | undefined; if (o) { x.position.copy(o.position); x.quaternion.copy(o.quaternion); } } }
   /** Zieht die Markierungen den bewegten Teilen nach. Verstellen sich dabei Gelenke, werden sie neu gezeichnet */
   private trail(again: boolean) {
     if (again) { wipe(this.glows); for (const id of this.sel) { const o = this.objs.get(id); if (o?.visible) this.outline(o); } return; }
-    for (const g of this.glows.children) { const o = g.userData.of as Group | undefined; if (o) { g.position.copy(o.position); g.quaternion.copy(o.quaternion); } }
+    this.follow(this.glows);
   }
   private dots(at: Vector3[], color: number, size = 45) {
     const m = new MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
@@ -455,9 +476,10 @@ export class Viewer {
       for (const m of base) { const p = poses.get(m.id); this.pose(this.objs.get(m.id)!, { ...m, ...p }, this.plan.parts[m.part]); }
       const now = base.map((i) => ({ ...i, ...poses!.get(i.id) })), sel = [...this.sel][0], next = axesOf(sel, now, this.plan.parts).find((x) => x.key === axis.key), unit = axis.kind === "slide" ? " mm" : "°";
       wipe(this.guide); if (axis.kind !== "slide" && next) { const p = (deg: number) => axis.zeroDir.clone().applyAxisAngle(axis.dir, (deg * Math.PI) / 180).multiplyScalar(radius).add(axis.at); this.strokes([axis.at, p(axis.value), axis.at, p(next.value)], 0xd6a4ff); }
+      const turned = [...poses.values()].some((p) => p.joints), heavy = this.weigh(this.active().map((i) => ({ ...i, ...poses!.get(i.id) })), true, turned);
       this.rings.visible = false; if (next) { this.rings.visible = true; this.rings.set([{ axis: next, reach: axis.kind === "slide" ? 0 : radius - this.px(axis.at) * 14 }]); this.rings.light(next); }
-      this.gizmo.visible = false; this.trail([...poses.values()].some((p) => p.joints));
-      const others = poses.size - 1; this.on.hint(`${axis.name}: ${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
+      this.gizmo.visible = false; this.trail(turned);
+      const others = poses.size - 1; this.on.hint(`${heavy}${axis.name}: ${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
     };
     const move = (e: PointerEvent) => {
       if (!held || (!active && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4)) return;
@@ -498,7 +520,7 @@ export class Viewer {
         this.gizmo.position.copy(now);
       }
       for (const m of base) this.pose(this.objs.get(m.id)!, { ...m, ...poses.get(m.id)! }, this.plan.parts[m.part]);
-      this.trail([...poses.values()].some((p) => p.joints));
+      const swung = [...poses.values()].some((p) => p.joints); text = this.weigh(this.active().map((i) => ({ ...i, ...poses!.get(i.id) })), true, swung) + text; this.trail(swung);
       if (this.snap && grip?.kind !== "turn") { const sys = new Set(base.flatMap((m) => this.plan.parts[m.part].docks.map((k) => k.system))); this.dots(freeDocks(fixed, this.plan.parts).filter((f) => sys.has(f.dock.system) && this.plan.parts[base[0].part].origin !== "top").map((f) => f.at), 0xf2b13b); }
       if (snap) { this.dots([new Vector3(...snap.at)], 0x4fcf83, Math.min(80, this.px(new Vector3(...snap.at)) * 9)); const to = this.objs.get(snap.to); if (to) this.outline(to, "snap", this.guide); }
       snapped = !!snap; this.on.hint(text); this.draw();

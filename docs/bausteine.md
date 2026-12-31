@@ -76,3 +76,6 @@ müssen weiter gefunden werden.
 Am Set im Equipment lässt sich Vision direkt öffnen, die Artikel des Sets sind vorausgewählt. Beim Speichern wird das
 Set aktualisiert, mit Rückfrage oder automatisch (einstellbar, #13). Zur Wahl steht: Preis neu berechnen, oder Preis
 halten und nur das Material anpassen.
+
+Alles davon geht auch ganz ohne StageCraft mit einem lokalen Ordner. Weil die Rack-Manufaktur in Vision aufgeht,
+müssen sich auch deren vorhandene Rack-Projektordner unverändert laden lassen (#21, #46).

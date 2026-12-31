@@ -15,3 +15,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Image bauen und einmal ausliefern, so wie auf dem Server
+      - run: |
+          docker compose up -d --build
+          for i in $(seq 20); do curl -fs http://localhost:8760/ >/dev/null && break; sleep 1; done
+          page=$(curl -fsS http://localhost:8760/)
+          for f in $(echo "$page" | grep -oE '/assets/[^"]+'); do echo "$f"; curl -fsS -o /dev/null "http://localhost:8760$f"; done
+          echo "$page" | grep -q '/assets/.*\.js'

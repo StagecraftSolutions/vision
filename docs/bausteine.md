@@ -97,3 +97,10 @@ und zurückschreibt.
 3. Der neue Stand wird in StageCraft gespeichert. Vorschlag: wählbar, ob er das Set ersetzt oder als neues Set
    angelegt wird.
 4. In einem neuen Design lädt man das Set (die Bühne) und baut von dort weiter.
+
+## Führend ist StageCraft (31.12.2026)
+
+- Aus StageCraft geöffnet (Plugin, eigene Adresse `vision.<eigene-domain>`): Vision liest und speichert direkt in
+  StageCraft. Sets, Mengen und Preise gibt es nur dort.
+- Ohne StageCraft (allgemeine Vision-Seite): Vision arbeitet mit dem lokalen Ordner.
+- Dazwischen gibt es bewussten Import und Export, keinen laufenden Sync. StageCraft greift nicht auf den Ordner zu.

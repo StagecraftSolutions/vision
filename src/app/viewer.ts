@@ -1,5 +1,5 @@
 // Zeichenfläche: 3D und drei orthografische Ansichten, Auswählen und Ziehen.
-import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
@@ -23,6 +23,7 @@ import { dressed, dressOf } from "./plugs.ts";
 import { Intro } from "./intro.ts";
 import { soundCones } from "./soundcone.ts";
 import { LOOK } from "../core/light.ts";
+import { boxOf } from "../core/rooms.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
 import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
 
@@ -31,6 +32,8 @@ const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
   oben: { look: [0, -1, 0], up: [0, 0, -1] }, vorn: { look: [0, 0, -1], up: [0, 1, 0] }, seite: { look: [-1, 0, 0], up: [0, 1, 0] }, hinten: { look: [0, 0, 1], up: [0, 1, 0] },
 };
 const FAR = 60000;
+/** Kamera und Ansicht, zu denen es nach dem Bearbeiten zurückgeht */
+export interface Spot { view: View; pos: Vector3; target: Vector3; flat: Vector3; half: number; zoom: number; look: Vector3 | null }
 /** Kräftige Umrandung: heller Strich auf dunklem Grund, damit sie sich von jedem Hintergrund abhebt */
 const EDGES = new LineSegmentsGeometry().fromEdgesGeometry(new EdgesGeometry(new BoxGeometry(1, 1, 1)));
 const line = (color: number, linewidth: number, opacity = 1) => new LineMaterial({ color, linewidth, opacity, transparent: true, depthTest: false });
@@ -46,6 +49,12 @@ const metres = (mm: number) => `${(mm / 1000).toLocaleString("de", { minimumFrac
 const wipe = (g: Group) => { g.traverse((n) => { if (n.userData.own) { (n as Mesh).geometry.dispose(); ((n as Mesh).material as Material).dispose(); } }); g.clear(); };
 let round: CanvasTexture | null = null;
 const disc = () => { if (!round) { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d")!; g.fillStyle = "white"; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); round = new CanvasTexture(c); } return round; };
+/** Schild mit gleichbleibender Größe im Bild */
+function label(text: string): Sprite {
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, font = `600 40px ${getComputedStyle(document.body).fontFamily}`; g.font = font; c.width = Math.ceil(g.measureText(text).width) + 40; c.height = 64;
+  g.font = font; g.fillStyle = "rgb(15 19 27 / 0.72)"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#e8eaeb"; g.textBaseline = "middle"; g.fillText(text, 20, 34);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; const s = new Sprite(new SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true })); s.center.set(0, 0); s.userData.sign = c.width / c.height; s.raycast = () => {}; return s;
+}
 const corners = (p: Part) => { const { min, max } = extent(p); return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(...([0, 1, 2].map((j) => (k >> j & 1 ? max : min)[j]) as Vec3))); };
 
 export interface ViewerEvents {
@@ -57,6 +66,8 @@ export interface ViewerEvents {
   aim(points: Map<string, Vec3>, done: boolean): void;
   /** Doppelklick. true: ist schon behandelt, sonst wählt er alles Verbundene */
   open(id: string): boolean;
+  /** Doppelklick auf den Boden eines Raums */
+  room(id: string): void;
   /** Rechtsklick an dieser Stelle des Fensters */
   menu(x: number, y: number): void;
 }
@@ -74,6 +85,8 @@ export class Viewer {
   /** Griffe folgen den Achsen des Teils statt denen des Raums */
   local = false;
   hidden = new Set<Layer>();
+  /** Offener Raum und die Objekte darin. null: die ganze Venue */
+  inside: { room: string; ids: Set<string> } | null = null;
   private plan!: Plan;
   private sel = new Set<string>();
   private scene = new Scene();
@@ -116,7 +129,8 @@ export class Viewer {
   /** 3D-Ansicht und Live-Ansicht teilen sich die Kamera */
   private get deep() { return this.view === "3d" || this.view === "live"; }
   private get cam() { return this.deep ? this.persp : this.ortho; }
-  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (!this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } }); }
+  private scaleSigns() { const k = this.deep ? 0.028 : (0.068 * this.ortho.top) / this.ortho.zoom; for (const s of this.room.children) if (s.userData.sign) s.scale.set(k * s.userData.sign, k, 1); }
+  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } }); }
   /** Zeichnet das nächste Bild des Intros. false: keines (mehr) */
   private playIntro(t: number): boolean {
     if (!this.intro) return false;
@@ -156,7 +170,7 @@ export class Viewer {
   fit() {
     const b = new Box3(), one = new Box3();
     for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); }
-    const r = this.plan.room;
+    const r = this.plan.room; for (const x of this.plan.rooms ?? []) if (this.inside ? this.inside.room === x.id : true) b.union(boxOf(x));
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
@@ -175,6 +189,21 @@ export class Viewer {
   private seat(b: Box3) {
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), half = Math.tan((this.persp.fov * Math.PI) / 360), d = Math.max(s.y * 0.62 / half, (s.x * 0.52) / half / this.persp.aspect, 2500);
     this.persp.position.set(c.x, 2700, b.max.z + d * 0.86); this.c3.target.set(c.x, b.min.y + s.y * 0.5, c.z); this.c3.update(); this.draw();
+  }
+  spot(): Spot { return { view: this.view, pos: this.persp.position.clone(), target: this.c3.target.clone(), flat: this.ortho.position.clone(), half: this.ortho.top, zoom: this.ortho.zoom, look: this.c2?.target.clone() ?? null }; }
+  /** Bild des Aufbaus auf weißem Grund, unabhängig vom Fenster. Die Ansicht bleibt, wie sie ist */
+  shot(side: "vorn" | "hinten", width: number): string {
+    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible) b.union(one.setFromPoints(corners(this.plan.parts[this.plan.items.find((i) => i.id === id)!.part])).applyMatrix4(o.matrixWorld)); if (b.isEmpty()) return "";
+    const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), look = new Vector3(...DIR[side].look), W = s.x / 2 + 10, H = s.y / 2 + 10, cam = new OrthographicCamera(-W, W, H, -H, 10, FAR * 2), back = this.scene.background, ratio = this.renderer.getPixelRatio();
+    cam.position.copy(c).addScaledVector(look, -FAR); cam.lookAt(c); this.scene.background = new Color(0xffffff); for (const g of [this.room, this.marks, this.gizmo, this.rings]) { g.userData.was = g.visible; g.visible = false; }
+    try { this.renderer.setPixelRatio(1); this.renderer.setSize(width, Math.round((width * H) / W), false); this.renderer.render(this.scene, cam); return this.renderer.domElement.toDataURL("image/jpeg", 0.9); }
+    finally { this.scene.background = back; for (const g of [this.room, this.marks, this.gizmo, this.rings]) g.visible = g.userData.was; this.renderer.setPixelRatio(ratio); this.resize(); }
+  }
+  /** Zurück an eine gemerkte Stelle */
+  go(s: Spot) {
+    this.setView(s.view, false); this.persp.position.copy(s.pos); this.c3.target.copy(s.target); if (this.deep) this.c3.update();
+    if (this.c2 && s.look) { this.ortho.top = s.half; this.ortho.bottom = -s.half; this.ortho.zoom = s.zoom; this.ortho.position.copy(s.flat); this.c2.target.copy(s.look); this.resize(); this.c2.update(); }
+    this.draw();
   }
   private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
   static live(v: Viewer) { return Live.usable(v.renderer); }
@@ -214,11 +243,11 @@ export class Viewer {
 
   // ---------- Inhalt ----------
   show(plan: Plan, sel: Iterable<string>) {
-    const old = this.plan; this.plan = plan; this.sel = new Set(sel);
-    if (JSON.stringify(old?.room) !== JSON.stringify(plan.room)) this.buildRoom();
+    this.plan = plan; this.sel = new Set(sel);
+    const walls = JSON.stringify([plan.room, plan.rooms, this.inside?.room]); if (walls !== this.walls) { this.walls = walls; this.buildRoom(); }
     const keep = new Set(plan.items.map((i) => i.id));
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
-    const on = new Set(activeItems(plan).map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
+    const on = new Set(this.active().map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
     for (const i of plan.items) {
       const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass + (i.face ? JSON.stringify(i.face) : ""); let o = this.objs.get(i.id);
       if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
@@ -231,7 +260,8 @@ export class Viewer {
   private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
   private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); }); }
   private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
-  private active() { return activeItems(this.plan); }
+  private walls = "";
+  private active() { const l = activeItems(this.plan); return this.inside ? l.filter((i) => this.inside!.ids.has(i.id)) : l; }
   /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */
   private feet() {
     const at = new Map<string, { at: [number, number][]; height: number }>();
@@ -280,11 +310,17 @@ export class Viewer {
     return p;
   }
   private buildRoom() {
-    const { width: w, depth: d, height: h } = this.plan.room; this.room.clear();
+    const { width: w, depth: d, height: h } = this.plan.room; for (const s of this.room.children) if (s.userData.sign) ((s as Sprite).material.map!.dispose()); this.room.clear();
     const floor = new Mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, -3, 0), new MeshBasicMaterial({ color: 0x1a202c, transparent: true, opacity: 0.55 }));
     const size = Math.ceil(Math.max(w, d) / 1000) * 1000, grid = new GridHelper(size, size / 1000, 0x4b5a78, 0x343f56); grid.position.y = -2;
     const box = new LineSegments(new EdgesGeometry(new BoxGeometry(w, h, d).translate(0, h / 2, 0)), new LineBasicMaterial({ color: 0x5f6f90 }));
     this.room.add(floor, grid, box);
+    for (const r of this.plan.rooms ?? []) {
+      if (this.inside && this.inside.room !== r.id) continue; const [x, y, z] = r.pos;
+      const ground = new Mesh(new PlaneGeometry(r.width, r.depth).rotateX(-Math.PI / 2).translate(x, y - 1, z), new MeshBasicMaterial({ color: 0x31415f, transparent: true, opacity: 0.6, depthWrite: false })); ground.userData.room = r.id;
+      const walls = new LineSegments(new EdgesGeometry(new BoxGeometry(r.width, r.height, r.depth).translate(x, y + r.height / 2, z)), new LineBasicMaterial({ color: 0x8fa3cc })), sign = label(r.name); sign.position.set(x - r.width / 2, y + r.height, z + r.depth / 2);
+      this.room.add(ground, walls, sign);
+    }
   }
   private style() {
     wipe(this.glows); wipe(this.guide); this.gizmo.visible = false; this.rings.visible = false;
@@ -584,7 +620,8 @@ export class Viewer {
     el.addEventListener("dblclick", (e) => {
       aim(e);
       if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; }
-      const h = pick(); if (h && !this.task && !this.on.open(h.id)) this.on.select(whole(connected(h.id, this.active(), this.plan.parts), this.active())); });
+      const h = pick(), ground = h || this.task ? null : ray.intersectObjects(this.room.children, false).find((x) => x.object.userData.room); if (ground && !this.inside) { this.on.room(ground.object.userData.room); return; }
+      if (h && !this.task && !this.on.open(h.id)) this.on.select(whole(connected(h.id, this.active(), this.plan.parts), this.active())); });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   /** Drehachse der Taste R: senkrecht zum Bild, in 3D senkrecht zum Boden */

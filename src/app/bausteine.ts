@@ -4,7 +4,7 @@ import { KINDS, LAYERS, type Kind, type Layer, type Level, type Part, type Plan 
 import { h, type Child } from "./dom.ts";
 
 export type Area = "design" | "raum" | Level;
-export const AREAS: [Area, string][] = [["raum", "Raum"], ["design", "Design"], ["baugruppe", "Baugruppen"], ["komponente", "Komponenten"]];
+export const AREAS: [Area, string][] = [["raum", "Venue"], ["design", "Design"], ["baugruppe", "Baugruppen"], ["komponente", "Komponenten"]];
 export interface Handlers {
   docs(): Plan[];
   filter(): Kind | ""; setFilter(k: Kind | ""): void;

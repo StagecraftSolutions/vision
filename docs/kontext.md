@@ -22,8 +22,8 @@ Komponente, Baugruppe, Design und Raum, dazu die geprüften CAD-Projekte: [baust
 - `src/core/` ist dieser Kern (Datenformat, Einrasten, Teile) und bleibt frei von Browserfunktionen. `src/app/` ist die
   eigenständige App mit Zeichenfläche, Ablage und Oberfläche.
 - Beim Laden läuft ein kurzes Intro, siehe [intro.md](intro.md).
-- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert im Browser und in einem
-  wählbaren lokalen Ordner, je Plan eine Datei (wie der Projektordner der Rack-Manufaktur).
+- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb merkt Änderungen im Browser und speichert
+  in einen wählbaren lokalen Ordner, je Plan eine Datei: [speichern.md](speichern.md).
 
 ## Aussehen
 Vision sieht aus wie StageCraft. Farben, Schrift und Ecken kommen von dort (`apps/web/src/tokens.css`) und stehen als

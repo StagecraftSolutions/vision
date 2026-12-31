@@ -11,11 +11,11 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | Flugmechanik mit zwei Motoren | |
-| Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
-| Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Verkabelung im Rack, Bauanleitung, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
+| Venue und Räume | Gesamtfläche mit Räumen, jeder einzeln zu öffnen | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
+| Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Bauanleitung, Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Verkabelung im Rack, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
-| Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
+| Ablage | Entwurf im Browser, Speichern in Ordner oder Datei, Beispiele immer aktuell (#3, [speichern.md](speichern.md)) | | StageCraft |
 | Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
 
 ## Vorbereitet für StageCraft

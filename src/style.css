@@ -136,7 +136,7 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 }
 @media (prefers-reduced-motion: reduce) { .pk-turn svg { transition: none } }
 @media (max-width: 1600px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
-@media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } #name { flex: 1 } #saved { flex: 1 1 60%; text-align: left } }
+@media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } #name { flex: 1 1 200px } #saved { flex: 1 1 200px; text-align: left } }
 /* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */
 :root {
   --sc-bg: #f3f6fb;

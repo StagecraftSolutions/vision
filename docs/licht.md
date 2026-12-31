@@ -24,7 +24,7 @@ Tilt 0 zeigt vom Haken weg, Pan 0 mit Tilt über 0 nach vorn. `gobo`, `gobo2` un
 
 ## Herkunft der Werte
 
-- ARRI 650 Plus: Maße, Linse, Zoom und Lichtstrom angenommen, noch nicht mit dem Datenblatt verglichen. Gewicht fehlt.
+- ARRI 650 Plus: Maße, Gewicht, Linse, Zoom und Lichtstrom von ARRI (Library `docs/scheinwerfer.md`), Länge der Torblenden angenommen.
 - Azor S2 und ARRI L7-C: Lichtstrom, Zoom, Räder und Farbtemperatur von den Herstellerseiten, soweit dort genannt. Was angenommen ist, steht als Kommentar in `light.ts`.
 - MAC Aura und die Lampen ohne Modell: angenommen.
 - Gobos (`src/app/gobos.ts`) sind eigene Muster, keine Herstellermotive. Farbräder sind übliche Farben.

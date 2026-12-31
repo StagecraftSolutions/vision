@@ -29,7 +29,10 @@ Quelle: Aufbauanleitung und Katalog 2019 von Nivtec.
 - **Geländerverbinder 150 mm, verstärkt:** einer je Stoß in der Flucht.
 - **Eckverbinder:** Voreinstellung einer je hinterer Ecke, umschaltbar auf zwei (`choices`, `ecke`). Die Anleitung verlangt zwei. Der hintere Pfosten des Seitengeländers steht neben dem Eckpfosten und hat keinen Bolzen.
 
-Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Adapter und Verbinder setzt bisher nur die Vorlage.
+Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Füße, Bolzen, Adapter und Verbinder rechnet Vision nach diesen Regeln
+(`src/core/deckparts.ts`) und führt sie in Material und Stückliste als „berechnet“. Was schon von Hand gesetzt ist, zählt mit. Eine eigene
+Zahl im Mengenfeld gilt statt der berechneten (`counts` im Plan), ein leeres Feld stellt sie zurück. Geländer, Treppen und Verkleidung setzt die Person,
+ob und ab welcher Höhe ein Geländer nötig ist, entscheidet Vision nicht.
 
 ## Zusätze im Planformat
 

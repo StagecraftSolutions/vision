@@ -3,6 +3,7 @@ import { activeItems, changedParts, emptyPlan, extent, KINDS, LAYERS, materials,
 import { adopt, bounds, copies, insert, only, outdated, prune, renew, restore, slim, template as assembly, update, whole } from "../core/build.ts";
 import { build, component, partOf, type Make } from "../core/make.ts";
 import { examplePlan } from "../core/example.ts";
+import { deckParts } from "../core/deckparts.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { addRoom, grow, inside, moveRoom, NONE, placed, pull, type Room } from "../core/rooms.ts";
@@ -112,7 +113,7 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen, buy: plan.buy });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen, buy: plan.buy, counts: plan.counts });
 let timer = 0, last = "";
 function edit(f: () => void) {
   const before = dragged || state(); dragged = ""; f(); settled(before);
@@ -167,7 +168,7 @@ function drag(f: () => void) { dragged ||= state(); f(); if (plan.twins) { const
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
 function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
 function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
@@ -615,6 +616,11 @@ function fill(out: Child[], into: "left" | "right" = "right") {
   const key = (document.activeElement as HTMLElement | null)?.dataset.key; $(into).replaceChildren(...out.filter((c): c is Node => c instanceof Node));
   const again = key && [...$(into).querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); }
 }
+/** Berechnete Menge in der Materialliste. Eine eigene Zahl gilt, bis das Feld wieder leer ist */
+function counted(x: ReturnType<typeof deckParts>[number]) {
+  const e = h("input", { type: "number", min: "0", className: "count", value: String(x.n), disabled: !!inRoom, "data-key": `menge:${x.key}`, "aria-label": `Menge ${x.name}`, title: `${x.note ? `${x.note}. ` : ""}Berechnet: ${x.calc}. Eigene Zahl eintragen, leer gilt wieder die berechnete`, onchange: () => { const v = e.valueAsNumber; edit(() => { const c = { ...plan.counts }; if (Number.isInteger(v) && v >= 0 && v !== x.calc) c[x.key] = v; else delete c[x.key]; if (Object.keys(c).length) plan.counts = c; else delete plan.counts; }); } });
+  return h("li", { "data-count": x.key }, h("span", {}, `${x.name}, `, h("small", { className: "muted" }, x.own ? `von Hand statt ${x.calc}` : "berechnet")), e);
+}
 function right() {
   const items = chosen(), out: Child[] = [];
   if (conflict) out.push(h("div", { className: "note" }, "In der Datei liegt eine andere Fassung dieses Plans, zum Beispiel von einem anderen Gerät.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.settle(t, store.ready ? "ordner" : "datei"); await reload(); openPlan(t, trail.length > 0); } }, "Fassung aus der Datei laden"), h("button", { onclick: () => void saveFile(true) }, "Mit meiner überschreiben")));
@@ -674,8 +680,8 @@ function right() {
   if (rack && plan.level) out.push(...rackPanel(rackCtx, rack));
   else if (rack && !asm) out.push(h("h2", {}, "Rack ", h("small", {}, `${plan.parts[rack.part].bay!.he.toLocaleString("de")} HE`)), h("p", { className: "muted" }, "Hier lässt sich das Rack stellen und drehen. Einbauten änderst du von vorn und hinten im eigenen Editor."), h("div", { className: "row" }, h("button", { className: "main", id: "rack-open", onclick: () => void openRack(rack) }, "Rack bearbeiten")));
   const mats = materials({ ...plan, items: act }), rails = own.filter((c) => plan.parts[c.part].bay!.rear === "optional" && railOf(c, plan.parts[c.part].bay!) !== null).length;
-  const stand = feet(act, plan.parts), heights = new Map<number, number>();
-  for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
+  // Eigene Mengen gelten für den ganzen Plan, nicht für einen einzelnen Raum
+  const stand = feet(act, plan.parts), small = deckParts(act, plan.parts, inRoom ? {} : plan.counts);
   // Wie viele Podeste 4, 2 oder 1 Fuß bekommen
   const per = new Map<string, number>(), split = new Map<number, number>();
   for (const f of stand) per.set(f.item, (per.get(f.item) ?? 0) + 1);
@@ -685,7 +691,7 @@ function right() {
   if (!items.length || weigh.some((l) => l.state === "over")) out.push(...loadPanel(weigh));
   out.push(h("h2", {}, "Material ", h("small", {}, `${act.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
-    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
+    ...(g.layer === "buehne" ? small.map(counted) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
   const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
@@ -725,7 +731,7 @@ const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("br
 /** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */
 async function orderLines() {
   const act = activeItems(plan), [cons, kit] = await Promise.all([lib.connectors().catch(() => null), wiresOf(act).length ? lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null]);
-  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : [], legs = new Map<number, number>(); for (const f of feet(now, plan.parts)) legs.set(f.height, (legs.get(f.height) ?? 0) + 1); return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, [...legs].sort((a, b) => a[0] - b[0]).map(([mm, n]) => ({ key: `fuss@${mm}`, name: `Podestfuß für ${(mm / 10).toLocaleString("de")} cm`, n }))) }; };
+  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : []; return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, deckParts(now, plan.parts, plan.counts).filter((x) => x.n)) }; };
 }
 async function showOrder() {
   const mine = plan, now = await orderLines(); if (mine !== plan) return; const box = () => cases(activeItems(plan), plan.parts)[0], first = now(), g = plan.level && box() ? guide(plan, activeItems(plan), first.cons, first.runs) : null;

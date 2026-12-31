@@ -320,3 +320,4 @@ dialog.broad { width: min(1080px, calc(100vw - 32px)) } .goods { margin: 0 } .go
   .p-no { grid-area: 1 / 1 } .patch-row .p-name { grid-area: 1 / 2 / auto / -1; align-self: end; font-weight: 600 } .p-mode { grid-column: 1 / -1 } .p-n { grid-column: 1 / 2 } .p-u { grid-column: 2 / 4 } .p-text { grid-column: 1 / -1 }
 }
 .picker.one .c-qty, .picker.one .pk-qty { visibility: hidden }
+.count { width: 58px; padding: 1px 4px; text-align: right; font-weight: 600 }

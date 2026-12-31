@@ -1,5 +1,8 @@
 # Vision
 
+> ### ▶ [Hier ist die aktuelle Live-Demo: vision.stagecraft.solutions](https://vision.stagecraft.solutions)
+> Läuft direkt im Browser, ohne Installation und ohne Anmeldung.
+
 Bühnenplaner und Visualisierung in einem. Vision läuft einzeln im Browser, wie die
 [Rack-Manufaktur](https://github.com/StagecraftSolutions/Rackmanufactur), und wird als abschaltbares Modul fest in
 StageCraft eingebaut, zusammen mit der [Library](https://github.com/StagecraftSolutions/Library).

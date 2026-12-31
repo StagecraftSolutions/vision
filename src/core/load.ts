@@ -29,12 +29,16 @@ export interface Load {
 const STRUCTURE = /^(truss-|frame-|oeffnung-)/;
 const rank = { over: 0, open: 1, fits: 2 }, tidy = (kg: number) => Math.round(kg * 10) / 10;
 /** Vergleicht mit der Angabe für einen Anschluss. `center`: Schwerpunkt der Last, `at`: der Anschluss */
-function judge(x: Rated, item: Item, l: Load, center: Vector3, at: Vector3): Load {
+function judge(x: Rated, part: Part, item: Item, l: Load, center: Vector3, at: Vector3): Load {
   const size = (v: number) => `${(v / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, local = (v: Vector3) => v.clone().sub(new Vector3(...item.pos)).applyQuaternion(new Quaternion(...item.rot).invert());
   if (x.note) l.note = x.note.replace(/\.$/, "");
   if (x.kg === null) return { ...l, state: "open" };
   let cap = x.kg, over = false;
-  if (x.curve) {
+  if (x.curve?.by === "joint") {
+    // Traglast je Stellung, zum Beispiel je Loch am Flugrahmen: Es gilt der erste Wert, dessen Ende nicht überschritten ist
+    const c = x.curve, j = part.motion?.find((k) => k.id === c.joint), at = (item.joints?.[c.joint] ?? 0) + (j?.zero ?? 0), hit = j && [...c.points].sort((a, b) => a[0] - b[0]).find((p) => at <= p[0] + 0.5);
+    if (hit) cap = hit[1]; else l.open.push("für diese Stellung ist keine Traglast hinterlegt");
+  } else if (x.curve) {
     const c = x.curve, far = local(c.by === "height" ? at : center).sub(new Vector3(...c.origin)).dot(new Vector3(...c.axis)), points = [...c.points].sort((a, b) => a[0] - b[0]), past = points.filter((p) => p[0] <= far + 0.5), next = points[past.length];
     if (past.length) cap = Math.min(cap, past.at(-1)![1]);
     if (c.by === "reach" && !next && past.length && far > past.at(-1)![0] + 0.5) { over = true; l.open.push(`der Schwerpunkt liegt ${size(far)} vor dem Mast, zulässig sind ${size(past.at(-1)![0])}`); }
@@ -106,7 +110,7 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
     for (const x of p.loads) {
       const mine = kids.filter((c) => [...ends.get(`${id}>${c}`)!].some((e) => x.at.includes(e))); if (!mine.length) continue; for (const c of mine) seen.add(c);
       const sum = add(mine.map((c) => share(c, id))), at = mine.flatMap((c) => holders.get(c)!.get(id)!).reduce((t, v) => t.add(v), new Vector3()).divideScalar(mine.reduce((n, c) => n + holders.get(c)!.get(id)!.length, 0));
-      found.push(judge(x, i, { ...base, on: above(mine), kg: tidy(sum.kg), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at));
+      found.push(judge(x, p, i, { ...base, on: above(mine), kg: tidy(sum.kg), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at));
     }
     if (kids.some((c) => !seen.has(c))) found.push({ ...base, open: ["für diesen Anschluss ist keine Traglast hinterlegt"], state: "open" });
     out.push(found.sort((a, b) => rank[a.state] - rank[b.state] || +b.warn - +a.warn || b.kg - a.kg)[0]);

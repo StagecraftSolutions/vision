@@ -16,7 +16,7 @@ export interface Folder { id: string; name: string; icon: string; count: number;
 
 /** Ordner der eingebauten Teile */
 const OWN: Partial<Record<Layer, [string, string[]]>> = {
-  traversen: ["rigging/traversen", ["Rigging & Stative", "Traversen"]], licht: ["licht/scheinwerfer", ["Licht", "Scheinwerfer"]],
+  traversen: ["rigging/traversen", ["Rigging & Stative", "Traversen"]], licht: ["licht/scheinwerfer", ["Licht", "Scheinwerfer"]], effekte: ["licht/effekte", ["Licht", "Effekte"]],
   ton: ["rigging/hebezeuge", ["Rigging & Stative", "Kettenzüge"]], buehne: ["buehne/gelaender-treppen", ["Bühne & Podeste", "Geländer, Treppen & Stoff"]],
 };
 export const ownEntry = (p: Part): Entry => { const [folder, path] = OWN[p.layer] ?? ["sonstiges", ["Sonstiges"]]; return { id: p.id, name: p.name, folder, path, ...(p.weightKg ? { kg: p.weightKg } : {}), part: p }; };

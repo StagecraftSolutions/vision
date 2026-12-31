@@ -2,6 +2,7 @@
 //   1. Geometrie einmal in Farbe, Normale und Tiefe (so kostet jede Lampe nur die Pixel, die sie trifft)
 //   2. je Lampe: Licht auf den Flächen mit Schatten, Gobo und Prisma
 //   3. je Lampe: Lichtkegel im Nebel, abgetastet entlang des Blickstrahls, ebenfalls mit Schatten
+//   3b. Flammen, CO2 und Nebelstöße (effects.ts), eigenes Bild mit Durchlässigkeit
 //   4. Bilder aufsummieren (glättet Kanten und Rauschen, solange nichts verändert wird), Überstrahlung, Belichtung
 import {
   AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
@@ -9,6 +10,7 @@ import {
 } from "three";
 import { colour, cut, GOBOS, LOOK, optics, lumens, passed, settings, type Look } from "../core/light.ts";
 import type { Item, Part } from "../core/plan.ts";
+import { Effects, FIRES } from "./effects.ts";
 import { goboTexture } from "./gobos.ts";
 
 /** Reichweite der Strahlen in mm */
@@ -119,7 +121,7 @@ void main() {
   else if (k > .5) { r += (big - .5) * .22 + (fine - .5) * .12; N = normalize(N + (vec3(grain, 0., n3(p.zxy * 140.)) - vec3(.5, 0., .5)) * .06); }
   a = vec4(uAlbedo * t.rgb * dirt, uKind.x); n = vec4(N, clamp(r, .15, 1.));
 }`;
-const F_BASE = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tA, tN, tDepth; uniform mat4 uInv; uniform vec3 uCam, uBounce; uniform float uAmbient, uHaze; uniform int uCount; uniform vec4 uHit[${MAX}]; uniform vec3 uMid[${MAX}], uFlux[${MAX}];
+const F_BASE = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tA, tN, tDepth; uniform mat4 uInv; uniform vec3 uCam, uBounce; uniform float uAmbient, uHaze; uniform int uCount; uniform vec4 uHit[${MAX}]; uniform vec3 uMid[${MAX}], uFlux[${MAX}]; uniform int uFires; uniform vec4 uFirePos[${FIRES}]; uniform vec3 uFireCol[${FIRES}];
 void main() {
   float d = texture(tDepth, vUv).r; vec4 p = uInv * vec4(vec3(vUv, d) * 2. - 1., 1.); vec3 P = p.xyz / p.w, v = P - uCam; float t = length(v) * .001; v = normalize(v);
   vec3 day = vec3(.8, .9, 1.) * uAmbient, sky = (vec3(.0004, .0005, .001) + day * .35) * mix(1., .35, clamp(v.y * 2., 0., 1.)), c = sky;
@@ -128,8 +130,14 @@ void main() {
     vec3 soft = vec3(0.), M = P * .001;
     for (int i = 0; i < uCount; i++) { vec3 h = uHit[i].xyz - M, g = uMid[i] - M; float r2 = dot(h, h), q2 = dot(g, g); h /= sqrt(r2); g /= sqrt(q2);
       soft += uFlux[i] * (uHit[i].w * max(-h.y, 0.) * max(dot(n.xyz, h), 0.) / max(r2, .6) + uHaze * 3. * (.5 + .5 * dot(n.xyz, g)) / max(q2, 2.)); }
-    c = a.rgb * (day * (mix(.35, .8, up) + key * .8) + soft * (1. - a.a * .5)); }
-  float f = 1. - exp(-uHaze * min(t, 22.) * .8); o = vec4(mix(c, uBounce * .07 + sky, f), 1.);
+    c = a.rgb * (day * (mix(.35, .8, up) + key * .8) + soft * (1. - a.a * .5));
+    float r4 = pow(clamp(n.w, .2, 1.), 4.); vec3 f0 = mix(vec3(.04), a.rgb, a.a);
+    for (int i = 0; i < uFires; i++) { vec3 l = uFirePos[i].xyz - M; float r2 = dot(l, l); l /= sqrt(r2); float nl = clamp(dot(n.xyz, l) * .9 + .1, 0., 1.), nh = max(dot(n.xyz, normalize(l - v)), 0.), k = nh * nh * (r4 - 1.) + 1.;
+      c += uFireCol[i] * nl / (r2 + .3) * (a.rgb * (1. - a.a) * .3183 + f0 * min(r4 / (12.57 * k * k), 4.)); } }
+  float f = 1. - exp(-uHaze * min(t, 22.) * .8); c = mix(c, uBounce * .07 + sky, f);
+  // Dunst um die Flammen: Licht eines Punkts, aufsummiert entlang des Blicks
+  for (int i = 0; i < uFires; i++) { vec3 w = uCam * .001 - uFirePos[i].xyz; float b = dot(w, v), D = sqrt(max(dot(w, w) - b * b, .09)); c += uFireCol[i] * uHaze * .14 * (atan((t + b) / D) - atan(b / D)) / D; }
+  o = vec4(c, 1.);
 }`;
 const F_LENS = /* glsl */ `precision highp float; precision highp sampler2D; in vec3 vP; uniform sampler2D tDepth; uniform vec2 uRes; uniform mat4 uInv; uniform vec3 uCam, uColor, uDir; uniform float uTan; out vec4 o;
 void main() {
@@ -147,6 +155,15 @@ void main() {
   vec3 c = texture(tLight, vUv).rgb + s / w; c = min(c, vec3(400.)); c /= 1. + max(c.r, max(c.g, c.b));
   o = vec4(mix(texture(tOld, vUv).rgb, c, uAlpha), 1.);
 }`;
+/** Legt Flammen und Dampf über das aufsummierte Bild, das dabei scharf bleibt */
+const F_OVER = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tIn, tFx, tDepth; uniform vec2 uFogRes, uNF;
+float z(vec2 u) { float d = texture(tDepth, u).r; return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - (2. * d - 1.) * (uNF.y - uNF.x)); }
+void main() {
+  vec2 g = vUv * uFogRes - .5, b = floor(g), f = g - b; float z0 = z(vUv), w = 0.; vec4 s = vec4(0.);
+  for (int i = 0; i < 4; i++) { vec2 k = vec2(i & 1, i >> 1), u = (b + k + .5) / uFogRes; float x = mix(1. - f.x, f.x, k.x) * mix(1. - f.y, f.y, k.y) * (1. / (1. + abs(z(u) - z0) / z0 * 60.)) + 1e-5; s += texture(tFx, u) * x; w += x; }
+  s /= w; vec3 c = texture(tIn, vUv).rgb; c /= max(1. - max(c.r, max(c.g, c.b)), .0024); c = c * s.a + s.rgb; c /= 1. + max(c.r, max(c.g, c.b)); o = vec4(c, 1.);
+}`;
+const F_MIX = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tIn, tOld; uniform float uAlpha; void main() { o = mix(texture(tOld, vUv), texture(tIn, vUv), uAlpha); }`;
 const F_DOWN = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tIn; uniform vec2 uPx; uniform float uFirst;
 vec3 g(vec2 d) { vec3 c = texture(tIn, vUv + d * uPx).rgb; return uFirst > .5 ? c / max(1. - max(c.r, max(c.g, c.b)), .003) : c; }
 void main() { o = vec4(g(vec2(0.)) * .2 + (g(vec2(1., 1.)) + g(vec2(-1., 1.)) + g(vec2(1., -1.)) + g(vec2(-1., -1.))) * .125 + (g(vec2(2., 0.)) + g(vec2(-2., 0.)) + g(vec2(0., 2.)) + g(vec2(0., -2.))) * .075, 1.); }`;
@@ -187,12 +204,14 @@ export class Live {
   private size = new Vector2(1, 1); private out = new Vector2(1, 1);
   private gScene = new Scene(); private solid = new Group(); private roof = new Group(); private roofY = Infinity; private roofLow = Infinity;
   private surf = new Scene(); private fog = new Scene(); private lensScene = new Scene(); private lamps = new Map<string, Lamp>(); private sum = "";
-  private g = target(HalfFloatType, NearestFilter, 2); private rLight = target(); private rFog = target(); private acc = [target(), target()]; private bloom = Array.from({ length: 6 }, () => target()); private up = Array.from({ length: 5 }, () => target());
+  private g = target(HalfFloatType, NearestFilter, 2); private rLight = target(); private rFog = target(); private acc = [target(), target()]; private rFx = target(); private fx = [target(), target()]; private rOver = target(); private wild = 0;
+  private bloom = Array.from({ length: 6 }, () => target()); private up = Array.from({ length: 5 }, () => target());
   private atlas = new WebGLRenderTarget(ATLAS, ATLAS, { format: RedFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter });
   private mats = new Map<string, ShaderMaterial>(); private inst = new Map<string, InstancedMesh>();
   private depthOnly = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
   private quad: Mesh; private qScene = new Scene(); private qCam = new PerspectiveCamera(); private cone: BufferGeometry;
-  private u: U; private base: ShaderMaterial; private add: ShaderMaterial; private down: ShaderMaterial; private upM: ShaderMaterial; private final: ShaderMaterial;
+  private u: U; private base: ShaderMaterial; private add: ShaderMaterial; private down: ShaderMaterial; private upM: ShaderMaterial; private final: ShaderMaterial; private over: ShaderMaterial; private blend: ShaderMaterial;
+  readonly effects: Effects;
   private r: WebGLRenderer;
 
   static usable(r: WebGLRenderer) { return !!r.getContext().getExtension("EXT_color_buffer_float") && r.capabilities.maxTextureSize >= ATLAS; }
@@ -202,12 +221,14 @@ export class Live {
     this.atlas.depthTexture = new DepthTexture(ATLAS, ATLAS, FloatType); this.atlas.scissorTest = true;
     const gobo: DataArrayTexture = goboTexture();
     this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: gobo }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
+    this.effects = new Effects(this.u); Object.assign(this.u, this.effects.u);
     const full = (fragmentShader: string, uniforms: U) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending }), v = (value: unknown) => ({ value });
     this.base = full(F_BASE, this.u);
     this.add = full(F_SUM, { tLight: v(this.rLight.texture), tFog: v(this.rFog.texture), tDepth: this.u.tDepth, tOld: v(null), uFogRes: v(new Vector2()), uNF: v(new Vector2()), uAlpha: v(1) });
     this.down = full(F_DOWN, { tIn: v(null), uPx: v(new Vector2()), uFirst: v(0) });
     this.upM = full(F_UP, { tIn: v(null), uPx: v(new Vector2()) }); this.upM.blending = AdditiveBlending; this.upM.transparent = true;
     this.final = full(F_OUT, { tIn: v(null), tBloom: v(this.up[0].texture), uExp: v(1), uFrame: this.u.uFrame });
+    this.over = full(F_OVER, { tIn: v(null), tFx: v(null), tDepth: this.u.tDepth, uFogRes: v(this.fogSize), uNF: v(new Vector2()) }); this.blend = full(F_MIX, { tIn: v(this.rFx.texture), tOld: v(null), uAlpha: v(1) });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.base); this.quad.frustumCulled = false; this.qScene.add(this.quad);
     this.cone = new ConeGeometry(1 / Math.cos(Math.PI / 32), 1, 32, 1, false).translate(0, -0.5, 0).rotateX(Math.PI / 2).scale(LEN, LEN, LEN);   // Spitze im Ursprung, Öffnung nach -z
     const floor = new Mesh(new PlaneGeometry(160000, 160000).rotateX(-Math.PI / 2), this.material(new Color(0x2b2c2e).convertSRGBToLinear(), 0, 0.72, 2)); floor.position.y = -2;
@@ -234,13 +255,14 @@ export class Live {
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
   show(objs: Iterable<Group>, items: Map<string, Item>) {
-    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { item: Item; part: Part; lens: Mesh }[] = [];
+    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [];
     this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
       if (!o.visible) continue;
       const part = o.userData.part as Part, roof = part.layer === "dach"; o.updateMatrixWorld(true);
       if (roof) { this.roofY = Math.max(this.roofY, o.position.y); this.roofLow = Math.min(this.roofLow, o.position.y); }
       if (part.origin === "top") this.decks.push({ y: o.position.y, w: part.size[0] / 2 + 2, d: part.size[2] / 2 + 2, inv: o.matrixWorld.clone().invert(), to: new Vector3() });
+      if (part.effect) jets.push({ item: items.get(o.userData.id)!, part, o });
       o.traverse((x: Object3D) => {
         const m = x as Mesh; if (!m.isMesh || m.name === "beam" || Array.isArray(m.material)) return;
         const lens = m.name === "lens", mat = lens ? this.surface(GLASS) : roof ? this.surface(TARP) : this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + roof;
@@ -255,6 +277,7 @@ export class Live {
       l.m.forEach((m, n) => i.setMatrixAt(n, m)); i.instanceMatrix.needsUpdate = true;
     }
     const moved = `${hash}|${lists.size}`; if (moved !== this.sum) { this.sum = moved; for (const l of this.lamps.values()) l.dirty = true; }
+    this.effects.show(jets, this.fogSize);
     for (const f of found) { seen.add(f.item.id); this.lamp(f); }
     let gone = false; for (const [id, l] of this.lamps) if (!seen.has(id)) { for (const m of [l.surf, l.fog, l.lens]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); } this.lamps.delete(id); gone = true; }
     // Schattenkarten: gleich große Felder in einer Textur
@@ -292,6 +315,16 @@ export class Live {
     l.u.uTan.value = tan; l.u.uCore.value = core; l.u.uNear.value = near; l.u.uHard.value = soft ? 0 : 1; l.u.uBlur.value = Math.min(1, (1 - s.focus / 100) + s.frost / 100); l.u.uSoft.value = Math.min(0.95, 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6);
     l.u.uGobo.value.set(s.gobo, s.gobo2 ? GOBOS.length + s.gobo2 : 0, 0, 0); l.u.uPrism.value.set(s.prism, 0, 0, 0); l.gobo = [s.goboTurn * d2r, s.goboSpin * d2r]; l.prism = [s.prismTurn * d2r, s.prismSpin * d2r];
   }
+  private at = new Vector3(); private q = new Vector3();
+  /** Licht aller Lampen an einem Punkt in m, ohne Schatten. Für Dampf und Nebelstöße */
+  private gather = (at: Vector3, into: Vector3, dir: Vector3) => {
+    for (const l of this.lamps.values()) {
+      if (!l.surf.visible) continue; const u = l.u, q = this.q.copy(at).multiplyScalar(1000).applyMatrix4(u.uL.value), z = -q.z; if (z < (u.uNear.value as number)) continue;
+      const r = Math.hypot(q.x, q.y) / z / (u.uCore.value as number); if (r > 1.75) continue;
+      const b = u.uHard.value ? Math.min(1, Math.max(0, (1.12 - r) / 0.24)) * (u.uGobo.value.x || u.uGobo.value.y ? 0.45 : 1) : Math.exp(-1.9 * r * r), m = Math.max(0.5, z / 1000), k = (b * l.share) / (m * m), c = u.uColor.value as Vector3;
+      if (k < 1e-5) continue; into.addScaledVector(c, k); dir.addScaledVector(l.dir, -k * (c.x + c.y + c.z));
+    }
+  };
   private decks: { y: number; w: number; d: number; inv: Matrix4; to: Vector3 }[] = [];
   private fogSize = new Vector2(1, 1);
   reset() { this.n = 0; }
@@ -299,12 +332,12 @@ export class Live {
   private get moving() { return this.look.motion && (this.look.haze > 0 || this.spinning); }
   private get spinning() { return [...this.lamps.values()].some((l) => l.base.lengthSq() > 0 && (l.strobe || (l.gobo[1] && l.u.uGobo.value.x) || (l.prism[1] && l.u.uPrism.value.x))); }
   /** Muss weiter gezeichnet werden? */
-  get busy() { return this.moving || this.n < 64 || [...this.lamps.values()].some((l) => l.dirty); }
+  get busy() { return this.effects.busy || this.moving || this.n < 64 || [...this.lamps.values()].some((l) => l.dirty); }
 
   private resize(w: number, h: number, scale: number, fine: boolean) {
     const a = Math.max(1, Math.round(w * scale)), b = Math.max(1, Math.round(h * scale));
     if (a === this.size.x && b === this.size.y && w === this.out.x && h === this.out.y && fine === (this.fogSize.x === a)) return;
-    this.out.set(w, h); this.size.set(a, b); this.fogSize.set(fine ? a : Math.ceil(a / 2), fine ? b : Math.ceil(b / 2)); this.g.setSize(a, b); this.rLight.setSize(a, b); this.rFog.setSize(this.fogSize.x, this.fogSize.y); for (const t of this.acc) t.setSize(a, b);
+    this.out.set(w, h); this.size.set(a, b); this.fogSize.set(fine ? a : Math.ceil(a / 2), fine ? b : Math.ceil(b / 2)); this.g.setSize(a, b); this.rLight.setSize(a, b); this.rOver.setSize(a, b); for (const t of [this.rFog, this.rFx, ...this.fx]) t.setSize(this.fogSize.x, this.fogSize.y); for (const t of this.acc) t.setSize(a, b);
     this.bloom.forEach((t, i) => t.setSize(Math.max(1, a >> (i + 1)), Math.max(1, b >> (i + 1)))); this.up.forEach((t, i) => t.setSize(Math.max(1, a >> (i + 1)), Math.max(1, b >> (i + 1)))); this.reset();
   }
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null, clear = false) { this.quad.material = m; this.r.setRenderTarget(to); if (clear) this.r.clear(); this.r.render(this.qScene, this.qCam); }
@@ -318,6 +351,8 @@ export class Live {
     this.frame++; if (this.look.motion && !fixed) this.time += Math.min(dt, 100) / 1000;
     const light = [cam.matrixWorldInverse.elements, cam.fov, this.look.haze, this.look.ambient].join(); if (light !== this.light) { this.light = light; this.reset(); }
 
+    // Uhr der Effekte: läuft auch ohne „Bewegung“, denn sie werden von Hand ausgelöst. Beim Bild speichern steht sie
+    const fx = this.effects, was = fx.active;
     // Schatten: geänderte Lampen sofort, höchstens acht je Bild, damit das Ziehen an einem Regler flüssig bleibt
     const steps = this.u.uSteps.value; if (fixed) this.u.uSteps.value = 12;
     let budget = fixed ? Infinity : 8; this.roof.visible = true;
@@ -336,7 +371,10 @@ export class Live {
       bounce.addScaledVector(c, (l.u.uTan.value as number) ** 2 * (l.dir.y < 0.2 ? 0.008 : 0.0025) * l.share);
     }
     this.u.uCount.value = count;
-    const haze = this.look.haze / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096;
+    let glow = ""; for (const l of this.lamps.values()) if (l.surf.visible) glow += `${l.key}|${(l.u.uColor.value as Vector3).toArray().map((x) => x.toFixed(2))}|${l.u.uGobo.value.x ? 1 : 0};`;
+    fx.step(fixed ? 0 : Math.min(dt, 100) / 1000, this.at.setFromMatrixPosition(cam.matrixWorld), glow, this.gather, !!fixed);
+    if (was && !fx.active) this.n = Math.min(this.n, 6);
+    const haze = Math.min(100, this.look.haze + fx.haze) / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096;
 
     // Kamera um Bruchteile eines Pixels versetzt, das glättet beim Aufsummieren die Kanten
     cam.updateMatrixWorld(); const p = cam.projectionMatrix.elements, k8 = p[8], k9 = p[9], h = (i: number, b: number) => { let f = 1, x = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; x += f * (i % b); } return x - 0.5; }, j = (this.frame % 64) + 1;
@@ -347,14 +385,20 @@ export class Live {
     r.autoClear = true; r.setRenderTarget(this.g); r.render(this.gScene, cam);
     r.autoClear = false; this.pass(this.base, this.rLight); r.render(this.surf, cam); r.render(this.lensScene, cam);
     r.setRenderTarget(this.rFog); r.clear(); if (haze) r.render(this.fog, cam);
+    if (fx.active) {
+      r.setRenderTarget(this.rFx); r.setClearColor(0x000000, 1); r.clear(); r.render(fx.scene, cam); r.setClearColor(0x000000, 0);
+      const [t, before] = this.wild % 2 ? this.fx : [this.fx[1], this.fx[0]], b = this.blend.uniforms; b.tOld.value = before.texture; b.uAlpha.value = !this.wild || (fixed && !this.n) ? 1 : fixed ? 1 / (this.n + 1) : 0.55; this.pass(this.blend, t);
+      this.wild++; this.over.uniforms.tFx.value = t.texture;
+    } else this.wild = 0;
     p[8] = k8; p[9] = k9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 
     this.n++; const [now_, old] = [this.acc[this.frame % 2], this.acc[(this.frame + 1) % 2]], a = this.add.uniforms;
-    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.spinning ? 0.22 : this.moving ? 0.06 : 0) : 0); this.pass(this.add, now_);
-    let src = now_.texture, w = this.size;
+    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.spinning ? 0.22 : this.moving ? 0.06 : 0) : 0, fixed ? 0 : fx.burning ? 0.4 : fx.busy ? 0.08 : 0); this.pass(this.add, now_);
+    let shown = now_.texture; if (this.wild) { const o = this.over.uniforms; o.tIn.value = shown; o.uNF.value.set(cam.near, cam.far); this.pass(this.over, this.rOver); shown = this.rOver.texture; }
+    let src = shown, w = this.size;
     this.bloom.forEach((t, i) => { const d = this.down.uniforms; d.tIn.value = src; d.uPx.value.set(1 / w.x, 1 / w.y); d.uFirst.value = i ? 0 : 1; this.pass(this.down, t); src = t.texture; w = new Vector2(t.width, t.height); });
     for (let i = this.up.length - 1; i >= 0; i--) { const d = this.upM.uniforms, from = i === this.up.length - 1 ? this.bloom[i + 1] : this.up[i + 1], t = this.up[i]; for (const [x, c] of [[this.bloom[i], true], [from, false]] as const) { d.tIn.value = x.texture; d.uPx.value.set(1 / x.width, 1 / x.height); this.pass(this.upM, t, c); } }
-    this.final.uniforms.tIn.value = now_.texture; this.final.uniforms.uExp.value = 2 ** (this.look.exposure + 3); this.pass(this.final, null);
+    this.final.uniforms.tIn.value = shown; this.final.uniforms.uExp.value = 2 ** (this.look.exposure + 3); this.pass(this.final, null);
     this.u.uSteps.value = steps; r.autoClear = auto; r.setClearColor(color, alpha);
   }
   /** Auflösung an die Grafikkarte anpassen: lieber etwas gröber als ruckelnd */

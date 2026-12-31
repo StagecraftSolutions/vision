@@ -41,5 +41,5 @@ ${rows.join("\n")}
 const { stage } = await import("../src/core/stage.ts");
 for (const size of ["m", "l"]) writeFileSync(`public/vorlagen/buehne_${size}.json`, dated(stage(size, read(`data/templates/buehne_${size}.json`), articles)));
 const { small } = await import("../src/core/small.ts");
-for (const which of ["distanzstange", "gabellift"]) writeFileSync(`public/vorlagen/beispiel_${which}.json`, dated(small(which, articles)));
-console.log(`${rows.length} Ausdehnungen, 4 Vorlagen`);
+for (const which of ["distanzstange", "gabellift", "effekte"]) writeFileSync(`public/vorlagen/beispiel_${which}.json`, dated(small(which, articles)));
+console.log(`${rows.length} Ausdehnungen, 5 Vorlagen`);

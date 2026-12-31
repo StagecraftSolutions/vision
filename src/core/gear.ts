@@ -19,4 +19,9 @@ export const GEAR: Part[] = [
   make("arri_l7c", "ARRI L7-C", "licht", "lamp", MADE, { ...hung(351, 571, 374), weightKg: 8.2, beam: 34 }),
   make("schaekel", "Schäkel, Größe angenommen", "ton", "shackle", GUESS, { size: [90, SHACKLE + 26, 20], box: { min: [-45, -SHACKLE - 12, -10], max: [45, 14, 10] }, docks: [hang("oben", 0, 1), hang("unten", -SHACKLE, -1)] }),
   make("klett", "Klettband-Aufnahme für Skirting", "buehne", "holder", GUESS, { size: [60, 70, 20], box: { min: [-30, -80, 0], max: [30, -10, 20] } }),
+  // Maße üblicher Geräte, keinem Modell nachgebaut
+  make("flamme", "Flammenwerfer, Modell offen", "effekte", "flame", GUESS, { size: [330, 300, 330], origin: "bottom", weightKg: 14, effect: { kind: "flamme", origin: [0, 300, 0], axis: [0, 1, 0] } }),
+  make("co2", "CO₂-Jet, stehend, Modell offen", "effekte", "jet", GUESS, { size: [220, 330, 220], origin: "bottom", weightKg: 5, effect: { kind: "co2", origin: [0, 330, 0], axis: [0, 1, 0] } }),
+  make("co2_hang", "CO₂-Jet, hängend, Modell offen", "effekte", "jet", GUESS, { ...hung(220, 330, 220), weightKg: 5.5, effect: { kind: "co2", origin: [0, -HOOK - 330, 0], axis: [0, -1, 0] } }),
+  make("nebel", "Nebelkanone, Modell offen", "effekte", "fogger", GUESS, { size: [340, 300, 620], origin: "bottom", weightKg: 17, effect: { kind: "nebel", origin: [0, 175, 318], axis: [0, 0.17, 0.985] } }),
 ];

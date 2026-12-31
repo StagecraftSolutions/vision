@@ -1,7 +1,7 @@
 # Vorlagen
 
 Unter „Pläne“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
-Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass und eine Traverse mit Lampen auf zwei Gabelliften.
+Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass eine Traverse mit Lampen auf zwei Gabelliften und eine Bühne mit [Flammen, CO₂ und Nebel](effekte.md).
 Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 
 - Das Dach kommt aus der Library (`data/templates/buehne_*.json`), alles andere baut `src/core/stage.ts`.
@@ -42,5 +42,6 @@ Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Ad
 | `item.finish` | `schwarz` für Traversen, Aussteifungen und Geländer |
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
 | `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |
+| `item.shot`, `part.effect` | Effektgeräte, siehe [effekte.md](effekte.md) |
 | `notes` | Hinweise und Annahmen, immer sichtbar |
 | `part.box` | Ausdehnung um den Ursprung, wenn sie nicht aus `size` folgt |

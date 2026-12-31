@@ -130,6 +130,7 @@ export class Viewer {
     // Jede der beiden räumlichen Ansichten behält ihre Kamera
     if (live !== (from === "live")) { const now = { pos: this.persp.position.clone(), target: this.c3.target.clone() }; if (this.kept) { this.persp.position.copy(this.kept.pos); this.c3.target.copy(this.kept.target); fit = false; } this.kept = now; }
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
+    if (!live) this.live?.effects.clear();
     if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); else this.scene.add(this.marks);
     if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); }
     if (fit) this.fit(); this.style(); this.draw();
@@ -162,9 +163,12 @@ export class Viewer {
   }
   private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
   static live(v: Viewer) { return Live.usable(v.renderer); }
+  /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
+  press(ids: string[], by: string) { if (this.view !== "live") return; this.live!.effects.press(ids, by); this.draw(); }
+  release(by: string) { this.live?.effects.release(by); if (this.view === "live") this.draw(); }
   /** Neue Lichtwerte zeigen, ohne die Oberfläche neu zu bauen (während an einem Regler gezogen wird) */
   relight() {
-    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if (p.beam && o) this.pose(o, i, p); }
+    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if ((p.beam || p.effect) && o) this.pose(o, i, p); }
     if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i])));
     this.style(); this.draw();
   }
@@ -542,7 +546,7 @@ export class Viewer {
       if (ringFrom) { ringFrom = null; controls(true); if (ringNow) this.on.aim(ringNow, true); return; }
       if (this.view === "live") {
         if (e.type !== "pointerup" || e.button !== 0 || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) >= 4) return;
-        aim(e); const h = pick(), lamp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part].beam ? h.id : null;
+        aim(e); const h = pick(), hp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part], lamp = hp && (hp.beam || hp.effect) ? h!.id : null;
         if (lamp) this.on.select(e.shiftKey ? (this.sel.has(lamp) ? [...this.sel].filter((x) => x !== lamp) : [...this.sel, lamp]) : [lamp]);
         return;
       }

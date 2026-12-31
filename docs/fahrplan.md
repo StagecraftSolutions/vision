@@ -14,7 +14,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Verkabelung im Rack, Bauanleitung, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
-| Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
+| Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern, Flammen, CO₂ und Nebelkanonen per Taste oder Knopf ([effekte.md](effekte.md)) | mehrere Szenen je Plan, Laser (#62, Entwurf in [laser.md](laser.md)) | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
 | Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
 | Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
 
@@ -38,6 +38,7 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Kraftverteilung: zwei Punkte gerechnet, als Nächstes schräge Stränge und das Array an zwei Motoren, später drei und mehr Punkte | #53, #43 |
 | Belastungstabellen der Traversen und weitere Lastdaten in der Library | #54, #55 |
 | Später: Fangseile; Podeste, Bodenlast und Kippen | #56, #57 |
+| Laser: Strahlen, Fächer und Flächen im Nebel, Konzeptentwurf in [laser.md](laser.md) | #62 |
 | Perspektive: LED-Wand an Traverse auf zwei Gabelliften, braucht Module und Flugrahmen in der Library | #58 |
 | Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |

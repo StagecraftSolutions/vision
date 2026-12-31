@@ -1,6 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
 import { validFace, type Face } from "./panel.ts";
 import { validMake, type Make } from "./make.ts";
@@ -38,13 +39,13 @@ export interface Hitch { id: string; name: string; loadKg?: number; clamps: Clam
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
 export interface Rail { id: string; system: string; from: Vec3; to: Vec3 }
 
-export type Layer = "buehne" | "traversen" | "dach" | "licht" | "ton" | "video" | "racks" | "sonstiges";
+export type Layer = "buehne" | "traversen" | "dach" | "licht" | "effekte" | "ton" | "video" | "racks" | "sonstiges";
 export const LAYERS: Record<Layer, string> = {
-  buehne: "Bühne", traversen: "Traversen", dach: "Dach", licht: "Licht", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
+  buehne: "Bühne", traversen: "Traversen", dach: "Dach", licht: "Licht", effekte: "Effekte", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
 };
 
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
-export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
+export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "flame" | "jet" | "fogger" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
 
 /** Maße eines ProCase-Gehäuses für die Zeichnung aus der Rack-Manufaktur (public/assets/case3d.js) */
 export interface CaseBody { style: string; w: number; d: number; pad: number; front: number; castor?: number; wheel?: number; dolly?: unknown }
@@ -102,6 +103,8 @@ export interface Part {
   optics?: Optics;
   /** Lampe mit Modell aus der Library: Gelenke für Pan, Tilt und Torblenden, dazu die Linse. Gezeichnet leuchtet sie waagerecht nach vorn */
   rig?: Rig;
+  /** Effektgerät: was austritt, wo und wohin (docs/effekte.md) */
+  effect?: Emitter;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Beinachse ab Außenkante, nur Podeste */
@@ -132,6 +135,8 @@ export interface Item {
   color?: string;
   /** Einstellung der Lampe: Dimmer, Kopfstellung, Zoom, Gobo … */
   light?: Light;
+  /** Einstellung des Effektgeräts: Reichweite, Dauer, Taste */
+  shot?: Shot;
   /** Stellung der beweglichen Teile, Weg ab gezeichneter Lage */
   joints?: Record<string, number>;
   /** Gewählte Anschlagart */
@@ -221,6 +226,7 @@ export function readPlan(text: string): Plan {
   for (const x of Object.values(p.parts)) if (x.bay !== undefined && !validBay(x.bay)) throw new Error("Der Plan enthält ein unlesbares Rackgehäuse.");
   if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.face !== undefined && !validFace(i.face)) || Object.values(p.assemblies ?? {}).some((a) => a?.items?.some?.((i) => i?.face !== undefined && !validFace(i.face)))) throw new Error("Der Plan enthält ein unlesbares Steckerfeld.");
+  if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
   for (const i of p.items) if (i.asm && (typeof i.asm.id !== "string" || typeof i.asm.src !== "string" || !Object.hasOwn(p.assemblies ?? {}, i.asm.of))) throw new Error("Der Plan enthält ein Objekt ohne seine Baugruppe.");

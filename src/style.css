@@ -56,6 +56,7 @@ h2 label { display: flex; gap: 6px; align-items: center; cursor: pointer }
 .chips button.on { background: var(--sc-accent-soft); border-color: var(--sc-accent); color: var(--sc-accent) }
 .swatch { width: 26px; height: 26px; padding: 0 } .swatch.on, .gobos button.on { outline: 2px solid var(--sc-accent); outline-offset: 1px }
 .gobos { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 5px; margin: 4px 0 8px } .gobos button { padding: 0; line-height: 0; overflow: hidden; background: var(--vis-stage) } .gobos img { width: 100%; height: auto }
+.fire { touch-action: none; user-select: none; -webkit-user-select: none; font-weight: 600 } .fire.on, .bar .fire.on { background: var(--sc-accent-solid); border-color: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) } kbd { font: inherit; font-weight: 400; opacity: 0.75; padding: 0 5px; border: 1px solid currentColor; border-radius: var(--sc-radius-control) }
 input[type=color] { width: 44px; height: 26px; padding: 1px }
 .note { margin-top: 10px; padding: 8px 10px; font-size: 13px; background: var(--sc-warn-soft); color: var(--sc-warn); border-radius: var(--sc-radius-control) }
 .note.info { background: var(--sc-info-soft); color: var(--sc-info) }

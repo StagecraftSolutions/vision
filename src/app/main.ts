@@ -5,8 +5,9 @@ import { build, component, partOf, type Make } from "../core/make.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
-import { hitchOf } from "../core/joints.ts";
-import { attach, follow, moved, type Pose } from "../core/snap.ts";
+import { hitchOf, slides } from "../core/joints.ts";
+import { adjust, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
+import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
@@ -29,7 +30,7 @@ const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string)
 const viewer = new Viewer($("stage"), source, {
   open(id) { return openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { sel = plan.level === "komponente" ? [] : whole(ids, activeItems(plan)); show(); },
-  move(poses) { apply(poses); },
+  move(poses, snapped) { apply(poses); if (snapped) offer(poses.keys()); },
   hint(t) { $("hint").textContent = t; },
   menu,
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
@@ -146,7 +147,7 @@ function add(list: { part: Part; count: number }[]) {
     }
     sel = made;
   });
-  if (made.length > 1) say(`${made.length} Teile hinzugefügt`);
+  if (made.length > 1) say(`${made.length} Teile hinzugefügt`); offer(made);
 }
 function place(part: Part, near: (string | undefined)[]): Item {
   const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, all = activeItems(plan), first = near.map((id) => all.find((i) => i.id === id)).find((i) => i);
@@ -163,7 +164,7 @@ function place(part: Part, near: (string | undefined)[]): Item {
   const c = viewer.center(), busy = (x: number) => activeItems(plan).some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
   let x = Math.round(c[0] / 500) * 500; while (busy(x)) x += 500;
   // Lampen starten über der Bühne, damit man sie an eine Traverse ziehen kann
-  item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : -extent(part).min[1], z];
+  item.pos = [x, part.origin === "top" ? deckHeight : part.clamp && !part.clamps?.every((c) => slides(part, c.part)) ? 2500 : -extent(part).min[1], z];
   return item;
 }
 let said = 0;
@@ -179,9 +180,11 @@ function held(items: Item[]): boolean {
   const n = items.filter((i) => i.locked).length; if (!n) return false;
   say(items.length === 1 ? "Gesperrt. Entsperren mit Taste S oder Rechtsklick" : `${n} von ${items.length} Teilen ${n === 1 ? "ist" : "sind"} gesperrt, die Auswahl bleibt stehen`); show(); return true;
 }
-function apply(poses: Map<string, Pose>) { if (plan.level === "komponente") { show(); return; } if (held(plan.items.filter((i) => poses.has(i.id)))) return; edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
+function apply(poses: Map<string, Pose>) { if (plan.level === "komponente") { show(); return; } if (held(plan.items.filter((i) => { const p = poses.get(i.id); return p && (p.pos.some((x, k) => Math.abs(x - i.pos[k]) > 0.05) || p.rot.some((x, k) => Math.abs(x - i.rot[k]) > 1e-5) || (p.joints && JSON.stringify(p.joints) !== JSON.stringify(i.joints ?? {}))); }))) return; edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
+/** Auswahl samt allem, was fest damit verbunden ist oder in Gehäusen und auf Wannen mitfährt */
+function movers(): Item[] { const all = activeItems(plan), on = new Set(rigid(whole(sel, all), all)), list = all.filter((i) => on.has(i.id)); return [...list, ...cargo(on, all, plan.parts)]; }
 function rotate(axis: Vector3, deg: number) {
-  const items = loaded(); if (!items.length) return;
+  const items = movers(); if (!items.length) return;
   const c = viewer.pivot(chosen());
   apply(moved(items, Viewer.turn(axis, deg), c, c));
 }
@@ -189,12 +192,44 @@ function rotate(axis: Vector3, deg: number) {
 function turnOver(s: Slot) { if (held([s.item])) return; const had = railOf(s.case, plan.parts[s.case.part].bay!) !== null; let ok = false; edit(() => { ok = moveTo(s, s.side === "vorn" ? "hinten" : "vorn", s.u, activeItems(plan), plan.parts); }); say(ok ? had ? `Jetzt ${s.side === "vorn" ? "hinten" : "vorn"} eingebaut` : "Hinten eingebaut, hintere Schiene ergänzt" : "Dieses Gehäuse hat hinten keine Schiene"); }
 /** Schiebt ein eingebautes Teil auf den nächsten freien Platz */
 function hop(s: Slot, up: boolean, by: number) { if (held([s.item])) return; const items = activeItems(plan), u = stepTo(s, up, by, items, plan.parts); if (u === null) say(up ? "Darüber ist kein Platz" : "Darunter ist kein Platz"); else edit(() => { moveTo(s, s.side, u, items, plan.parts); }); }
-function shift(d: Vec3) { const c = new Vector3(), items = loaded(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
+function shift(d: Vec3) { const c = new Vector3(), items = movers(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
 /** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
 function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
   const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
   if (item.locked || activeItems(plan).some((i) => i.locked && poses.has(i.id))) { say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); return; }
   Object.assign(item, change); for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
+}
+/** Stellt eine Bewegungsachse ein, bei einem hängenden Array samt Auspendeln */
+function drive(id: string, key: string, value: number) {
+  const items = activeItems(plan), axis = axesOf(id, items, plan.parts).find((a) => a.key === key); if (!axis) return;
+  const poses = adjust(axis, value, items, plan.parts); if (items.some((i) => i.locked && poses.has(i.id))) { say("Daran sitzt ein gesperrtes Teil, es bleibt alles stehen"); return; }
+  for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
+}
+
+// ---------- Fest verbinden ----------
+type Ask = "fragen" | "immer" | "nie";
+let ask: Ask = ["immer", "nie"].includes(localStorage.getItem("vision.link") ?? "") ? localStorage.getItem("vision.link") as Ask : "fragen";
+const askBox = $("ask");
+/** Podeste greifen ohnehin ineinander, dort lohnt keine Frage */
+const joinable = (m: Mate) => !m.system.startsWith("frame-") && !m.system.startsWith("oeffnung-");
+const nameOf = (id: string) => plan.parts[plan.items.find((i) => i.id === id)!.part].name;
+const matesOf = (ids: Set<string>) => mates(activeItems(plan), plan.parts).filter((m) => ids.has(m.a.item) !== ids.has(m.b.item) && joinable(m));
+function joinAll(list: Mate[], on = true) { edit(() => { for (const m of list) link(plan.items, m, on); }); }
+/** Fragt nach dem Ansetzen, ob die Punkte fest verbunden werden sollen. Wer weiterarbeitet, lässt sie lose */
+function offer(ids: Iterable<string>) {
+  askBox.hidden = true; if (ask === "nie") return;
+  const on = new Set(ids), list = matesOf(on).filter((m) => !linked(plan.items, m)); if (!list.length) return;
+  if (ask === "immer") { joinAll(list); return; }
+  const to = [...new Set(list.map((m) => nameOf(on.has(m.a.item) ? m.b.item : m.a.item)))];
+  const done = (yes: boolean) => () => { askBox.hidden = true; if (yes) { joinAll(list); say("Fest verbunden. Bewegungsachsen bleiben verstellbar"); } };
+  askBox.replaceChildren(h("span", {}, to.length === 1 ? `Fest mit „${to[0]}“ verbinden?` : `Fest mit ${to.length} Teilen verbinden?`), h("button", { className: "main", title: "Eingabetaste", onclick: done(true) }, "Verbinden"), h("button", { onclick: done(false) }, "Lose lassen")); askBox.style.bottom = `${$("bar").offsetHeight + 24}px`; askBox.hidden = false;
+}
+addEventListener("pointerdown", (e) => { if (!askBox.contains(e.target as Node)) askBox.hidden = true; }, true);
+/** Woran das Teil sitzt, mit Schalter für fest oder lose */
+function joins(one: Item): Child[] {
+  const list = matesOf(new Set([one.id])), seen = new Map<string, Mate[]>(); for (const m of list) { const k = m.a.item === one.id ? m.b.item : m.a.item; (seen.get(k) ?? seen.set(k, []).get(k)!).push(m); }
+  if (!seen.size) return [];
+  return [h("h2", {}, "Sitzt an"), h("ul", { id: "joins" }, ...[...seen].slice(0, 12).map(([id, ms]) => { const on = ms.some((m) => linked(plan.items, m)); return h("li", {}, h("button", { className: "link", title: "Dieses Teil auswählen", onclick: () => { sel = [id]; show(); } }, nameOf(id)), h("button", { "aria-pressed": on, className: on ? "on" : "", title: on ? "Fest verbunden, bewegt sich gemeinsam. Klick löst die Verbindung" : "Nur angelegt. Klick verbindet fest", onclick: () => joinAll(ms, !on) }, on ? "fest" : "lose")); }))];
 }
 function stance(one: Item, part: Part): Child[] {
   const out: Child[] = [], hitch = hitchOf(part, one);
@@ -203,9 +238,13 @@ function stance(one: Item, part: Part): Child[] {
     out.push(h("div", { className: "choice" }, h("label", {}, "Anschlagart", h("select", { id: "hitch", onchange: (e: Event) => { const id = (e.target as HTMLSelectElement).value; edit(() => restance(one, { hitch: id })); } }, ...part.hitches!.map((x) => h("option", { value: x.id, selected: x === hitch }, x.name))))),
       h("p", { className: "muted" }, `${load ? `Last ${(-load.origin[1]).toLocaleString("de")} mm unter ${hitch.clamps.length ? "der Rohrmitte" : "dem Haken"}` : ""}${hitch.loadKg ? `, Traglast laut Hersteller ${hitch.loadKg.toLocaleString("de")} kg` : ""}. Angehängtes geht beim Wechsel mit.`));
   }
-  for (const j of part.motion ?? []) {
-    const zero = j.zero ?? 0;
-    out.push(slider(ctx, j.name, j.type === "slide" ? "mm" : "°", (one.joints?.[j.id] ?? 0) + zero, [j.min + zero, j.max + zero, j.step ?? 1], zero, (v) => { restance(one, { joints: { ...one.joints, [j.id]: v - zero } }); viewer.repose(); }));
+  const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts);
+  if (axes.length) out.push(h("h2", {}, "Bewegen"));
+  for (const a of axes) out.push(slider(ctx, a.item === one.id || a.kind === "turn" ? a.name : `${a.name}, ${nameOf(a.item)}`, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); }));
+  const hung = hungBy(one.id, all, plan.parts);
+  if (hung) {
+    const frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], over = frame.loadKg && hung.kg > frame.loadKg, n = hung.ids.size - 1;
+    out.push(h("p", { className: over ? "note" : "note info", id: "hung" }, `${n} ${n === 1 ? "Element" : "Elemente"}, ${hung.kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${hung.open ? ` ohne ${hung.open} Teil${hung.open > 1 ? "e" : ""} ohne Gewichtsangabe` : ""}. Der Flugrahmen neigt sich ${Math.abs(hung.tilt).toLocaleString("de")}° nach ${hung.tilt < 0 ? "oben" : "unten"}.${frame.loadKg ? ` ${over ? "Zu schwer: " : ""}Er trägt laut Hersteller bis ${frame.loadKg} kg.` : ""} Gerechnet mit dem Schwerpunkt in der Gehäusemitte, das ersetzt nicht den dBTechnologies Composer.`));
   }
   return out;
 }
@@ -351,6 +390,7 @@ function right() {
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
     if (one && !fixed) out.push(...stance(one, p!));
+    if (one && !plan.level?.startsWith("komp")) out.push(...joins(one));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
     if (!fixed && !slot) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
@@ -394,6 +434,7 @@ function bar() {
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
   $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
     h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
+    h("label", { title: "Ob Teile nach dem Einrasten fest verbunden werden" }, "Verbinden", h("select", { id: "link", onchange: (e: Event) => { ask = (e.target as HTMLSelectElement).value as Ask; try { localStorage.setItem("vision.link", ask); } catch { /* gilt bis zum Neuladen */ } } }, ...["fragen", "immer", "nie"].map((t) => h("option", { value: t, selected: t === ask }, t)))),
     h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
     h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
 }
@@ -436,6 +477,7 @@ async function plans(message = "") {
 // ---------- Tasten ----------
 addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
+  if (!askBox.hidden && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); (askBox.querySelectorAll("button")[e.key === "Enter" ? 0 : 1] as HTMLButtonElement).click(); return; }
   if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
     if (!viewer.cancel() && sel.length) { sel = []; show(); } return;

@@ -1,0 +1,33 @@
+# Fest verbinden und Bewegungsachsen
+
+Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Bewegungsachsen der Teile bleiben dabei immer beweglich.
+
+## Fest oder lose
+- Rastet ein Teil ein, fragt Vision, ob es fest verbunden werden soll (Eingabetaste ja, Escape nein). Unten lässt sich „Verbinden“ auf
+  fragen, immer oder nie stellen. Bei Podesten und Geländeröffnungen fragt Vision nicht.
+- **Lose** heißt nur angelegt. **Fest** heißt: Verschieben und Drehen nehmen die andere Seite mit. Rechts unter „Sitzt an“ wird beides umgeschaltet.
+- Gespeichert als `item.links: [{ own, to, at }]`: eigener Punkt, anderes Objekt, dessen Punkt. Der Eintrag steht nur auf einer Seite.
+  Löschen räumt ihn auf, Kopien und Baugruppen behalten ihn untereinander.
+
+## Achsen verstellen
+- Ein ausgewähltes Teil zeigt seine Achsen in Violett: Kreis mit Anfasspunkt zum Drehen (Striche alle 15°, bei begrenzten Achsen Linien zu
+  den Endlagen), Doppelpfeil zum Ausfahren. Rechts unter „Bewegen“ stehen dieselben Achsen als Regler.
+- Beim Drehen am Kreis gelten Schritte wie beim Drehbogen: Umschalt 1°, Alt frei. Hat eine Achse feste Rasten (`step`), gelten diese.
+- Angezeigt werden die Achsen des Teils, die des Teils, an dem es sitzt, und bei festen Verbindungen die von höchstens zwei Teilen weiter.
+  An der Box auf dem Stativ gehen deshalb Neigung, Schwenken und Höhe.
+- **Was sich bewegt:** alles, was an der bewegten Seite sitzt, auch wenn es nur lose anliegt. Steht diese Seite am Boden oder ist sie gesperrt,
+  bewegt sich die andere. Sind beide fest, verstellt sich nur das Teil selbst.
+- Runde Verbindungen (`turns` ab 24, zum Beispiel Stativrohr, Zapfen, Gewinde, Schäkel) sind immer eine Drehachse.
+- Auszüge mit gleichem `drive` sind ein Regler. Mehrere Lifte oder Motoren an derselben Last fahren gemeinsam.
+
+- Stativ, Zapfen und Gewinde stecken nur ineinander (`m` in `f`). Ein Adapter ist ein eigenes Teil mit zwei Punkten.
+- Gabellift: Eine Traverse landet mittig auf den Gabeln, dazwischen liegt ein Flugpunkt für Hängendes.
+
+## Line-Array
+- L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm.
+- Hängt ein Flugrahmen mit wählbarem Loch an genau einem Punkt, pendelt das Array aus, bis der Schwerpunkt unter dem Haken liegt.
+  Der Schwerpunkt jedes Teils ist vereinfacht in seiner Mitte angenommen, Teile ohne Gewicht zählen nicht mit und werden genannt.
+- Über der Tragfähigkeit des Flugrahmens (`loadKg`, Herstellerangabe) warnt Vision. Die Anzeige ersetzt nicht den dBTechnologies Composer und
+  keinen Nachweis. Zwei Aufhängepunkte sind noch nicht gerechnet (#43).
+
+Code: `src/core/axes.ts` (Achsen, Mitbewegen, Auspendeln, feste Verbindungen), `src/core/snap.ts` (`mates`), `src/app/gizmo.ts` (`Rings`).

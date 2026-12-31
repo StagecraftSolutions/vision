@@ -10,7 +10,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Vorlagen M und L | Bolzen und Verbinder der Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
-| Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten | Winkel im Line-Array einstellen | |
+| Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | Flugmechanik mit zwei Motoren | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten ([rack-manufaktur.md](rack-manufaktur.md)) | Rack-Projekte laden (#21, #46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | geplante Racks als fertige Objekte (#21) |
@@ -33,7 +33,7 @@ Beides braucht noch die Schnittstelle in StageCraft.
 |---|---|
 | Erledigt: Auswahl, Escape, Gruppen, Sperren, alle Achsen, von Punkt zu Punkt ([bedienung.md](bedienung.md)) | #37 bis #41 |
 | Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
-| Line-Array: Dreipunktaufnahme, Winkel, Flugmechanik mit zwei Motoren | #42, #43 |
+| Erledigt: fest verbinden, Drehkreis, Ausfahren, L208 mit Winkel und Flugpunkt ([verbindungen.md](verbindungen.md)) | #42, #48, #49, #50 |
+| Line-Array: Flugmechanik mit zwei Motoren | #43 |
 | Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |
-| Demo: Box auf einem Stativ neben der Bühne; Stative, Lifte und Motoren ausfahren; Zapfenaufnahmen | #48, #49 |

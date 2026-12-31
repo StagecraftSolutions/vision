@@ -1,6 +1,6 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
-import type { Bay, CaseBody, Clamp, Dock, Hitch, Joint, Kit, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import type { Bay, CaseBody, Clamp, Dock, Hitch, Joint, Kit, Layer, Part, Rail, Strand, Vec3 } from "./plan.ts";
 import type { Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
@@ -21,11 +21,11 @@ export interface Article {
   variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null }[] | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
-  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; innerWidth?: number | null };
+  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; innerWidth?: number | null };
   media?: { model?: { file?: string } | null };
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
-  motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: unknown[] | null;
+  motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;
   hitches?: { id: string; name: string; loadKg?: number; clamps?: Clamp[]; hang: Hang[] }[] | null;
 }
@@ -77,7 +77,7 @@ export function casesOf(a: Article): { part: Part; no?: string }[] {
   });
 }
 
-const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint;
+const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, drive }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}), ...(drive ? { drive } : {}) }) as Joint;
 /** Scheinwerfer: Lichtdaten und Gelenke aus dem Feld `beam`. Ohne die Gelenke `drehung` und `neigung` bleibt er ein Teil ohne Licht */
 function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
   const b = a.beam, find = (id?: string) => { const j = a.motion?.find((x) => x.id === id); return j && joint(j); }, pan = find("drehung"), tilt = find("neigung"); if (!b || !pan || !tilt) return null;
@@ -100,22 +100,21 @@ export function fromArticle(a: Article): Part | null {
   const docks = [...(a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : [])), ...hangDocks(a.hang ?? []),
     ...(deck && frame === "frame-nivtec" ? [-1, 1].flatMap((s) => [-1, 1].map((t) => hole(`ecke${s}${t}`, s * (w / 2 - inset), t * (d / 2 - inset), 1))) : []),
     ...(post ? [hole("a", -post, 0, -1), hole("b", post, 0, -1)] : [])];
-  // Bewegung übernimmt Vision bei Teilen mit Klammern: Aussteifungen, Planenträger, Schwenkbügel. Ketten, Schwanenhälse und Kugelgelenke folgen
-  const light = lampOf(a), motion = !light && a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
-    ? a.motion.map(joint) : null;
-  const slide = a.kind === "drawer" && a.motion?.length === 1 && a.motion[0].type === "slide" ? a.motion.map(({ id, name, origin, axis, min, max }): Joint => ({ id, name, type: "slide", origin, axis, min, max })) : null;
+  // Alle Schübe und Gelenke außer an Lampen, dort steuert das Licht die Gelenke. Schwanenhälse und Kugelgelenke folgen
+  const light = lampOf(a), motion = !light && a.motion?.every((j) => j.type === "slide" || j.type === "hinge") ? a.motion.map(joint) : null;
   const holes = /^panel_d(\d+)/.exec(a.id), inner = a.specs?.innerWidth ?? 440;
   // Die 1-HE-Wanne hat in der Library noch keine Zeichenangaben, die Form kennt parts3d.js
   const kit: Kit | null = a.kind === "carrier" && a.id === "tray1" ? { kind: "shelf", he: 1, shelf: "ah_1u" } : RACK.has(a.kind) && a.part3d ? a.part3d : null;
   const hitches = a.hitches?.map((k): Hitch => ({ id: k.id, name: k.name, ...(k.loadKg ? { loadKg: k.loadKg } : {}), clamps: k.clamps ?? [], docks: hangDocks(k.hang) }));
   const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
+  const strands = motion && a.strands?.map(({ d, from, to }) => ({ d, from, to }));
   return {
     id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack && !a.rack.depth && (a.kind === "carrier" || a.category === "rack/anschlussfelder") ? { info: `Einbautiefe ${d} mm angenommen` } : a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ?? slide ? { motion: (motion ?? slide)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.kind === "speaker_mount" && a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
     origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

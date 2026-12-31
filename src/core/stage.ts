@@ -13,7 +13,7 @@ interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { nam
 
 /** Oberkante Bühne */
 export const DECK = 1000;
-const SHACKLE = "greenpin_g4161_2000";
+const SHACKLE = "greenpin_g4161_2000", BRACKET = "dbtechnologies_drk_208_lastbuegel";
 const STEELFLEX = "safetex_sx_steel_020_1m";
 /** In Schwarz ausgeführt: Traversen, Eckaussteifungen, Doppelschellen */
 const BLACK = /^(hofkon_290_4|hof_eckaussteifung|globaltruss_8231_b)/, CHORD = 120;
@@ -123,16 +123,18 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     for (const x of c.subs) put("dbtechnologies_vio_s118r", [s * x, 0, Z + 60 + 348]);
     const x = s * (x0 + 555), y = high - CHORD;
     const line = { option: { choice: "pa", value: 0 } }, tops = { option: { choice: "pa", value: 1 } };
-    // Steelflex 1 m durch den Ausleger über beide Obergurte, daran Schäkel und Flugrahmen DRK-208 am Loch nahe der Gehäusemitte
+    // Steelflex 1 m durch den Ausleger über beide Obergurte, daran Schäkel, Lastbügel und Flugrahmen DRK-208 am Loch nahe der Gehäusemitte
     const load = hitchOf(part(STEELFLEX), {})!.docks[0].origin, eyeY = high + CHORD + load[1];
-    put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put(SHACKLE, [x, eyeY, front], line);
+    put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put(SHACKLE, [x, eyeY, front], { ...line, rot: round(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)) });
+    // Der Lastbügel des Flugrahmens greift quer in den Schäkel, deshalb steht der Schäkel um 90° gedreht
+    const pinY = eyeY + part(SHACKLE).docks.find((k) => k.id === "bolzen")!.origin[1]; put(BRACKET, [x, pinY, front], line);
     // Array an seinen Verbindungspunkten: vorn auf den Bolzen, hinten der Winkel (1, 2, 3, dann 4°). Vom Loch am Flugrahmen hängt die Neigung ab,
     // gewählt ist das, bei dem der Rahmen am ehesten waagerecht hängt. Schwerpunkt vereinfacht in der Gehäusemitte
     const drk = part("dbtechnologies_drk_208"), slot = controls(drk).find((k) => k.id === "flugpunkt")!, hook = items.at(-1)!;
     let best: { items: Item[]; tilt: number } | null = null;
     for (let w = slot.min; w <= slot.max; w += slot.step!) {
       const frame: Item = { id: "rahmen", part: drk.id, pos: [0, 0, 0], rot: [0, 0, 0, 1], joints: setValue(slot, {}, w) }, eye = docksOf(drk, frame).find((k) => k.id === "mitte")!.origin, set = [hook, frame];
-      frame.pos = [x, eyeY + part(SHACKLE).docks.find((k) => k.id === "bolzen")!.origin[1] - eye[1], front - eye[2]];
+      frame.pos = [x, pinY + part(BRACKET).docks.find((k) => k.id === "bolzen")!.origin[1] - eye[1], front - eye[2]];
       for (let i = 0; i < c.line; i++) { const m: Item = { id: `l${i}`, part: part("dbtechnologies_vio_l208").id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(i < c.line - 1 ? { joints: { winkel: Math.min(i + 1, 4) } } : {}) }; Object.assign(m, attach(m, set.at(-1)!, set, parts)); set.push(m); }
       const now = swing("rahmen", set, parts); for (const i of set) Object.assign(i, now.get(i.id) ?? {});
       const hung = hungBy("rahmen", set, parts); if (!hung) continue;   // kippt um

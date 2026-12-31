@@ -30,7 +30,7 @@ function bounds(file) {
 }
 
 const rows = articles.filter((a) => a.media?.model?.file?.endsWith(".glb") && /^(buehne|rigging|audio\/lautsprecher|licht\/scheinwerfer)/.test(a.category) && a.kind !== "stage_leg" && (a.kind !== "stage_connector" || a.specs?.function === "Geländer")
-  && (a.clamps || (a.dock && a.kind !== "truss") || !["w", "h", "d"].every((k) => a.dimensions?.[k]))).map((a) => `  ${a.id}: [${bounds(a.media.model.file).join(", ")}],`);
+  && (a.clamps || a.hang || (a.dock && a.kind !== "truss") || !["w", "h", "d"].every((k) => a.dimensions?.[k]))).map((a) => `  ${a.id}: [${bounds(a.media.model.file).join(", ")}],`);
 writeFileSync("src/core/bounds.ts", `// Erzeugt von scripts/vorlagen.mjs, nicht von Hand ändern.
 /** Ausdehnung der Library-Modelle ohne vollständige Maße: x, y, z klein, dann groß, in mm um den Ursprung */
 export const BOUNDS: Record<string, [number, number, number, number, number, number]> = {

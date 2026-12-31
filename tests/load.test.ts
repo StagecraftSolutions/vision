@@ -37,7 +37,7 @@ test("Zwei Motoren teilen nach dem Schwerpunkt, bei drei bleibt es offen", () =>
 });
 test("Vorlage L: Das Array hängt am Flugrahmen, der Bügel ohne Angabe bleibt offen, nichts ist überlastet", () => {
   const plan = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(plan), l = loads(items, plan.parts), by = (part: string) => l.find((x) => items.find((i) => i.id === x.ids[0])!.part === part)!;
-  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
+  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "open", "der Lastbügel hat noch kein Gewicht"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
 });
 test("Traglast nach Höhe: zwischen den belegten Höhen bleibt es offen, bei vollem Auszug ist es Überlast", () => {
   const tall = { ...P.stativ, id: "hoch", loadKg: 3, motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[3000, 3]] } }] } as unknown as Part, parts = { ...P, hoch: tall };

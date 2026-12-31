@@ -24,6 +24,8 @@ Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Be
 - Gabellift: Eine Traverse landet mittig auf den Gabeln, dazwischen liegt ein Flugpunkt für Hängendes. „Auflage auf der Gabel“ schiebt beides nach vorn und hinten.
 - Schlinge (Steelflex): Zur Anschlagart wählt man unter „Sitzt an“ den Gurt: oben oder unten, vorn oder hinten, über zwei Gurte oben oder unten (`src/core/sling.ts`).
   Was daran hängt, geht mit. Die Traglast wechselt mit der Anschlagart.
+- Kettenglieder: Schäkel, Lastbügel und O-Ring greifen nur quer ineinander (`Dock.along`). Beim Ansetzen dreht Vision das neue Glied passend. Liegen zwei gleich,
+  steht am Teil ein Hinweis mit „Um 90° drehen“. Das Array hängt an Steelflex, Schäkel, Lastbügel und Flugrahmen DRK-208.
 
 ## Line-Array
 - L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm.

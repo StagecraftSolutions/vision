@@ -18,6 +18,8 @@ export interface Dock {
   axis: Vec3;
   /** legt die Drehlage um `axis` fest */
   up: Vec3;
+  /** Anschlagpunkt: Richtung von Bügel, Bolzen oder Ring. Zwei starre Glieder greifen nur quer ineinander */
+  along?: Vec3;
   /** Zahl der gleichmäßig verteilten Drehlagen, in denen es passt */
   turns: number;
   /** Stecker oder Buchse. Nur zwei Stecker passen nicht zusammen, Traversen ohne Angabe passen zu beidem */

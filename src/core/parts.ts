@@ -7,7 +7,7 @@ import { GEAR } from "./gear.ts";
 import { caseBox } from "./make.ts";
 import { HE } from "./rack.ts";
 
-interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string }
+interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string; along?: Vec3 }
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
 /** Fähigkeiten eines Scheinwerfers, Library docs/licht.md */
 interface ArticleOptics extends Partial<Pick<Optics, "mix" | "wheel" | "gobos" | "statics" | "prism" | "iris" | "frost" | "strobe" | "cct" | "tungsten">> {
@@ -59,7 +59,7 @@ const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "har
 const HOLE = "oeffnung-nivtec";
 const hole = (id: string, x: number, z: number, up: number): Dock => ({ id, system: HOLE, origin: [x, 0, z], axis: [0, up, 0], up: [0, 0, 1], turns: 4 });
 /** Anschlagpunkte (hang) rasten wie andere Punkte ein: `up` hängt an `down`, Drehung um die Hochachse frei in 15°-Schritten */
-const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
+const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24, ...(k.along ? { along: k.along } : {}) }));
 
 /** Hat das Teil einen eigenen Platz im Raum? Frontbleche für Bausätze haben keinen, Bolzen, Adapter und Verbinder gehören zum Geländer */
 export const placeable = (a: Article) => (!SKIP.has(a.kind) && !(a.kind === "panel" && a.rack?.mount !== "rack")) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");

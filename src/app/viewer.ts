@@ -21,6 +21,7 @@ import { Live } from "./live.ts";
 import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
 import { Intro } from "./intro.ts";
+import { soundCones } from "./soundcone.ts";
 import { LOOK } from "../core/light.ts";
 import { boxOf } from "../core/rooms.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
@@ -88,6 +89,8 @@ export class Viewer {
   snap = true;
   grid = 100;
   beams = true;
+  /** Öffnungswinkel der Lautsprecher zeigen */
+  coverage = false; private cones: Object3D | null = null;
   /** Griffe folgen den Achsen des Teils statt denen des Raums */
   local = false;
   hidden = new Set<Layer>();
@@ -176,6 +179,7 @@ export class Viewer {
     // Jede der beiden räumlichen Ansichten behält ihre Kamera
     if (live !== (from === "live")) { const now = { pos: this.persp.position.clone(), target: this.c3.target.clone() }; if (this.kept) { this.persp.position.copy(this.kept.pos); this.c3.target.copy(this.kept.target); fit = false; } this.kept = now; }
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
+    if (!live) this.live?.effects.clear();
     if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); else this.scene.add(this.marks);
     if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); }
     if (fit) this.fit(); this.style(); this.draw();
@@ -223,14 +227,18 @@ export class Viewer {
   }
   private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
   static live(v: Viewer) { return Live.usable(v.renderer); }
+  /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
+  press(ids: string[], by: string) { if (this.view !== "live") return; this.live!.effects.press(ids, by); this.draw(); }
+  release(by: string) { this.live?.effects.release(by); if (this.view === "live") this.draw(); }
   /** Neue Lichtwerte zeigen, ohne die Oberfläche neu zu bauen (während an einem Regler gezogen wird) */
   relight() {
-    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if (p.beam && o) this.pose(o, i, p); }
+    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if ((p.beam || p.effect) && o) this.pose(o, i, p); }
     if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i])));
     this.style(); this.draw();
   }
   /** Neue Stellungen zeigen, während an einem Regler gezogen wird */
-  repose() { for (const i of this.plan.items) { const o = this.objs.get(i.id); if (o) this.pose(o, i, this.plan.parts[i.part]); } this.style(); this.draw(); }
+  repose() { for (const i of this.plan.items) { const o = this.objs.get(i.id); if (o) this.pose(o, i, this.plan.parts[i.part]); } this.sound(); this.style(); this.draw(); }
+  private sound() { this.cones?.removeFromParent(); this.cones?.traverse((o) => { (o as Mesh).geometry?.dispose(); }); this.cones = this.coverage && this.view !== "live" ? soundCones(this.active().filter((i) => !this.hidden.has(this.plan.parts[i.part].layer)), this.plan.parts, this.sel) : null; if (this.cones) this.scene.add(this.cones); }
   head(id: string): { pan: number; tilt: number } | undefined { return this.objs.get(id)?.userData.head; }
   /** Wo der Strahl einer Lampe auftrifft */
   target(i: Item): Vector3 | null {
@@ -270,7 +278,7 @@ export class Viewer {
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
-    this.feet(); this.wire(); this.refresh();
+    this.feet(); this.wire(); this.sound(); this.refresh();
   }
   private cables: Cable[] = [];
   /** Hängt jedes Kabel an das Teil, an dem es beginnt, damit es beim Bewegen des Racks mitgeht */
@@ -566,7 +574,7 @@ export class Viewer {
       const turned = [...poses.values()].some((p) => p.joints), heavy = this.weigh(this.active().map((i) => ({ ...i, ...poses!.get(i.id) })), true, turned);
       this.rings.visible = false; if (next) { this.rings.visible = true; this.rings.set([{ axis: next, reach: axis.kind === "slide" ? 0 : radius - this.px(axis.at) * 14 }]); this.rings.light(next); }
       this.gizmo.visible = false; this.trail(turned);
-      const others = poses.size - 1; this.on.hint(`${heavy}${axis.name}: ${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
+      const others = poses.size - 1; this.on.hint(`${heavy}${axis.name}: ${axis.control?.joints[0].label && axis.step ? `${axis.control.joints[0].label} ${Math.round(((next?.value ?? 0) - axis.min) / axis.step) + 1}` : `${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}`}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
     };
     const move = (e: PointerEvent) => {
       if (!held || (!active && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4)) return;
@@ -626,7 +634,7 @@ export class Viewer {
       if (ringFrom) { ringFrom = null; controls(true); if (ringNow) this.on.aim(ringNow, true); return; }
       if (this.view === "live") {
         if (e.type !== "pointerup" || e.button !== 0 || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) >= 4) return;
-        aim(e); const h = pick(), lamp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part].beam ? h.id : null;
+        aim(e); const h = pick(), hp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part], lamp = hp && (hp.beam || hp.effect) ? h!.id : null;
         if (lamp) this.on.select(e.shiftKey ? (this.sel.has(lamp) ? [...this.sel].filter((x) => x !== lamp) : [...this.sel, lamp]) : [lamp]);
         return;
       }

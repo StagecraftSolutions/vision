@@ -91,30 +91,40 @@ export function setAxis(axis: Axis, value: number, items: Item[], parts: Parts, 
   return out;
 }
 
-export interface Hung { frame: string; ids: Set<string>; at: Vector3; center: Vector3; kg: number; open: number; tilt: number }
+export interface Hung { frame: string; ids: Set<string>; at: Vector3; center: Vector3; kg: number; open: number; tilt: number; dock: string }
 /** Gehäuse, die an einem einzigen wählbaren Flugpunkt hängen, samt Schwerpunkt (Mitte jedes Teils angenommen) und Neigung nach vorn in Grad */
 export function hungBy(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Hung | null {
   const byId = new Map(items.map((i) => [i.id, i]));
   for (const m of all) if (m.system === "hang") for (const [e, up] of [[m.a, m.b], [m.b, m.a]]) {
-    const f = byId.get(e.item)!; if (!parts[f.part].motion?.some((j) => j.id === e.part && j.type === "slide")) continue;
+    const f = byId.get(e.item)!; if (!slotted(parts[f.part], e.part)) continue;
     if (worldDocks([f], parts).find((d) => d.dock.id === e.id)!.axis.y < 0) continue;
     const ids = new Set([f.id]), todo = [f.id]; let loop = false;
-    for (let x; (x = todo.pop());) for (const k of all) { if (k === m) continue; const o = k.a.item === x ? k.b.item : k.b.item === x ? k.a.item : null; if (!o || ids.has(o)) continue; if (o === up.item) { loop = true; continue; } ids.add(o); todo.push(o); }
+    for (let x; (x = todo.pop());) for (const k of all) { if (k === m || (k.system === "hang" && k.at.distanceToSquared(m.at) < 4)) continue;   // am Rand liegen das wählbare und ein festes Loch übereinander
+      const o = k.a.item === x ? k.b.item : k.b.item === x ? k.a.item : null; if (!o || ids.has(o)) continue; if (o === up.item) { loop = true; continue; } ids.add(o); todo.push(o); }
     if (loop || !ids.has(id)) continue;
     let kg = 0, open = 0; const center = new Vector3();
     for (const x of ids) { const i = byId.get(x)!, p = parts[i.part], { min, max } = extent(p); if (!p.weightKg) { open++; continue; } kg += p.weightKg; center.addScaledVector(v(min).add(v(max)).multiplyScalar(0.5).applyMatrix4(matrix(i)), p.weightKg); }
     if (!kg) return null;
-    const z = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...f.rot)); return { frame: f.id, ids, at: m.at.clone(), center: center.divideScalar(kg), kg, open, tilt: Math.round((Math.asin(-z.y) * 180) / Math.PI * 10) / 10 + 0 };
+    const z = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...f.rot)); return { frame: f.id, dock: e.id, ids, at: m.at.clone(), center: center.divideScalar(kg), kg, open, tilt: Math.round((Math.asin(-z.y) * 180) / Math.PI * 10) / 10 + 0 };
   }
   return null;
 }
+/** Sitzt der Punkt auf einem Schieber, auch über den Lastbügel dazwischen, der sich im Loch dreht? */
+const slotted = (p: Part, id?: string): boolean => { const j = p.motion?.find((x) => x.id === id); return !!j && (j.type === "slide" || (!!j.parent && p.motion!.some((x) => x.id === j.parent && x.type === "slide"))); };
 /** Lässt ein so aufgehängtes Array auspendeln: Der Schwerpunkt kommt senkrecht unter den Flugpunkt */
 export function swing(id: string, items: Item[], parts: Parts, all?: Mate[]): Map<string, Pose> {
   const h = hungBy(id, items, parts, all), out = new Map<string, Pose>(); if (!h) return out;
-  const byId = new Map(items.map((i) => [i.id, i])), x = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...byId.get(h.frame)!.rot)), d = h.center.clone().sub(h.at); d.addScaledVector(x, -d.dot(x));
-  const down = new Vector3(0, -1, 0); down.addScaledVector(x, -down.dot(x)).normalize(); const w = Math.atan2(d.clone().cross(down).dot(x), d.dot(down)); if (Math.abs(w) < 1e-5) return out;
-  const m = new Matrix4().makeTranslation(h.at).multiply(new Matrix4().makeRotationAxis(x, w)).multiply(new Matrix4().makeTranslation(h.at.clone().negate()));
-  for (const i of h.ids) out.set(i, shifted(byId.get(i)!, m));
+  const byId = new Map(items.map((i) => [i.id, i])), f = byId.get(h.frame)!, part = parts[f.part], x = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...f.rot));
+  const down = new Vector3(0, -1, 0); down.addScaledVector(x, -down.dot(x)).normalize(); const turn = (from: Vector3, to: Vector3) => Math.atan2(from.clone().cross(to).dot(x), from.dot(to)), flat = (a: Vector3) => a.addScaledVector(x, -a.dot(x));
+  // Mit drehbarem Lastbügel ist das Loch der Drehpunkt, der Bügel stellt sich senkrecht
+  const bow = part.motion!.find((j) => j.type === "hinge" && j.id === part.docks.find((d) => d.id === h.dock)!.part), pin = bow ? v(bow.origin).applyMatrix4(matrix(f).multiply(partMatrix(part, f, bow.parent))) : h.at;
+  const w = turn(flat(h.center.clone().sub(pin)), down), move = new Vector3(); let joints: Item["joints"];
+  if (bow) {
+    const arm = h.at.clone().sub(pin).applyAxisAngle(x, w), way = v(bow.axis).x < 0 ? -1 : 1, old = f.joints?.[bow.id] ?? 0, value = Math.max(bow.min, Math.min(bow.max, old + (way * turn(flat(arm.clone()), down.clone().negate()) * 180) / Math.PI));
+    joints = { ...f.joints, [bow.id]: Math.round(value * 1000) / 1000 + 0 }; move.copy(h.at).sub(pin).sub(arm.applyAxisAngle(x, (way * (value - old) * Math.PI) / 180)); if (Math.abs(w) < 1e-5 && Math.abs(value - old) < 1e-3) return out;
+  } else if (Math.abs(w) < 1e-5) return out;
+  const m = new Matrix4().makeTranslation(pin.clone().add(move)).multiply(new Matrix4().makeRotationAxis(x, w)).multiply(new Matrix4().makeTranslation(pin.clone().negate()));
+  for (const i of h.ids) out.set(i, { ...shifted(byId.get(i)!, m), ...(i === f.id && joints ? { joints } : {}) });
   return out;
 }
 /** Wie `setAxis`, danach pendelt ein aufgehängtes Array aus */

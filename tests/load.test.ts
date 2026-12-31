@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { adjust, axesOf } from "../src/core/axes.ts";
+import { attach, worldDocks } from "../src/core/snap.ts";
 import { loads, stretches } from "../src/core/load.ts";
 import { activeItems, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
 
@@ -37,7 +38,7 @@ test("Zwei Motoren teilen nach dem Schwerpunkt, bei drei bleibt es offen", () =>
 });
 test("Vorlage L: Das Array hängt am Flugrahmen, der Bügel ohne Angabe bleibt offen, nichts ist überlastet", () => {
   const plan = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(plan), l = loads(items, plan.parts), by = (part: string) => l.find((x) => items.find((i) => i.id === x.ids[0])!.part === part)!;
-  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
+  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 680, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
 });
 test("Traglast nach Höhe: zwischen den belegten Höhen bleibt es offen, bei vollem Auszug ist es Überlast", () => {
   const tall = { ...P.stativ, id: "hoch", loadKg: 3, motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[3000, 3]] } }] } as unknown as Part, parts = { ...P, hoch: tall };
@@ -81,4 +82,11 @@ test("Kurbelstativ: Die Warnung hängt am Auszug", () => {
 test("Traglast je Loch: Es zählt die Stellung des Flugpunkts", () => {
   const frame = { ...P.motor, id: "rahmen", motion: [{ id: "loch", type: "slide", name: "Loch", origin: [0, 0, 0], axis: [0, 0, 1], min: 0, max: 250, zero: 0 }], loads: [{ at: ["unten"], use: "hang", kg: 680, curve: { by: "joint", joint: "loch", points: [[30, 430], [140, 680], [250, 260]] } }] } as unknown as Part;
   const at = (v: number) => of(loads([{ ...it("m", "rahmen", [0, 3000, 0]), joints: { loch: v } }, it("x", "last", [0, 2000, 0])], { ...P, rahmen: frame }), "m")!; assert.deepEqual([0, 31, 200].map((v) => [at(v).limit, at(v).state]), [[430, "fits"], [680, "fits"], [260, "over"]]);
+});
+test("Flugrahmen: an einem Haken zählt das Loch, an zwei Motoren die Angabe für zwei Aufhängungen", () => {
+  const { parts } = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), S = "greenpin_g4161_2000", down = parts[S].docks.find((d) => d.id === "bolzen")!.origin[1];
+  const at = (hole: number, docks: string[]) => { const f: Item = { id: "f", part: "dbtechnologies_drk_208", pos: [0, 5000, 0], rot: [0, 0, 0, 1], joints: { flugpunkt: -132 + (hole - 1) * 22 } }, box: Item = { id: "b", part: "dbtechnologies_vio_l208", pos: [0, 0, 0], rot: [0, 0, 0, 1] }; Object.assign(box, attach(box, f, [f], parts));
+    const set = [f, box, ...worldDocks([f], parts).filter((d) => docks.includes(d.dock.id)).map((d, k): Item => ({ id: `s${k}`, part: S, pos: [d.at.x, d.at.y - down, d.at.z], rot: [0, 0, 0, 1] }))]; return loads(set, parts).find((l) => l.ids[0] === "f")!; };
+  assert.deepEqual([1, 4, 5, 14, 15, 21, 22, 26].map((n) => at(n, ["mitte"]).limit), [430, 430, 680, 680, 450, 450, 260, 260]);
+  assert.equal(at(9, ["loch_1", "loch_26"]).limit, 260);
 });

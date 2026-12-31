@@ -81,6 +81,6 @@ test("Rack-Projekt: Kabel zwischen Geräten und Steckerfeldern kommen mit", () =
   const p: RackProject = { id: "p", v: 6, updated: "2026-01-01", case: { type: "custom", he: 6, depth: 500, rear: true, railRear: 450 }, items: [{ id: "i1", kind: "device", dev: "amp", pos: 0 }, { id: "i2", kind: "dpanel", pos: 0, side: "rear", slots: ["xlr3f"] }, { id: "i3", kind: "cpanel", pos: 2, he: 1, cons: [{ id: "k1", k: "xlr3f", x: 100, y: 22 }] }],
     wires: [{ id: "x", a: "d:i1:r:1:0", b: "p:i2:0", cable: "kabel_xlr3", len: 1, label: "Out" }, { id: "y", a: "d:i1:r:0:0", b: "c:i3:k1", cable: "", len: 1.5 }, { id: "z", a: "d:i1:r:0:1", b: "x:i9:1:0" }] };
   const d = readPlan(JSON.stringify(fromRack(p, lib, keys, C, W.cables))), r = rows(d.items, d.parts, K);
-  assert.deepEqual(r.map((x) => [x.wire.nr, !!x.a && !!x.b, x.wire.len, x.wire.name, x.wire.label]), [[1, true, 1, "Mikrofonkabel", "Out"], [2, true, 1.5, undefined, undefined]]); assert.match(d.notes!.join(), /1 Kabel/);
+  assert.deepEqual(r.map((x) => [x.wire.nr, !!x.a && !!x.b, x.wire.len, x.wire.name, x.wire.label]), [[1, true, 1, "Mikrofonkabel", "Out"], [2, true, 1.5, "Mikrofonleitung", undefined]]); assert.match(d.notes!.join(), /1 Kabel/);
   d.imported!.rev = 2; assert.equal(stateOf(p, [d]).state, "mehr"); assert.equal(stateOf({ ...p, wires: [] }, [d]).state, "da");
 });

@@ -2,6 +2,7 @@
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { holes, made } from "./made.ts";
+import { shot } from "../core/effects.ts";
 import { extent, type Item, type Joint, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
 import { colour, cut, DOOR, optics, outline, panTilt, settings, SIDES, type Cut } from "../core/light.ts";
@@ -85,6 +86,24 @@ function cutBeam(c: Cut): BufferGeometry {
   poly.forEach((a, k) => { const b = poly[(k + 1) % poly.length]; pos.push(0, 0, 0, -a[0], -1, a[1], -b[0], -1, b[1]); col.push(1, 1, 1, ...Array(6).fill(0.06)); });
   const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("color", new Float32BufferAttribute(col, 3)); return g;
 }
+/** Effektgerät mit einem schwachen Kegel, der im Plan Richtung und Reichweite zeigt */
+function jet(p: Part, kind: Shape): Group {
+  const g = new Group(), [w, h, d] = p.size, box = (x: number, y: number, z: number, at: Vec3) => new BoxGeometry(x, y, z).translate(...at), pipe = (r: number, long: number, at: Vec3, R = r) => new CylinderGeometry(R, r, long, 24).translate(...at), body = new Group(), dark: BufferGeometry[] = [], bright: BufferGeometry[] = [], grey: BufferGeometry[] = [];
+  if (kind === "flame") {
+    const t = h - 60; dark.push(box(w, t - 40, d, [0, t / 2 - 4, 0]), box(w - 24, 16, d - 24, [0, t - 14, 0])); for (const x of [-1, 1]) { dark.push(box(18, 18, d - 40, [x * (w / 2 + 4), t * 0.72, 0])); for (const z of [-1, 1]) dark.push(pipe(16, 18, [x * (w / 2 - 34), 9, z * (d / 2 - 34)])); }
+    bright.push(box(w - 60, 5, d - 60, [0, t - 4, 0]), pipe(34, 62, [0, h - 32, 0], 26)); grey.push(box(120, 50, 3, [0, t * 0.55, d / 2 + 1]), tube([44, t, 0], [16, h - 6, 0], 5));
+  } else if (kind === "jet") {   // Ventil im Bügel, Anschluss hinten
+    for (const x of [-1, 1]) dark.push(box(10, h * 0.62, 46, [x * (w / 2 - 5), h * 0.31, 0])); dark.push(box(w, 10, d, [0, 5, 0]), box(96, 120, 84, [0, h * 0.4, 0])); bright.push(pipe(30, 44, [0, h * 0.4 + 80, 0]), pipe(17, h * 0.6 - 102, [0, h * 0.7 + 51, 0], 27), tube([0, h * 0.3, -40], [0, h * 0.3, -d / 2], 12)); grey.push(tube([-w / 2 - 14, h * 0.45, 0], [w / 2 + 14, h * 0.45, 0], 11));
+  } else {
+    dark.push(box(w, h - 60, d - 60, [0, h / 2 + 4, -14]), box(w - 40, h - 110, 40, [0, h / 2 + 4, d / 2 - 40])); for (const z of [-1, 1]) dark.push(box(w - 20, 28, 34, [0, 14, z * (d / 2 - 90)]));
+    for (let i = 0; i < 7; i++) grey.push(box(3, 70, 14, [w / 2 + 1, h / 2, -d / 2 + 90 + i * 34]), box(3, 70, 14, [-w / 2 - 1, h / 2, -d / 2 + 90 + i * 34])); grey.push(tube([0, h + 4, -120], [0, h + 4, 120], 9), tube([0, h - 30, -120], [0, h + 4, -120], 7), tube([0, h - 30, 120], [0, h + 4, 120], 7));
+    bright.push(new CylinderGeometry(24, 30, 46, 24).rotateX(Math.PI / 2 - 0.17).translate(0, 171, d / 2 - 14));
+  }
+  for (const [list, m] of [[dark, BLACK], [bright, ALU], [grey, CASE]] as const) body.add(new Mesh(mergeGeometries(list as BufferGeometry[]), m));
+  if (p.clamp) { body.rotation.x = Math.PI; body.position.y = -HOOK; g.add(new Mesh(mergeGeometries([box(60, HOOK + 20, 50, [0, -HOOK / 2 + 10, 0])]), BLACK)); }
+  const beam = new Mesh(BEAM_SHAPE, BEAM); beam.name = "beam"; beam.raycast = () => {}; g.add(body, beam); return g;
+}
+const TINT = { flamme: new Color(1, 0.45, 0.1), co2: new Color(0.7, 0.85, 1), nebel: new Color(0.75, 0.78, 0.82) };
 /** Lautsprecher: Gehäuse und dunkles Gitter an der Vorderseite */
 function speaker(p: Part): Group {
   const g = new Group(), [w, h, d] = p.size, e = extent(p), y = p.model && "shape" in p.model && p.model.shape === "speaker" && p.clamp ? -HOOK - h / 2 : (e.min[1] + e.max[1]) / 2;
@@ -115,6 +134,7 @@ export function shape(p: Part): Group {
     g.add(new Mesh(mergeGeometries(geo), ALU));
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
   else if (p.rig) g.add(lamp(p, p.rig.pan.max > 180 ? "movinghead" : "lamp"));   // bis das Modell geladen ist und ohne Netz
+  else if (m?.shape === "flame" || m?.shape === "jet" || m?.shape === "fogger") g.add(jet(p, m.shape));
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
   else if (m?.shape === "shackle") {   // Bügel oben in der Schlinge, Bolzen unten durch das Loch
     const y = e.min[1] + 12, r = 36, bow: Vec3[] = [[r, y, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [r * Math.cos((k / 8) * Math.PI), 7 - r + r * Math.sin((k / 8) * Math.PI), 0] as Vec3), [-r, y, 0]];
@@ -129,7 +149,11 @@ export function shape(p: Part): Group {
 }
 
 /** Dreht eine Lampe auf ihr Ziel oder ihre Kopfstellung und stellt Länge, Breite, Farbe und Helligkeit des Kegels ein */
-export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot">, show: boolean) {
+export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot" | "shot">, show: boolean) {
+  if (p.effect) {
+    const cone = o.getObjectByName("beam") as Mesh | undefined, r = shot(item, p).reach * 1000; if (!cone) return;
+    cone.position.set(...p.effect.origin); cone.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...p.effect.axis).normalize()); cone.scale.set(r * 0.13, r, r * 0.13); cone.visible = show; cone.material = light(TINT[p.effect.kind], 0.22); return;
+  }
   const rig = o.getObjectByName(p.rig?.tilt.id ?? "") ? p.rig! : null, pan = o.getObjectByName(rig?.pan.id ?? "pan"), tilt = o.getObjectByName("tilt"), beam = o.getObjectByName("beam") as Mesh | undefined, lens = o.getObjectByName("lens") as Mesh | undefined;
   if (!pan || !tilt || !beam || !lens || !optics(p)) return;
   o.updateMatrixWorld(true);

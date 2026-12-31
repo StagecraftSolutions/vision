@@ -25,11 +25,11 @@ const v = (a: Vec3) => new Vector3(...a);
 const q = (i: Pose) => new Quaternion(...i.rot);
 const arr = (a: Vector3): Vec3 => a.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3;
 
-interface World { item: string; dock: Dock; at: Vector3; axis: Vector3; up: Vector3 }
+interface World { item: string; dock: Dock; at: Vector3; axis: Vector3; up: Vector3; along?: Vector3 }
 export function worldDocks(items: Item[], parts: Parts): World[] {
   return items.flatMap((i) => {
     const r = q(i), p = v(i.pos);
-    return (parts[i.part] ? docksOf(parts[i.part], i) : []).map((dock) => ({ item: i.id, dock, at: v(dock.origin).applyQuaternion(r).add(p), axis: v(dock.axis).applyQuaternion(r), up: v(dock.up).applyQuaternion(r) }));
+    return (parts[i.part] ? docksOf(parts[i.part], i) : []).map((dock) => ({ item: i.id, dock, at: v(dock.origin).applyQuaternion(r).add(p), axis: v(dock.axis).applyQuaternion(r), up: v(dock.up).applyQuaternion(r), ...(dock.along ? { along: v(dock.along).applyQuaternion(r) } : {}) }));
   });
 }
 
@@ -47,7 +47,9 @@ export function freeDocks(items: Item[], parts: Parts): World[] {
   return all.filter((a) => !taken.some((b) => b === a || (b.item === a.item && b.at.distanceToSquared(a.at) < 4 && b.axis.dot(a.axis) > 0.99)));
 }
 
-/** Drehung, die Punkt `m` passend vor Punkt `t` bringt; bei mehreren Drehlagen die mit dem kleinsten Winkel */
+/** Liegen Bügel und Bolzen gleich, greifen zwei starre Kettenglieder nicht ineinander */
+export const clash = (a: World, b: World) => !!a.along && !!b.along && Math.abs(a.along.dot(b.along)) > 0.7;
+/** Drehung, die Punkt `m` passend vor Punkt `t` bringt; bei mehreren Drehlagen die mit dem kleinsten Winkel. Kettenglieder kommen quer zueinander */
 function turnTo(m: World, t: World): Quaternion {
   const basis = (x: Vector3, up: Vector3) => new Matrix4().makeBasis(x, up, x.clone().cross(up));
   const from = new Quaternion().setFromRotationMatrix(basis(m.axis, m.up)).invert(), x = t.axis.clone().negate();
@@ -55,6 +57,7 @@ function turnTo(m: World, t: World): Quaternion {
   let best = new Quaternion(), w = -1;
   for (let k = 0; k < n; k++) {
     const r = new Quaternion().setFromRotationMatrix(basis(x, t.up.clone().applyAxisAngle(x, (k / n) * 2 * Math.PI))).multiply(from);
+    if (m.along && t.along && n > 1 && Math.abs(m.along.clone().applyQuaternion(r).dot(t.along)) > 0.1) continue;
     if (Math.abs(r.w) > w + 1e-6) { w = Math.abs(r.w); best = r; }
   }
   return best;
@@ -260,6 +263,12 @@ export function mates(items: Item[], parts: Parts): Mate[] {
     for (const f of all) if (f.item !== l.id && f.rail.system === k.system && onLine(f, p)) out.push({ a: { item: l.id, id: k.id, part: k.part }, b: { item: f.item, id: f.rail.id }, at: p, axis: f.dir, system: k.system, round: false });
   }
   return out;
+}
+
+/** Anschlagpunkte, an denen zwei starre Glieder gleich liegen und deshalb nicht ineinandergreifen */
+export function clashes(items: Item[], parts: Parts, all = mates(items, parts)): Mate[] {
+  const hangs = all.filter((m) => m.system === "hang"), on = new Set(hangs.flatMap((m) => [m.a.item, m.b.item])), d = new Map(worldDocks(items.filter((i) => on.has(i.id)), parts).map((w) => [`${w.item}/${w.dock.id}`, w]));
+  return hangs.filter((m) => clash(d.get(`${m.a.item}/${m.a.id}`)!, d.get(`${m.b.item}/${m.b.id}`)!));
 }
 
 /** Alles, was mit `start` zusammenhängt: über Verbindungspunkte und Klammern */

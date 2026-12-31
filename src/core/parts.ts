@@ -5,10 +5,11 @@ import { GOBOS, STATICS, type Optics, type Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
 import { caseBox } from "./make.ts";
+import type { Sound } from "./sound.ts";
 import { HE } from "./rack.ts";
 import type { Io } from "./wiring.ts";
 
-interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string }
+interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string; along?: Vec3 }
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
 /** Fähigkeiten eines Scheinwerfers, Library docs/licht.md */
 interface ArticleOptics extends Partial<Pick<Optics, "mix" | "wheel" | "gobos" | "statics" | "prism" | "iris" | "frost" | "strobe" | "cct" | "tungsten">> {
@@ -28,12 +29,13 @@ export interface Article {
   variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null }[] | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
-  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; loadNote?: string | null; loadBasis?: string | null; innerWidth?: number | null };
+  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; loadNote?: string | null; loadBasis?: string | null; splMax?: number | null; innerWidth?: number | null };
   media?: { model?: { file?: string } | null };
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
   /** Anschlüsse vorn und hinten */
   io?: Io | null;
+  sound?: Omit<Sound, "max"> | null;
   loads?: Rated[] | null;
   motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number | [number, number]; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;
@@ -62,7 +64,7 @@ const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "har
 const HOLE = "oeffnung-nivtec";
 const hole = (id: string, x: number, z: number, up: number): Dock => ({ id, system: HOLE, origin: [x, 0, z], axis: [0, up, 0], up: [0, 0, 1], turns: 4 });
 /** Anschlagpunkte (hang) rasten wie andere Punkte ein: `up` hängt an `down`, Drehung um die Hochachse frei in 15°-Schritten */
-const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
+const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24, ...(k.along ? { along: k.along } : {}) }));
 
 /** Hat das Teil einen eigenen Platz im Raum? Frontbleche für Bausätze haben keinen, Bolzen, Adapter und Verbinder gehören zum Geländer */
 export const placeable = (a: Article) => (!SKIP.has(a.kind) && !(a.kind === "panel" && a.rack?.mount !== "rack")) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");
@@ -88,7 +90,7 @@ export function casesOf(a: Article): { part: Part; no?: string }[] {
   });
 }
 
-const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, drive }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}), ...(drive ? { drive } : {}) }) as Joint;
+const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, drive, label }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}), ...(drive ? { drive } : {}), ...(label ? { label } : {}) }) as Joint;
 /** Scheinwerfer: Lichtdaten und Gelenke aus dem Feld `beam`. Ohne die Gelenke `drehung` und `neigung` bleibt er ein Teil ohne Licht */
 function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
   const b = a.beam, find = (id?: string) => { const j = a.motion?.find((x) => x.id === id); return j && joint(j); }, pan = find("drehung"), tilt = find("neigung"); if (!b || !pan || !tilt) return null;
@@ -130,7 +132,7 @@ export function fromArticle(a: Article): Part | null {
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack && !a.rack.depth && (a.kind === "carrier" || a.category === "rack/anschlussfelder") ? { info: `Einbautiefe ${d} mm angenommen` } : a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.loads?.length ? { loads: a.loads } : {}), ...(a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.specs?.loadNote ?? a.specs?.loadBasis ? { loadNote: (a.specs.loadNote ?? a.specs.loadBasis)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.loads?.length ? { loads: a.loads } : {}), ...(a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.specs?.loadNote ?? a.specs?.loadBasis ? { loadNote: (a.specs.loadNote ?? a.specs.loadBasis)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.sound ? { sound: { ...a.sound, ...(a.specs?.splMax ? { max: a.specs.splMax } : {}) } } : {}), ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
     origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

@@ -1,6 +1,7 @@
 // Einrasten: sucht zu bewegten Teilen den nächsten freien Verbindungspunkt.
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { bracePose, braceOf, clampsOf, docksOf, hitchOf, slides } from "./joints.ts";
+import { cases, onTray, places, railOf, reversed, slotIn, slotOf, trayPlace, units } from "./rack.ts";
 import type { Dock, Item, Part, Rail, Vec3 } from "./plan.ts";
 
 export interface Pose { pos: Vec3; rot: [number, number, number, number]; joints?: Record<string, number> }
@@ -156,6 +157,24 @@ function overlaps(poses: Map<string, Pose>, moving: Item[], fixed: Item[], parts
   return moving.filter(deck).some((i) => { const a = box(parts[i.part], poses.get(i.id)!); return f.some((b) => Math.abs(a[4] - b[4]) < 50 && Math.abs(a[0] - b[0]) < a[2] + b[2] - 5 && Math.abs(a[1] - b[1]) < a[3] + b[3] - 5); });
 }
 
+/** 19-Zoll-Teile rasten auf halbe Höheneinheiten in ein Gehäuse, Geräte mit eigener Breite auf eine Rackwanne */
+function snapRack(moving: Item[], fixed: Item[], parts: Parts, o: SnapOptions, gap: Gap, look: Look): Found[] {
+  const m = moving[0], part = parts[m.part], out: Found[] = []; if (!part || part.bay) return out;
+  const put = (p: Pose, to: string, extra = 0) => {
+    const r = new Quaternion(...p.rot).multiply(q(m).invert()), d = gap(v(m.pos), v(p.pos)); if (d > o.reach) return;
+    out.push({ score: d + extra + v(m.pos).distanceTo(v(p.pos)) * (o.eye ? 0.05 : 1e-3), snap: { poses: moved(moving, r, v(m.pos), v(p.pos)), at: p.pos, to } });
+  };
+  if (units(part)) for (const c of cases(fixed, parts)) {
+    // Wer von hinten auf das Rack schaut, baut hinten ein, sonst entscheidet die Lage des Teils
+    const w = look(v(c.pos)), front = new Vector3(0, 0, 1).applyQuaternion(q(c)), k = w ? w.dot(front) : 0;
+    const back = railOf(c, parts[c.part].bay!) !== null && (Math.abs(k) > 0.25 ? k > 0 : reversed(m, c));
+    for (const { pose } of places(m, c, fixed, parts, back ? "hinten" : "vorn")) put(pose, c.id);
+  } else for (const t of fixed) { const p = trayPlace(m, t, fixed, parts); if (p) put(p, t.id, 20); }
+  // Weitere 19-Zoll-Teile der Auswahl müssen auf freien Plätzen landen
+  const rest = moving.slice(1).filter((i) => units(parts[i.part]));
+  return rest.length ? out.filter((f) => rest.every((i) => { const at = { ...i, ...f.snap.poses.get(i.id)! }, s = slotOf(at, fixed, parts); return s && places(at, s.case, fixed, parts, s.side).some((x) => Math.abs(x.u - s.u) < 0.02); })) : out;
+}
+
 /**
  * `moving` steht schon dort, wohin die Person zieht. Ergebnis: die eingerasteten Lagen, oder null.
  * Ein einzelnes Teil oder eine Baugruppe (`whole`) darf sich dabei passend drehen (höchstens gut 90°), eine Gruppe behält ihre Drehung.
@@ -196,6 +215,7 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
       if (d <= o.reach) found.push({ score: d + p.y * 1e-4 + depth(at, p), snap: { poses: moved(moving, new Quaternion(), at, p), at: arr(p), to: f.id } });
     }
   }
+  found.push(...snapRack(moving, fixed, parts, o, gap, look));
   // Gabeln eines Lifts greifen ein Rohr der bewegten Traverse
   for (const f of fixed) { const p = parts[f.part]; if (!p?.clamps?.some((c) => slides(p, c.part))) continue;
     for (const c of clampsOf(p, f)) { const at = v(c.origin).applyQuaternion(q(f)).add(v(f.pos)), dir = v(c.along).applyQuaternion(q(f));
@@ -248,6 +268,8 @@ export function connected(start: string, items: Item[], parts: Parts): Set<strin
   const link = new Map<string, Set<string>>();
   const add = (a: string, b: string) => { (link.get(a) ?? link.set(a, new Set()).get(a)!).add(b); (link.get(b) ?? link.set(b, new Set()).get(b)!).add(a); };
   for (const m of mates(items, parts)) add(m.a.item, m.b.item);
+  for (const c of cases(items, parts)) for (const i of items) if (slotIn(i, c, parts)) add(i.id, c.id);
+  for (const t of items) if (parts[t.part]?.rack?.role === "wanne") for (const i of items) if (onTray(i, t, parts)) add(i.id, t.id);
   for (let id; (id = todo.pop());) for (const n of link.get(id) ?? []) if (!seen.has(n)) { seen.add(n); todo.push(n); }
   return seen;
 }

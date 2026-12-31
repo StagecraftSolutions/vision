@@ -6,6 +6,8 @@ import { D, FRONT, HE, type Make } from "../core/make.ts";
 const PANEL = new MeshStandardMaterial({ color: 0x737c89, metalness: 0.15, roughness: 0.55 }), SCREW = new MeshStandardMaterial({ color: 0xb9bec6, metalness: 0.4, roughness: 0.4 });
 
 const circle = (x: number, y: number, r: number) => { const p = new Path(); p.absarc(x, y, r, 0, Math.PI * 2, true); return p; };
+/** Steckerfeld der Library: D-Löcher in gleichmäßigen Reihen */
+export const holes = ([cols, rows]: [number, number]) => made({ kind: "blende", he: rows, thick: 2, cutouts: Array.from({ length: cols * rows }, (_, k) => ({ id: String(k), type: "d" as const, x: FRONT / 2 + ((k % cols) - (cols - 1) / 2) * Math.min(35, 440 / cols), y: (Math.floor(k / cols) + 0.5) * HE, w: 24, h: 24, label: "" })) });
 /** Rackblende mit echten Durchbrüchen, Vorderseite nach vorn. Ursprung: Mitte der Unterkante */
 export function made(m: Extract<Make, { kind: "blende" }>): Group {
   const g = new Group(), H = m.he * HE, out = new Shape();

@@ -26,6 +26,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 #left { border-right: 1px solid var(--sc-line) } #right { border-left: 1px solid var(--sc-line) }
 #left > input { margin-top: 10px }
 .part { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 4px; text-align: left }
+.part.on { background: var(--sc-accent-soft); border-color: var(--sc-accent) } .part small { flex: none }
 .part small, .muted { color: var(--sc-muted); font-size: 12px }
 .stage { position: relative; min-height: 0; background: var(--vis-stage); overflow: hidden }
 .stage canvas { position: absolute; inset: 0; display: block; touch-action: none }
@@ -36,7 +37,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
-.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px } .row[hidden] { display: none } .row label { display: flex; gap: 6px; align-items: center }
 .turn { display: flex; gap: 6px; margin-top: 4px } .turn input:not([type=range], [type=checkbox]) { width: 64px } .turn button { flex: 1; padding: 5px 8px; font-size: 13px }
 #ask { position: absolute; z-index: 2; left: 50%; bottom: 68px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #ask[hidden] { display: none }
 #joins li { align-items: center } #joins button { font-size: 13px } #joins .link { padding: 2px 0; border: 0; text-align: left } #joins button.on { background: var(--sc-accent-soft); border-color: var(--sc-accent); color: var(--sc-accent) }
@@ -65,6 +66,7 @@ dialog li { align-items: center } dialog li > span:first-child { flex: 1 }
 .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 24px }
 .tag { padding: 1px 8px; font-size: 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken); color: var(--sc-muted) }
 .tag.da { background: var(--sc-ok-soft); color: var(--sc-ok) } .tag.jetzt { background: var(--sc-accent-soft); color: var(--sc-accent) }
+button.note { justify-content: flex-start; border: 0; text-align: left }
 /* Ebenen: Raum, Design, Baugruppen, Komponenten */
 .levels { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 10px; padding: 2px; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
 .levels button { border: 0; padding: 5px 6px; font-size: 13px; font-weight: 500; color: var(--sc-muted) } .levels button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }

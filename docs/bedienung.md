@@ -19,4 +19,10 @@
   Ecken, Mitten und Rohrenden hell; auf Rohren geht jede Stelle im Raster. Es wird nur verschoben, nicht gedreht.
 - Pfeiltasten schieben 10 mm (Umschalt 100), Bild auf/ab die Höhe, R dreht passend zur Ansicht.
 
+## Ersetzen
+- „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).
+
+## Patch
+- Der Reiter „Patch“ zeigt alle Lampen als Tabelle über die ganze Fläche ([patch.md](patch.md)).
+
 Code: `src/app/gizmo.ts` (Griffe), `src/app/viewer.ts` (Ziehen), `src/core/build.ts` (Zusammenhalt), `src/core/points.ts` (Punkte).

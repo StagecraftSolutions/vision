@@ -1,7 +1,7 @@
 // Eigene Ansicht für ein Line-Array: Loch und Winkel stecken, Seitenansicht mit Pins, Abstrahlung im Schnitt, Aufbauanleitung.
 // Die Einstellung landet sofort im Plan. Rechnung: src/core/array.ts und src/core/sound.ts
 import { Quaternion, Vector3 } from "three";
-import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, type LineArray, type Setup, type Side } from "../core/array.ts";
+import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
 import { activeItems, extent, type Item, type Plan } from "../core/plan.ts";
 import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "../core/sound.ts";
 import { boxOf } from "../core/rooms.ts";
@@ -45,6 +45,11 @@ export class ArrayView {
     const run = () => place(p.items, a, set);
     if (live) { this.rough = true; this.c.drag(run); this.update(); } else { this.rough = false; this.c.edit(run); }
   }
+  /** Neigung an zwei Kettenzügen */
+  private lean(tilt: number) {
+    const a = this.array(), p = this.c.plan(); if (!a) return; const r = tiltTwo(a, tilt, activeItems(p), p.parts); if ("why" in r) { this.c.say(r.why); this.update(); return; }
+    this.c.edit(() => { for (const i of p.items) Object.assign(i, r.poses.get(i.id) ?? {}); });
+  }
   private pins(i: number, v: number) { const pins = [...this.setup.pins]; pins[i] = v; this.put({ ...this.setup, pins }); }
 
   update() {
@@ -73,7 +78,7 @@ export class ArrayView {
       h("div", { className: "row" }, h("button", { className: "main", id: "array-back", title: "Escape", onclick: () => this.c.close() }, "Übernehmen und zurück"), h("button", { disabled: same, onclick: () => this.put(JSON.parse(this.before)) }, "Verwerfen")),
       h("h2", {}, `Line-Array, ${side.elements.length} × ${name}`),
       h("div", { id: "array-scale" }, this.scale()), range,
-      !a.free && !a.hooks.length ? h("label", { className: "arr-tilt" }, "Neigung des Rahmens in Grad, nach unten positiv", h("input", { type: "number", step: "0.5", value: String(-side.frame.angle), "data-key": "tilt", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && Math.abs(v) <= 60) this.put(this.setup, v); } })) : null,
+      !a.free && (!a.hooks.length || a.hooks.length === 2) ? h("label", { className: "arr-tilt" }, "Neigung des Rahmens in Grad, nach unten positiv", h("input", { type: "number", step: "0.5", value: String(-side.frame.angle), "data-key": "tilt", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && Math.abs(v) <= 60) { if (a.hooks.length) this.lean(v); else this.put(this.setup, v); } } })) : null,
       h("div", { id: "array-facts" }, ...this.facts()),
       h("h2", {}, "Winkelpins ", h("small", {}, "von oben nach unten")), h("ul", { className: "arr-list" }, ...angle),
       h("div", { className: "row" }, h("button", { "data-key": "mehr", onclick: () => count(1), disabled: side.elements.length >= 24 }, "Element dazu"), h("button", { "data-key": "weniger", onclick: () => count(-1), disabled: side.elements.length < 2 }, "Unterstes weg")),
@@ -85,7 +90,7 @@ export class ArrayView {
     const rows: [string, string][] = [["Rahmen", `${deg(side.frame.angle)} absolut`], ["Gewicht", `${side.open ? "mindestens " : ""}${n1(side.kg)} kg`], ["Oben, unten", `${n1(side.high, 2)} m, ${n1(side.low, 2)} m`], ["An zwei Motoren", `vorn ${n1(side.two.front)} kg, hinten ${n1(side.two.rear)} kg`]];
     return [h("dl", { className: "arr-facts" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
       over || overTwo ? h("p", { className: "note" }, h("b", {}, "Überlast. "), two ? `An zwei Aufhängungen trägt der Rahmen laut Hersteller ${side.twoLimit} kg.` : `In Loch ${setup.hole} trägt der Rahmen laut Hersteller ${side.limit} kg.`)
-        : h("p", { className: "muted" }, two ? `Zwei Aufhängungen: laut Hersteller bis ${side.twoLimit} kg.` : a.hooks.length ? `Loch ${setup.hole} trägt laut Hersteller bis ${side.limit} kg. Das Array pendelt aus, bis der Schwerpunkt unter dem Loch liegt.` : `Hängt noch an keinem Haken. Loch ${setup.hole} trägt laut Hersteller bis ${side.limit} kg.`)];
+        : h("p", { className: "muted" }, two ? `Zwei Aufhängungen: laut Hersteller bis ${side.twoLimit} kg. Beim Neigen bleibt der vordere Punkt stehen, der hintere Kettenzug fährt nach.` : a.hooks.length ? `Loch ${setup.hole} trägt laut Hersteller bis ${side.limit} kg. Das Array pendelt aus, bis der Schwerpunkt unter dem Loch liegt.` : `Hängt noch an keinem Haken. Loch ${setup.hole} trägt laut Hersteller bis ${side.limit} kg.`)];
   }
   /** Lochreihe des Rahmens von der Seite, vorn ist rechts. Klick setzt den Schäkel */
   private scale(): Node {

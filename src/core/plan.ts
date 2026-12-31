@@ -126,6 +126,8 @@ export interface Part {
   effect?: Emitter;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
+  /** Zulässige Flächenlast eines Podests in kN/m² laut Hersteller */
+  loadKnM2?: number;
   /** Beinachse ab Außenkante, nur Podeste */
   legInset?: number;
   /** Tatsächliche Ausdehnung um den Ursprung, wenn sie sich nicht aus `size` und `origin` ergibt */
@@ -216,6 +218,8 @@ export interface Plan {
   look?: Look;
   /** Eigene Preise, Artikelnummern und Bezugsquellen je Artikel (src/core/order.ts) */
   buy?: Record<string, Own>;
+  /** Zuschlag für das Fahren der Motoren, zum Beispiel 1.25. Ohne Angabe gilt die ruhende Last */
+  lift?: number;
   /** Eigene Mengen statt berechneter (src/core/deckparts.ts) */
   counts?: Counts;
   /** Aus der Rack-Manufaktur übernommen */
@@ -270,6 +274,7 @@ export function readPlan(text: string): Plan {
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
   if (p.items.some((i) => i.patch !== undefined && !validPatch(i.patch))) throw new Error("Der Plan enthält unlesbare DMX-Adressen.");
   if (p.counts !== undefined && !validCounts(p.counts)) throw new Error("Der Plan enthält unlesbare Mengen.");
+  if (p.lift !== undefined && !(Number.isFinite(p.lift) && p.lift >= 1 && p.lift <= 3)) throw new Error("Der Plan enthält einen unlesbaren Zuschlag für Motoren.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
@@ -302,7 +307,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", loadKnM2: "Flächenlast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

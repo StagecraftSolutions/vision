@@ -432,7 +432,7 @@ export class Viewer {
    */
   private weigh(items: Item[], moved = false, again = false): string {
     const w = this.weighed, t = performance.now(); if (moved && w.took > 12 && t - w.at < w.took * 6) { this.follow(this.alerts); return this.said; }   // große Pläne: nicht bei jedem Bild
-    const list = this.plan.level === "komponente" ? [] : loads(items, this.plan.parts).filter(alarmOf), on = new Map<string, Alarm>(), by = new Map<string, Alarm>();
+    const list = this.plan.level === "komponente" ? [] : loads(items, this.plan.parts, this.plan.lift).filter(alarmOf), on = new Map<string, Alarm>(), by = new Map<string, Alarm>();
     for (const kind of ["warn", "over"] as const) for (const l of list) if (alarmOf(l) === kind) { for (const id of l.on) on.set(id, kind); for (const id of l.ids) by.set(id, kind); }
     this.alarms = new Map([...by, ...on]); w.took = performance.now() - t; w.at = t;
     const key = JSON.stringify([[...on], [...by]]);

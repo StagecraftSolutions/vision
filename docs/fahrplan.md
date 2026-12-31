@@ -7,10 +7,10 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 
 | Bereich | Schon da | Als Nächstes | Später |
 |---|---|---|---|
-| Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Vorlagen M und L | Bolzen und Verbinder der Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
+| Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Bolzen, Verbinder und Diagonalen in der Materialliste (#6, #7), Vorlagen M und L | | Abgleich mit StageCraft (#8 bis #14, #31) |
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
-| Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
-| Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | Flugmechanik mit zwei Motoren | |
+| Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)), Patch ([patch.md](patch.md)) | | GDTF, MVR (#24, #26) |
+| Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | | |
 | Venue und Räume | Gesamtfläche mit Räumen, jeder einzeln zu öffnen | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Bauanleitung, Deckel, Rollenbrett, Schubladen mit Inhalt und SYSBOXX, Verkabelung im Rack ([verkabelung.md](verkabelung.md)), Stückliste und Anfrage ([stueckliste.md](stueckliste.md)), Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Abgleich mit der Rack-Manufaktur, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
@@ -35,9 +35,10 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Erledigt: Spiegeln und Vervielfältigen, Exemplare gemeinsam oder einzeln bearbeiten ([bausteine.md](bausteine.md)) | |
 | Erledigt: fest verbinden, Drehkreis, Ausfahren, L208 mit Winkel und Flugpunkt ([verbindungen.md](verbindungen.md)) | #42, #48, #49, #50 |
 | Traglasten: Gewichte aufsummieren, Überlast im Plan und am Regler zeigen, fehlende Angaben melden ([lasten.md](lasten.md)), erster Stand da | #52 |
-| Kraftverteilung: zwei Punkte gerechnet, als Nächstes schräge Stränge und das Array an zwei Motoren, später drei und mehr Punkte | #53, #43 |
-| Belastungstabellen der Traversen und weitere Lastdaten in der Library | #54, #55 |
-| Später: Fangseile; Podeste, Bodenlast und Kippen | #56, #57 |
+| Kraftverteilung: zwei Punkte, schräge Stränge und das Array an zwei Motoren gerechnet, später drei und mehr Punkte | #53, #43 |
+| Erledigt: einfache Traversenfelder nach Tabelle, Podeste, Bodenlast und Kippen | #54, #57 |
+| Weitere Lastdaten in der Library | #55 |
+| Fangseile | #56 |
 | Laser: Strahlen, Fächer und Flächen im Nebel, Konzeptentwurf in [laser.md](laser.md) | #62 |
 | Perspektive: LED-Wand an Traverse auf zwei Gabelliften, braucht Module und Flugrahmen in der Library | #58 |
 | Erledigt: Line-Array in eigener Ansicht, Abstrahlung im Schnitt aus Datenblattwerten, Aufbauanleitung ([line-array.md](line-array.md)) | #42, #43, #44 |

@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from "three";
 import { hitchOf, slides } from "./joints.ts";
 import { extent, type Item, type Part, type Rated } from "./plan.ts";
 import { adjust, type Axis } from "./axes.ts";
+import { fields, type Field } from "./truss.ts";
 import { mates, worldDocks, type End, type Mate } from "./snap.ts";
 
 type Parts = Record<string, Part>;
@@ -25,7 +26,15 @@ export interface Load {
   on: string[];
   /** Nicht nachgewiesen überlastet, aber außerhalb dessen, was der Hersteller belegt */
   warn: boolean;
+  /** Felder einer Traversenkonstruktion, verglichen mit der Belastungstabelle */
+  fields?: Field[];
+  /** Kraft im schrägen Strang: Winkel zur Senkrechten in Grad, `kg` ist dann schon die Kraft im Strang */
+  lean?: number;
 }
+/** Ein Körper, den nichts anderes hält: Gesamtgewicht samt allem darauf und Schwerpunkt */
+export interface Stand { ids: string[]; kg: number; missing: number; guess: boolean; at: Vector3; low: number; bears: boolean }
+/** Grenzen für den Zuschlag beim Fahren der Motoren (`Plan.lift`) */
+export const LIFT: [number, number] = [1, 3];
 const STRUCTURE = /^(truss-|frame-|oeffnung-)/;
 const rank = { over: 0, open: 1, fits: 2 }, tidy = (kg: number) => Math.round(kg * 10) / 10;
 /** Vergleicht mit der Angabe für einen Anschluss. `center`: Schwerpunkt der Last, `at`: der Anschluss */
@@ -51,7 +60,9 @@ function judge(x: Rated, part: Part, item: Item, l: Load, center: Vector3, at: V
 }
 interface Mass { kg: number; missing: number; at: Vector3; guess: boolean; tips: boolean }
 
-export function loads(items: Item[], parts: Parts, all = mates(items, parts)): Load[] {
+export const loads = (items: Item[], parts: Parts, lift = 1, all = mates(items, parts)): Load[] => weigh(items, parts, lift, all).list;
+/** `lift`: Zuschlag auf alles, was an einem Motor hängt, 1 ist die ruhende Last */
+export function weigh(items: Item[], parts: Parts, lift = 1, all = mates(items, parts)): { list: Load[]; stands: Stand[] } {
   const byId = new Map(items.map((i) => [i.id, i])), part = (id: string) => parts[byId.get(id)!.part];
   // Traversen mit ihren Aussteifungen und Podeste mit Geländer sind je ein Körper
   const up = new Map(items.map((i) => [i.id, i.id])), root = (id: string): string => { let r = id; while (up.get(r) !== r) r = up.get(r)!; for (let x = id; x !== r;) { const n = up.get(x)!; up.set(x, r); x = n; } return r; }, join = (a: string, b: string) => { up.set(root(a), root(b)); };
@@ -61,8 +72,10 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
 
   // Wer hält wen? Bei Haken und Klammern steht es fest, bei Steckverbindungen hält die Seite, die selbst schon gehalten wird
   const holders = new Map<string, Map<string, Vector3[]>>(), ends = new Map<string, Set<string>>(), hold = (by: string, what: string, at: Vector3, end: string) => { (ends.get(`${by}>${what}`) ?? ends.set(`${by}>${what}`, new Set()).get(`${by}>${what}`)!).add(end); const h = holders.get(what) ?? holders.set(what, new Map()).get(what)!; (h.get(by) ?? h.set(by, []).get(by)!).push(at); };
+  /** Haken in Haken: nur dort ist ein Teil ein Strang */
+  const strand = new Set<string>();
   const loose: Mate[] = [], hangs = all.filter((m) => m.system === "hang"), axis = new Map(worldDocks(items, parts).map((d) => [`${d.item}/${d.dock.id}`, d.axis])), hung = new Set<string>();
-  for (const m of hangs) { const down = axis.get(`${m.a.item}/${m.a.id}`)!.y < 0, [by, what] = down ? [m.a, m.b] : [m.b, m.a]; hung.add(what.item); if (root(by.item) !== root(what.item)) hold(root(by.item), root(what.item), m.at, by.id); }
+  for (const m of hangs) { const down = axis.get(`${m.a.item}/${m.a.id}`)!.y < 0, [by, what] = down ? [m.a, m.b] : [m.b, m.a]; hung.add(what.item); if (root(by.item) !== root(what.item)) strand.add(`${root(by.item)}>${root(what.item)}`), hold(root(by.item), root(what.item), m.at, by.id); }
   for (const m of all) {
     if (m.system === "hang" || root(m.a.item) === root(m.b.item)) continue;
     if (!tube(m)) { loose.push(m); continue; }
@@ -79,7 +92,12 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
   const children = new Map<string, string[]>(); for (const [what, by] of holders) for (const b of by.keys()) (children.get(b) ?? children.set(b, []).get(b)!).push(what);
   const bodies = new Map<string, string[]>(); for (const i of items) (bodies.get(root(i.id)) ?? bodies.set(root(i.id), []).get(root(i.id))!).push(i.id);
   const add = (list: Mass[]): Mass => { const kg = list.reduce((s, m) => s + m.kg, 0), at = new Vector3(); for (const m of list) if (kg) at.addScaledVector(m.at, m.kg / kg); return { kg, missing: list.reduce((s, m) => s + m.missing, 0), at, guess: list.some((m) => m.guess), tips: list.some((m) => m.tips) }; };
-  const own = (id: string) => add(bodies.get(id)!.map((x) => { const i = byId.get(x)!, p = parts[i.part], { min, max } = extent(p); return { kg: p.weightKg ?? 0, missing: p.weightKg ? 0 : 1, at: new Vector3(...min).add(new Vector3(...max)).multiplyScalar(0.5).applyQuaternion(new Quaternion(...i.rot)).add(new Vector3(...i.pos)), guess: false, tips: false }; }));
+  // Was an einem Motor hängt, bewegt sich mit ihm. Auch der Motor selbst zählt dazu, sein Gehäuse kann am Haken mitfahren
+  const moving = new Set<string>(); if (lift !== 1) { const todo = [...bodies].filter(([, l]) => l.some((x) => part(x).strands?.length)).map(([id]) => id); for (let x; (x = todo.pop());) { if (moving.has(x)) continue; moving.add(x); todo.push(...(children.get(x) ?? [])); } }
+  const mean = (l: Vector3[]) => l.reduce((s, x) => s.add(x), new Vector3()).divideScalar(l.length);
+  /** Neigung eines Strangs, der oben an genau einer Stelle hängt und unten an einer trägt: waagerechter Versatz durch Höhe */
+  const slope = (id: string, foot: Vector3): Vector3 | null => { const h = [...(holders.get(id)?.values() ?? [])]; if (h.length !== 1 || !bodies.get(id)!.some((x) => hung.has(x))) return null; const d = mean(h[0]).sub(foot); return d.y < 10 ? null : d; };
+  const own = (id: string) => add(bodies.get(id)!.map((x) => { const i = byId.get(x)!, p = parts[i.part], { min, max } = extent(p); return { kg: (p.weightKg ?? 0) * (moving.has(id) ? lift : 1), missing: p.weightKg ? 0 : 1, at: new Vector3(...min).add(new Vector3(...max)).multiplyScalar(0.5).applyQuaternion(new Quaternion(...i.rot)).add(new Vector3(...i.pos)), guess: false, tips: false }; }));
   const done = new Map<string, Mass>(), busy = new Set<string>();
   /** Alles, was `id` zu tragen gibt, ohne `id` selbst */
   const borne = (id: string): Mass => {
@@ -87,23 +105,33 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
     const m = add((children.get(id) ?? []).filter((c) => !busy.has(c)).map((c) => share(c, id))); busy.delete(id); done.set(id, m); return m;
   };
   /** Anteil von `id`, der auf den Haltepunkt `by` geht */
+  /** Zwei schräge Stränge an einem Punkt (Bridle): Die waagerechten Kräfte heben sich auf, daraus folgt die senkrechte Aufteilung */
+  const apex = (a: string, b: string, at: Vector3) => { const [p, q] = [a, b].map((x) => { const s = slope(x, at); return s && Math.hypot(s.x, s.z) / s.y; }); return p && q ? q / (p + q) : 0.5; };
   const share = (id: string, by: string): Mass => {
     const m = add([own(id), borne(id)]), points = [...holders.get(id)!].map(([b, at]) => ({ b, at: at.reduce((s, x) => s.add(x), new Vector3()).divideScalar(at.length) })); if (points.length === 1) return m;
     const me = points.find((p) => p.b === by)!.at;
     if (points.length > 2) return { ...m, kg: m.kg / points.length, at: me.clone().setY(m.at.y), guess: true };
-    const other = points.find((p) => p.b !== by)!.at, d = me.clone().sub(other).setY(0), len = d.lengthSq(), t = len < 100 ? 0.5 : m.at.clone().sub(other).setY(0).dot(d) / len;
+    const other = points.find((p) => p.b !== by)!.at, d = me.clone().sub(other).setY(0), len = d.lengthSq(), t = len < 100 ? apex(by, points.find((p) => p.b !== by)!.b, me) : m.at.clone().sub(other).setY(0).dot(d) / len;
     // Quer zur Linie zwischen den beiden Haltepunkten liegt der Schwerpunkt bei beiden gleich weit daneben
     return { ...m, kg: m.kg * Math.min(1, Math.max(0, t)), at: me.clone().add(m.at).sub(other.clone().lerp(me, t)), tips: m.tips || t < 0 || t > 1 };
   };
   const above = (from: string[]) => { const seen = new Set<string>(), todo = [...from]; for (let x; (x = todo.pop());) { if (seen.has(x)) continue; seen.add(x); todo.push(...(children.get(x) ?? [])); } return [...seen].flatMap((x) => bodies.get(x)!); };
+  /** Schräger Strang: Die Kraft darin wächst mit dem Winkel zur Senkrechten */
+  const lean = (id: string): number => { const under = (children.get(id) ?? []).filter((c) => strand.has(`${id}>${c}`)).flatMap((c) => holders.get(c)!.get(id)!); if (!under.length || bodies.get(id)!.length > 1) return 0; const s = slope(id, mean(under)), w = s ? Math.round((Math.atan2(Math.hypot(s.x, s.z), s.y) * 180) / Math.PI) : 0; return w >= 3 ? w : 0; };
+  const strain = (id: string, kg: number) => tidy(kg / Math.cos((lean(id) * Math.PI) / 180));
   const out: Load[] = [];
   for (const [id, ids] of bodies) {
     if (!children.has(id)) continue;
     const m = borne(id), i = byId.get(ids[0])!, p = parts[i.part], truss = ids.some((x) => part(x).docks.some((d) => d.system.startsWith("truss-"))) || (ids.length === 1 && p.rails.length > 0 && !p.clamps); if (ids.length > 1 && !truss) continue;
-    const kg = tidy(m.kg), base = { ids, truss, on: above(children.get(id)!), warn: false, kg, missing: m.missing, guess: m.guess, tips: m.tips }, vague = !!m.missing || m.guess || m.tips;
-    if (truss || p.hitches || !p.loads) {
-      const limit = truss ? undefined : hitchOf(p, i)?.loadKg ?? p.loadKg;
-      out.push({ ...base, open: [], ...(limit ? { limit } : {}), ...(p.loadNote && !truss && !p.hitches ? { note: p.loadNote } : {}), warn: m.tips && !(limit && kg > limit), state: limit && kg > limit ? "over" : !limit || vague ? "open" : "fits" }); continue;
+    const kg = tidy(m.kg), base = { ids, truss, on: above(children.get(id)!), warn: false, kg: truss ? kg : strain(id, kg), missing: m.missing, guess: m.guess, tips: m.tips, ...(lean(id) && !truss ? { lean: lean(id) } : {}) }, vague = !!m.missing || m.guess || m.tips;
+    if (truss) {
+      const found = fields(ids, byId, parts, all, [...(holders.get(id)?.values() ?? [])].map(mean), children.get(id)!.map((c) => { const s = share(c, id); return { at: mean(holders.get(c)!.get(id)!), kg: s.kg, sure: !s.missing && !s.guess }; }));
+      const over = found.some((f) => f.state === "over"), fits = found.length > 0 && !vague && found.every((f) => f.state === "fits");
+      out.push({ ...base, open: [], fields: found, warn: m.tips && !over, state: over ? "over" : fits ? "fits" : "open" }); continue;
+    }
+    if (p.hitches || !p.loads) {
+      const limit = hitchOf(p, i)?.loadKg ?? p.loadKg, kg = base.kg;
+      out.push({ ...base, open: [], ...(limit ? { limit } : {}), ...(p.loadNote && !p.hitches ? { note: p.loadNote } : {}), warn: m.tips && !(limit && kg > limit), state: limit && kg > limit ? "over" : !limit || vague ? "open" : "fits" }); continue;
     }
     // Traglast je Anschluss: Was an den genannten Punkten zusammenkommt, zählt. Der schlechteste Wert steht für das Teil
     const kids = children.get(id)!, found: Load[] = [], seen = new Set<string>();
@@ -112,12 +140,14 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
     for (const x of rated) {
       const mine = kids.filter((c) => [...ends.get(`${id}>${c}`)!].some((e) => x.at.includes(e))); if (!mine.length) continue; for (const c of mine) seen.add(c);
       const sum = add(mine.map((c) => share(c, id))), at = mine.flatMap((c) => holders.get(c)!.get(id)!).reduce((t, v) => t.add(v), new Vector3()).divideScalar(mine.reduce((n, c) => n + holders.get(c)!.get(id)!.length, 0));
-      found.push(judge(x, p, i, { ...base, on: above(mine), kg: tidy(sum.kg), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at));
+      found.push(judge(x, p, i, { ...base, on: above(mine), kg: strain(id, tidy(sum.kg)), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at));
     }
     if (kids.some((c) => !seen.has(c))) found.push({ ...base, open: ["für diesen Anschluss ist keine Traglast hinterlegt"], state: "open" });
     out.push(found.sort((a, b) => rank[a.state] - rank[b.state] || +b.warn - +a.warn || b.kg - a.kg)[0]);
   }
-  return out.sort((a, b) => rank[a.state] - rank[b.state] || (b.limit ? b.kg / b.limit : 0) - (a.limit ? a.kg / a.limit : 0) || b.kg - a.kg);
+  const stands = [...bodies].filter(([id]) => !holders.has(id)).map(([id, ids]): Stand => { const m = add([own(id), borne(id)]); return { ids, kg: tidy(m.kg), missing: m.missing, guess: m.guess, at: m.at, low: low.get(id)!, bears: children.has(id) }; });
+  const list = out.sort((a, b) => rank[a.state] - rank[b.state] || (b.limit ? b.kg / b.limit : 0) - (a.limit ? a.kg / a.limit : 0) || b.kg - a.kg);
+  return { list, stands };
 }
 
 export type Alarm = "over" | "warn";
@@ -127,10 +157,10 @@ export interface Stretch { from: number; to: number; alarm: Alarm | null; load?:
  * Wo auf einer Bewegungsachse wird es zu viel? Teilt ihren Weg in Abschnitte. `null`, wenn die Stellung nichts ändert.
  * Gerechnet wird nur mit dem, was zusammenhängt, und nur, wenn darunter eine Traglast nach Höhe oder Ausladung ist.
  */
-export function stretches(axis: Axis, items: Item[], parts: Parts): Stretch[] | null {
+export function stretches(axis: Axis, items: Item[], parts: Parts, lift = 1): Stretch[] | null {
   const on = new Set([axis.item]), all = mates(items, parts); for (let n = 0; n !== on.size;) { n = on.size; for (const m of all) if (on.has(m.a.item) || on.has(m.b.item)) { on.add(m.a.item); on.add(m.b.item); } }
   const near = items.filter((i) => on.has(i.id)); if (!near.some((i) => parts[i.part].loads?.some((x) => x.curve))) return null;
-  const look = (v: number) => { const p = adjust(axis, v, near, parts), l = loads(near.map((i) => ({ ...i, ...p.get(i.id) })), parts).filter(alarmOf); return { v, load: l.find((x) => x.state === "over") ?? l[0], key: l.map((x) => `${x.ids[0]}${alarmOf(x)}`).sort().join() }; };
+  const look = (v: number) => { const p = adjust(axis, v, near, parts), l = loads(near.map((i) => ({ ...i, ...p.get(i.id) })), parts, lift).filter(alarmOf); return { v, load: l.find((x) => x.state === "over") ?? l[0], key: l.map((x) => `${x.ids[0]}${alarmOf(x)}`).sort().join() }; };
   const steps = 16, seen = Array.from({ length: steps + 1 }, (_, k) => look(axis.min + ((axis.max - axis.min) * k) / steps)); if (seen.every((s) => s.key === seen[0].key)) return null;
   const out: Stretch[] = []; let from = axis.min;
   const same = (a: (typeof seen)[0], b: (typeof seen)[0]) => (a.load && alarmOf(a.load)) === (b.load && alarmOf(b.load)) && a.load?.ids[0] === b.load?.ids[0], end = (to: number, s: (typeof seen)[0]) => { out.push({ from, to, alarm: s.load ? alarmOf(s.load) : null, ...(s.load ? { load: s.load } : {}) }); from = to; };

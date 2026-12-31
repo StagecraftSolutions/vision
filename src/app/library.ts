@@ -3,6 +3,7 @@ import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, goodsOf, type Article } from "../core/parts.ts";
 import type { Mode } from "../core/patch.ts";
+import { readTables, setTables, type Table } from "../core/truss.ts";
 import type { Goods } from "../core/order.ts";
 import type { Sysboxx } from "../core/sysboxx.ts";
 import { withDolly } from "../core/rack.ts";
@@ -23,7 +24,7 @@ function base(): string {
 }
 interface Named { n: string; short?: string; mk?: string; info?: string; url?: string }
 export interface Inlays { inlays: Record<string, Named & { inlay: { w: number; d: number; h: number; mic?: string; pack?: string; gear?: { t: string }[] } }>; handhelds: Record<string, Named & { handheld: { family: string; capsule: string } }>; bodypacks: Record<string, Named>; capsules: Record<string, Named & { capsule: { family: string } }> }
-interface Data { commit: string; commitDate: string; articles: Article[]; taxonomy?: Category[] }
+interface Data { tables?: Record<string, Table>; commit: string; commitDate: string; articles: Article[]; taxonomy?: Category[] }
 
 export class Library {
   readonly base = base();
@@ -45,7 +46,7 @@ export class Library {
 
   private use(d: Data) {
     this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
-    this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles); this.io = new Map(d.articles.flatMap((a) => (a.io ? [[a.id, a.io]] : []))); this.views.clear();
+    if (d.tables) setTables(d.tables); this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles); this.io = new Map(d.articles.flatMap((a) => (a.io ? [[a.id, a.io]] : []))); this.views.clear();
     this.modes = new Map(d.articles.flatMap((a) => { const l = (a.dmx?.modes ?? []).filter((m) => m.name && m.footprint > 0).map((m) => ({ name: m.name, n: m.footprint })); return l.length ? [[a.id, l] as const] : []; }));
     this.goods = new Map(d.articles.flatMap(goodsOf).map((g) => [g.id, g])); this.small = [...this.keys].flatMap(([k, x]) => (k.startsWith("acc:") && this.goods.has(x.id) ? [this.goods.get(x.id)!] : []));
     this.commit = d.commit; this.date = d.commitDate;
@@ -61,12 +62,13 @@ export class Library {
     this.checked = Date.now();
     const key = `library:${this.base}`;
     try {
-      const [r, c] = await Promise.all([fetch(`${this.base}articles.json`, { cache: "no-cache" }), fetch(`${this.base}categories.json`, { cache: "no-cache" }).catch(() => null)]);
+      const [r, c, s] = await Promise.all([fetch(`${this.base}articles.json`, { cache: "no-cache" }), fetch(`${this.base}categories.json`, { cache: "no-cache" }).catch(() => null), fetch(`${this.base}mount-systems.json`, { cache: "no-cache" }).catch(() => null)]);
       if (!r.ok) throw new Error(String(r.status));
       const d = (await r.json()) as Data;
       if (!Array.isArray(d.articles)) throw new Error("unlesbar");
       const tree = c?.ok ? ((await c.json().catch(() => null)) as { taxonomy?: Category[] } | null)?.taxonomy : null;
       if (Array.isArray(tree)) d.taxonomy = tree;
+      const sys = s?.ok ? ((await s.json().catch(() => null)) as { mountSystems?: Parameters<typeof readTables>[0] } | null)?.mountSystems : null; if (sys) d.tables = readTables(sys);
       this.use(d); this.state = "aktuell";
       await meta.set(key, d).catch(() => {});
     } catch {

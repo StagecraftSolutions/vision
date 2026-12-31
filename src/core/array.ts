@@ -1,7 +1,7 @@
 // Line-Array: Flugrahmen und die Elemente darunter als ein System. Liest es aus dem Plan, stellt Loch und Winkel ein und leitet die Aufbauanleitung ab.
 // Beschreibung: docs/line-array.md
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { link, swing } from "./axes.ts";
+import { axesOf, link, setAxis, swing } from "./axes.ts";
 import { controls, limit, setValue, under, valueOf, type Control } from "./joints.ts";
 import { extent, newId, type Item, type Joint, type Part, type Vec3 } from "./plan.ts";
 import { attach, mates, moved, worldDocks, type Mate, type Pose } from "./snap.ts";
@@ -153,3 +153,31 @@ export function guide(s: Side, frame: Part, to: Setup, listen: { from: number; t
       ...(two ? (s.twoLimit ? [`An zwei Aufhängungen trägt der Rahmen laut Hersteller bis ${kilo(s.twoLimit)}.`] : []) : s.limit ? [`In Loch ${to.hole} trägt der Rahmen laut Hersteller bis ${kilo(s.limit)}.`] : [])],
   };
 }
+
+/**
+ * Neigt ein Array an zwei Aufhängungen: Es dreht sich um die vordere, der hintere Kettenzug fährt nach. Seine Aufhängung rutscht dabei
+ * um die wenigen Millimeter mit, die der hintere Punkt nach vorn oder hinten wandert, damit die Kette senkrecht bleibt.
+ */
+export function tiltTwo(a: LineArray, tilt: number, items: Item[], parts: Parts): { poses: Map<string, Pose> } | { why: string } {
+  if (a.hooks.length !== 2) return { why: "Dafür braucht das Array zwei Aufhängungen" };
+  const set = [a.frame, ...a.modules], mine = new Set(set.map((i) => i.id)), ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...a.frame.rot)), up = (m: Mate) => (m.a.item === a.frame.id ? m.b.item : m.a.item);
+  const [front, rear] = [...a.hooks].sort((x, y) => y.at.dot(ahead) - x.at.dot(ahead)), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...a.frame.rot)), (tilt - tiltOf(a.frame)) / DEG);
+  const poses = moved(set, turn, front.at, front.at), way = rear.at.clone().sub(front.at).applyQuaternion(turn).add(front.at).sub(rear.at), rest = items.filter((i) => !mine.has(i.id)), joints = mates(rest, parts);
+  // Vom hinteren Haken nach oben bis zur Traverse
+  const byId = new Map(rest.map((i) => [i.id, i])), fixed = (id: string) => parts[byId.get(id)!.part].docks.some((d) => d.system.startsWith("truss-")), strand = [up(rear)]; let motor: Item | null = null;
+  for (const x of strand) { const i = byId.get(x)!; if (!motor && parts[i.part].strands?.length) motor = i; for (const m of joints) for (const [p, q] of [[m.a, m.b], [m.b, m.a]]) if (p.item === x && !strand.includes(q.item) && !fixed(q.item)) strand.push(q.item); }
+  if (!motor) return { why: "Hinten hängt das Array an keinem Kettenzug. Mit fester Länge lässt sich die Neigung nicht einstellen" };
+  if (strand.includes(up(front))) return { why: "Beide Aufhängungen hängen am selben Zug" };
+  if ([...set, ...strand.map((x) => byId.get(x)!)].some((i) => i.locked)) return { why: "Daran sitzt ein gesperrtes Teil" };
+  const c = controls(parts[motor.part]).find((x) => x.type === "slide"), axis = c && axesOf(motor.id, rest, parts, joints).find((x) => x.key === `${motor!.id}/${c.id}`); if (!axis) return { why: "Der hintere Kettenzug lässt sich nicht verstellen" };
+  // Die Kette hält an jeder Stelle, die Rasten des Reglers gelten hier nicht
+  const free = { ...axis, step: undefined, control: { ...axis.control!, step: undefined, joints: axis.control!.joints.map((j) => ({ ...j, step: undefined })) } };
+  const at = byId.get(up(rear))!.pos[1], lifts = [1, -1].map((s) => { const p = setAxis(free, axis.value + s * way.y, rest, parts, joints), y = p.get(up(rear))?.pos[1] ?? at; return { p, off: Math.abs(y - at - way.y) }; }).sort((x, y) => x.off - y.off)[0];
+  if (lifts.off > 1) return { why: "Der hintere Kettenzug ist am Ende seines Wegs" };
+  const side = way.clone().setY(0), hold = (l: Item[]) => mates(l, parts).filter((m) => strand.includes(m.a.item) !== strand.includes(m.b.item)).length, was = hold(rest);
+  for (const x of strand) { const i = byId.get(x)!, p = lifts.p.get(x) ?? { pos: i.pos, rot: i.rot }; lifts.p.set(x, { ...p, pos: clean(v(p.pos).add(side)) }); }
+  if (hold(rest.map((i) => ({ ...i, ...lifts.p.get(i.id) }))) < was) return { why: "Die hintere Aufhängung kann an der Traverse nicht nachrutschen. Sie muss an einer Traverse in Richtung des Arrays sitzen" };
+  for (const [id, p] of lifts.p) poses.set(id, p);
+  return { poses };
+}
+const clean = (p: Vector3) => p.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3;

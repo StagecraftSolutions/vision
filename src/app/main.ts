@@ -12,7 +12,9 @@ import { frontOf, isSys, rowsOf, takeOver, takes, type Sysboxx } from "../core/s
 import { drawerPanel } from "./drawer.ts";
 import { platesPanel } from "./sysboxx.ts";
 import { hitchOf, slides } from "../core/joints.ts";
-import { loads, stretches, type Load } from "../core/load.ts";
+import { ground, type Ground, type Standing } from "../core/ground.ts";
+import type { Field } from "../core/truss.ts";
+import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
@@ -113,7 +115,7 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen, buy: plan.buy, counts: plan.counts });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, listen: plan.listen, buy: plan.buy, counts: plan.counts, lift: plan.lift });
 let timer = 0, last = "";
 function edit(f: () => void) {
   const before = dragged || state(); dragged = ""; f(); settled(before);
@@ -168,7 +170,7 @@ function drag(f: () => void) { dragged ||= state(); f(); if (plan.twins) { const
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
 function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
 function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
@@ -370,32 +372,51 @@ function offer(ids: Iterable<string>) {
 addEventListener("pointerdown", (e) => { if (!askBox.contains(e.target as Node)) askBox.hidden = true; }, true);
 // ---------- Lasten ----------
 const kilo = (n: number) => `${n.toLocaleString("de", { maximumFractionDigits: 1 })} kg`;
-const PROOF = "Vergleich mit Herstellerangaben, ruhende Last. Ersetzt keinen Standsicherheitsnachweis.";
+const PROOF = "Vergleich mit Herstellerangaben, ohne Wind. Ersetzt keinen Standsicherheitsnachweis.";
+/** Beschreibt ein Traversenfeld */
+const fieldText = (f: Field) => `${f.span ? `Feld ${f.span.toLocaleString("de", { maximumFractionDigits: 2 })} m` : "Feld"}: ${kilo(f.kg)}${f.limit ? `, laut Tabelle ${kilo(f.limit)} als Einzellast in der Mitte` : ""}`;
 /** Was an der Zahl fehlt oder angenommen ist */
-const gaps = (l: Load) => [l.missing && `${l.missing} ${l.missing === 1 ? "Teil" : "Teile"} ohne Gewichtsangabe`, l.truss ? "Traversen werden noch nicht geprüft" : !l.limit && "keine Traglast hinterlegt", l.guess && "Verteilung auf mehr als zwei Punkte ist nur gleichmäßig angesetzt", l.tips && "der Schwerpunkt liegt außerhalb der Haltepunkte", ...l.open].filter(Boolean).join(", ");
+const gaps = (l: Load) => [l.missing && `${l.missing} ${l.missing === 1 ? "Teil" : "Teile"} ohne Gewichtsangabe`, l.truss ? [...new Set(l.fields?.filter((f) => f.state !== "fits" && f.why).map((f) => f.why))].slice(0, 3).join(", ") || (l.fields?.length ? "" : "keine gerade Traverse erkannt") : !l.limit && "keine Traglast hinterlegt", l.guess && "Verteilung auf mehr als zwei Punkte ist nur gleichmäßig angesetzt", l.tips && "der Schwerpunkt liegt außerhalb der Haltepunkte", ...l.open].filter(Boolean).join(", ");
 const carried = (l: Load) => `${l.missing ? "mindestens " : ""}${kilo(l.kg)}${l.limit ? ` von ${kilo(l.limit)}, ${Math.round((l.kg / l.limit) * 100)} %` : ""}`;
 function loadOf(one: Item, list: Load[]): Child[] {
   const l = list.find((x) => x.ids.includes(one.id)); if (!l) return [];
-  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : l.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : l.warn ? "Achtung. " : ""), `${l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : "Trägt"} ${carried(l)}.${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
+  const f = l.fields?.find((x) => x.ids.includes(one.id));
+  if (f) return [h("p", { className: f.state === "fits" ? "note info" : f.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, f.state === "over" ? "Überlast. " : ""), `${fieldText(f)}.${f.why ? ` ${f.state === "over" ? "Das ist " : "Nicht geprüft: "}${f.why}.` : " Gilt für mittige Last, Einleitung an einzelnen Gurten ist nicht geprüft."}`)];
+  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : l.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : l.warn ? "Achtung. " : ""), `${l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : "Trägt"} ${carried(l)}.${l.lean ? ` Kraft im Strang bei ${l.lean}° Neigung.` : ""}${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
 }
 /** Hält den Satz zur Last beim Ziehen am Regler aktuell */
-function reweigh(one: Item) { const old = document.getElementById("load"), now = loadOf(one, loads(activeItems(plan), plan.parts))[0]; if (old && now instanceof Node) old.replaceWith(now); }
+function reweigh(one: Item) { const old = document.getElementById("load"), now = loadOf(one, loads(activeItems(plan), plan.parts, plan.lift))[0]; if (old && now instanceof Node) old.replaceWith(now); }
 /** Streifen unter dem Regler: rot, wo es zu viel wird, orange, wo der Hersteller nichts belegt */
 function zones(a: Axis, all: Item[]): Node[] {
-  const list = stretches(a, all, plan.parts); if (!list) return [];
+  const list = stretches(a, all, plan.parts, plan.lift); if (!list) return [];
   const at = (v: number) => `${(((v - a.min) / (a.max - a.min)) * 100).toFixed(1)}%`, size = (v: number) => label(a) ? `${label(a)} ${count(a, v)}` : `${Math.round(v + a.zero).toLocaleString("de")}${a.kind === "slide" ? " mm" : "°"}`, color = { over: "var(--sc-bad-solid)", warn: "var(--sc-warn)" };
   const bad = list.filter((s) => s.alarm), words = bad.map((s) => `${s.from <= a.min ? (s.to >= a.max ? "Überall" : `Bis ${size(s.to)}`) : s.to >= a.max ? `Ab ${size(s.from)}` : `${size(s.from).replace(/ mm$/, "")} bis ${size(s.to)}`} ${s.alarm === "over" ? "überlastet" : "vom Hersteller nicht belegt"}`);
   return [h("div", { className: "zones", style: `background:linear-gradient(90deg,${list.map((s) => { const c = s.alarm ? color[s.alarm] : "var(--sc-ok)"; return `${c} ${at(s.from)} ${at(s.to)}`; }).join(",")})` }), h("small", { className: "zone-text" }, `${words.map((w, k) => (k ? w[0].toLowerCase() + w.slice(1) : w)).join(", ")}.`)];
 }
 /** Übersicht: Überlast zuerst, danach was sich nicht beurteilen lässt */
-function loadPanel(list: Load[]): Child[] {
-  if (!list.length) return [];
+/** Podeste über ihrer Flächenlast und Stehendes, dessen Schwerpunkt neben den Füßen liegt */
+const worst = (g: Ground): { ids: string[]; text: string }[] => [...g.decks.filter((d) => d.state === "over").map((d) => ({ ids: [d.id], text: `${kilo(d.kg)} von ${kilo(d.limit!)} Flächenlast` })), ...g.standing.filter((s) => s.tip === "over").map((s) => ({ ids: s.ids, text: `kippt: Schwerpunkt ${(-s.edge!).toLocaleString("de")} mm neben der Standfläche` }))];
+const tipText = (s: Standing) => (s.tip === undefined ? "" : s.tip === "over" ? `Kippt: Der Schwerpunkt liegt ${(-s.edge!).toLocaleString("de")} mm neben der Standfläche` : s.edge! < 0 ? "Der Schwerpunkt liegt nah am Rand, ob es sicher steht, hängt von der Stellung der Beine ab" : `Der Schwerpunkt liegt mindestens ${s.edge!.toLocaleString("de")} mm innerhalb der Standfläche${s.tip === "open" ? ", ohne die Teile, deren Gewicht fehlt" : ""}`);
+/** Bodenlast, Kippen und Flächenlast für das ausgewählte Teil */
+function groundOf(one: Item, g: Ground): Child[] {
+  const d = g.decks.find((x) => x.id === one.id); if (d) return [h("p", { className: d.state === "over" ? "note over" : d.state === "open" ? "note" : "note info", id: "deck-load", title: PROOF }, h("b", {}, d.state === "over" ? "Überlast. " : ""), `Darauf stehen ${d.missing ? "mindestens " : ""}${kilo(d.kg)}${d.limit ? ` von ${kilo(d.limit)} Flächenlast` : ""}.${d.why.length ? ` Offen: ${d.why.join(", ")}.` : ""}`)];
+  const s = g.standing.find((x) => x.ids.includes(one.id)); if (!s?.kg || (!s.bears && s.ids.length < 2 && !s.tip)) return [];
+  return [h("p", { className: s.tip === "over" ? "note over" : s.tip === "open" ? "note" : "note info", id: "stands", title: PROOF }, `Steht mit ${s.missing ? "mindestens " : ""}${kilo(s.kg)} auf ${s.deck ? "dem Podest" : "dem Boden"}. ${tipText(s)}${s.tip ? ", ohne Wind und seitliche Kräfte." : ""}`)];
+}
+function loadPanel(list: Load[], g: Ground, act: Item[]): Child[] {
+  const floor = g.standing.filter((s) => !s.deck && s.kg >= 1), hot = worst(g), motors = act.some((i) => plan.parts[i.part].strands?.length); if (!list.length && !floor.length && !g.decks.length) return [];
   const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
   const rows = (state: Load["state"]) => h("ul", { className: "loads" }, ...group(state).map(([name, ls]) => { const top = ls.reduce((a, b) => (b.limit ? b.kg / b.limit : b.kg) > (a.limit ? a.kg / a.limit : a.kg) ? b : a); return h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ls.flatMap((l) => l.ids); show(); } }, `${ls.length > 1 ? `${ls.length} × ` : ""}${name}`), h("small", { className: "muted" }, `${ls.length > 1 ? `${ls.some((l) => l.kg !== top.kg) ? "höchstens belastet: " : "je "}` : ""}${carried(top)}${gaps(top) ? `. ${state === "open" ? "Offen" : "Dazu"}: ${gaps(top)}` : ""}`)); }));
-  const n = (s: Load["state"]) => list.filter((l) => l.state === s).length, over = n("over"), open = n("open"), fits = n("fits");
+  const n = (s: Load["state"]) => list.filter((l) => l.state === s).length, over = n("over"), open = n("open"), fits = n("fits"), pick = (ids: string[], name: string, text: string) => h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ids; show(); } }, name), h("small", { className: "muted" }, text));
+  const what = (s: Standing) => (s.ids.some((x) => plan.parts[plan.items.find((i) => i.id === x)!.part].docks.some((d) => d.system.startsWith("truss-"))) ? "Traversenkonstruktion" : nameOf(s.ids[0])), same = new Map<string, Standing[]>(); for (const s of floor) { const k = `${what(s)}|${s.kg}`; (same.get(k) ?? same.set(k, []).get(k)!).push(s); }
   return [h("h2", {}, "Lasten"), over ? h("div", { className: "note over", id: "overload" }, h("b", {}, over === 1 ? "Ein Teil ist überlastet" : `${over} Teile sind überlastet`), rows("over")) : null,
+    hot.length ? h("div", { className: "note over", id: "ground-over" }, h("b", {}, "Am Boden"), h("ul", { className: "loads" }, ...hot.map((x) => pick(x.ids, nameOf(x.ids[0]), x.text)))) : null,
     open ? h("details", { open: loadsOpen, ontoggle: (e: Event) => { loadsOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, `${open} nicht beurteilbar`), rows("open")) : null,
-    fits ? h("details", {}, h("summary", {}, `${fits} unter der Herstellerangabe`), rows("fits")) : null, h("p", { className: "muted" }, PROOF)];
+    fits ? h("details", {}, h("summary", {}, `${fits} unter der Herstellerangabe`), rows("fits")) : null,
+    floor.length || g.decks.length ? h("details", { id: "ground" }, h("summary", {}, "Bodenlast und Podeste"), h("ul", { className: "loads" }, ...[...same.values()].slice(0, 12).map((l) => pick(l.flatMap((s) => s.ids), `${l.length > 1 ? `${l.length} × ` : ""}${what(l[0])}`, `${l.length > 1 ? "je " : ""}${l[0].missing ? "mindestens " : ""}${kilo(l[0].kg)}${l[0].missing ? `, ${l[0].missing} Teile ohne Gewichtsangabe` : ""}`)),
+      g.decks.length ? pick(g.decks.map((d) => d.id), `${g.decks.length} Podeste mit Last`, `höchstens ${kilo(Math.max(...g.decks.map((d) => d.kg)))}${g.decks.some((d) => d.limit) ? ` von ${kilo(Math.min(...g.decks.flatMap((d) => d.limit ?? [])))} Flächenlast` : ""}`) : null), g.foot ? h("p", { className: "muted" }, `Rechnerisch bis etwa ${kilo(g.foot)} an einem Podestfuß, mit Podest und dem, was darauf steht. Publikum und Personen zählen nicht mit.`) : null) : null,
+    motors ? h("label", { className: "lift", title: "Anfahren und Bremsen belasten mehr als die ruhende Last. Den Faktor nennt der Hersteller oder die Vorschrift, nach der du arbeitest" }, "Zuschlag Kettenzüge", h("input", { type: "number", id: "lift", min: "0", max: String((LIFT[1] - 1) * 100), step: "5", value: String(Math.round(((plan.lift ?? 1) - 1) * 100)), "data-key": "lift", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && v >= 0 && v <= (LIFT[1] - 1) * 100) edit(() => { if (v) plan.lift = 1 + v / 100; else delete plan.lift; }); else show(); } }), "%") : null,
+    h("p", { className: "muted" }, `${PROOF}${plan.lift ? "" : motors ? " Gerechnet ist die ruhende Last." : ""}`)];
 }
 let loadsOpen = false;
 /** Kettenglieder, die gleich statt quer liegen: Hinweis und Abhilfe. Gedreht wird das Teil mit allem, was fest daran ist, nur wenn es dadurch besser wird */
@@ -639,7 +660,7 @@ function right() {
   const asm = only(items), slot = mounted(), act = inRoom ? inside(plan, inRoom) : activeItems(plan);
   const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring, strips: () => void printStrips(act), full: (id) => lib.parts.get(id) };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", id: "asm-open", onclick: () => openAssembly(asm.of) }, a.kind === "rack" ? "Rack bearbeiten" : "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
-  const weigh = loads(act, plan.parts);
+  const { list: weigh, stands } = weighAll(act, plan.parts, plan.lift), low = ground(act, plan.parts, stands);
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     const fixed = items.some((i) => i.locked), groups = new Set(items.map((i) => i.group)), together = items.length > 1 && groups.size === 1 && !groups.has(undefined);
@@ -658,7 +679,7 @@ function right() {
     else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
-    if (one) out.push(...loadOf(one, weigh));
+    if (one) out.push(...loadOf(one, weigh), ...groundOf(one, low));
     if (one && !fixed) out.push(...stance(one, p!));
     if (one) out.push(...crossed(one));
     if (one && !plan.level?.startsWith("komp")) out.push(...joins(one));
@@ -688,7 +709,7 @@ function right() {
   for (const n of per.values()) split.set(n, (split.get(n) ?? 0) + 1);
   const rule = [...split].sort((a, b) => b[0] - a[0]).map(([n, c]) => `${c} × ${n}`).join(", ");
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
-  if (!items.length || weigh.some((l) => l.state === "over")) out.push(...loadPanel(weigh));
+  if (!items.length || weigh.some((l) => l.state === "over") || worst(low).length) out.push(...loadPanel(weigh, low, act));
   out.push(h("h2", {}, "Material ", h("small", {}, `${act.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? small.map(counted) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));

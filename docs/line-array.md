@@ -10,7 +10,8 @@ Ein Line-Array ist eine Systemgruppe mit eigener Ansicht: Flugrahmen und die Ele
 
 - Loch 1 ist vorn, wie im Handbuch. Der silberne Lastbügel sitzt im gewählten Loch und pendelt um seinen Bolzen: Drehpunkt ist das Loch, der Haken bleibt am Ort.
 - Je Übergang ein Winkel in den Rasten des Teils (DRK-208: 0 bis 4°, VIO L208: 0 bis 10°). Daneben steht die Neigung gegenüber der Waagerechten, negativ zeigt nach unten.
-- Hängt der Rahmen an keinem Haken, lässt sich seine Neigung direkt eingeben.
+- Hängt der Rahmen an keinem Haken, lässt sich seine Neigung direkt eingeben. An zwei Kettenzügen auch: Der vordere Punkt bleibt stehen, der hintere Zug
+  fährt nach und seine Aufhängung rutscht auf dem Rohr mit (`tiltTwo` in `array.ts`). Geht das nicht, steht da warum.
 - Traglast nach Loch aus der Library (`loads.curve.by: "joint"`). An zwei Motoren zeigt die Ansicht die Lasten in Loch 1 und im letzten Loch, dort gilt der Eintrag mit `held` 2 (DRK-208: 260 kg).
 - Geprüft am Rechenbeispiel im Handbuch VIO L208 Rev. 1.1, S. 46 (8 Elemente, Loch 23): Rahmen 14,0° statt 14,6°, Lasten auf 2 kg genau.
 

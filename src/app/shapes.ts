@@ -63,7 +63,7 @@ function lamp(p: Part, kind: Shape): Group {
 /** Setzt Linse und Lichtkegel in das Lampenmodell der Library. Die Gruppe `tilt` sitzt im Drehpunkt und leuchtet wie bei den eigenen Formen nach -y */
 export function mountLamp(body: Object3D, p: Part) {
   const rig = p.rig, node = rig && body.getObjectByName(rig.tilt.id); if (!rig || !node) return;
-  const tilt = new Group(), out = rig.lens.origin[2] - rig.tilt.origin[2] + 2, glow = shining(node), lens = new Mesh(new CylinderGeometry(rig.lens.r, rig.lens.r, 1, 40).translate(0, -out, 0), LENS), beam = new Mesh(BEAM_SHAPE, BEAM);
+  const tilt = new Group(), out = rig.lens.origin[2] - rig.tilt.origin[2] + 2, glow = shining(node), lens: Mesh = new Mesh(new CylinderGeometry(rig.lens.r, rig.lens.r, 1, 40).translate(0, -out, 0), LENS), beam = new Mesh(BEAM_SHAPE, BEAM);
   tilt.name = "tilt"; tilt.rotation.x = -Math.PI / 2; tilt.scale.setScalar(0.001); tilt.position.set(...rig.tilt.origin).multiplyScalar(0.001);
   lens.name = "lens"; lens.userData = { r: rig.lens.r, out }; beam.name = "beam"; beam.position.y = -out; beam.raycast = () => {}; tilt.add(lens, beam); node.add(tilt);
   // Leuchten sollen die gezeichneten Linsen und Felder, 1 mm davor. Hat das Modell keine, bleibt die runde Scheibe

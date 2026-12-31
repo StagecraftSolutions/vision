@@ -169,7 +169,7 @@ export function lumens(o: Optics, zoom: number): number { if (typeof o.lm === "n
 /** Lichtfarbe aus Mischung, Farbrad und Temperatur, linear 0 bis 1 */
 export function colour(i: Pick<Item, "light" | "color">, p: Part): Vec3 {
   const o = optics(p)!, s = settings(i, p), out = hex(o.mix ? i.color ?? DEFAULT_COLOR : "#ffffff");
-  for (const c of [s.wheel ? hex(wheelOf(o)[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten && o.kelvin ? glow(o.kelvin, s.dim) : o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : !o.mix && o.kelvin ? glow(Math.min(o.kelvin, 10000), 100) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
+  for (const c of [s.wheel ? hex(wheelOf(o)[s.wheel - 1][1]) : null, s.kelvin ? kelvin(s.kelvin) : null, o.tungsten && o.kelvin ? glow(o.kelvin, s.dim) : o.tungsten ? kelvin(1900 + 1300 * (s.dim / 100) ** 0.5) : !o.mix && o.kelvin ? glow(Math.min(o.kelvin, 7500), 100) : null]) if (c) out.forEach((x, k) => { out[k] = x * c[k]; });
   return out;
 }
 

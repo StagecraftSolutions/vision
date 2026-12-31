@@ -64,11 +64,13 @@ const solid = (color: number, opacity = 1) => new MeshBasicMaterial({ color, dep
 export class Rings extends Group {
   private list: { axis: Motion; body: Group; knob: Group; hit: Mesh; mat: MeshBasicMaterial; reach: number; radius: number }[] = [];
   private hot: Motion | null = null;
+  /** Farbe der Anfasser, bei Überlast rot */
+  tone = MOTION;
   /** `reach`: Abstand der bewegten Teile von der Achse in mm */
   set(axes: { axis: Motion; reach: number }[]) {
     for (const l of this.list) l.body.traverse((n) => { const m = n as Mesh; if (m.userData.own) m.geometry.dispose(); }); this.clear(); this.list = []; this.hot = null;
     for (const { axis, reach } of axes) {
-      const body = new Group(), knob = new Group(), mat = solid(MOTION), hit = new Mesh(HIT); hit.visible = false; body.position.copy(axis.at);
+      const body = new Group(), knob = new Group(), mat = solid(this.tone), hit = new Mesh(HIT); hit.visible = false; body.position.copy(axis.at);
       if (axis.kind === "slide") {
         for (const s of [1, -1]) { const c = new Mesh(CONE, mat); c.position.y = s * 1.9; if (s < 0) c.rotation.x = Math.PI; c.renderOrder = 8; knob.add(c); }
         const r = new Mesh(ROD, mat); r.renderOrder = 8; knob.add(r); hit.scale.set(1.6, 3.2, 1.6); knob.quaternion.setFromUnitVectors(UNIT[1], axis.dir);
@@ -94,5 +96,5 @@ export class Rings extends Group {
     if (!this.visible) return null; this.updateMatrixWorld(true);
     const h = ray.intersectObjects(this.list.map((l) => l.hit), false)[0], l = h && this.list.find((x) => x.hit === h.object); return l ? { axis: l.axis, radius: l.radius } : null;
   }
-  light(axis: Motion | null): boolean { if (axis === this.hot) return false; this.hot = axis; for (const l of this.list) l.mat.color.set(l.axis === axis ? HOT : MOTION); return true; }
+  light(axis: Motion | null): boolean { if (axis === this.hot) return false; this.hot = axis; for (const l of this.list) l.mat.color.set(l.axis === axis && this.tone === MOTION ? HOT : this.tone); return true; }
 }

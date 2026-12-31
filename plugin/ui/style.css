@@ -1,0 +1,17 @@
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { background: var(--sc-bg); color: var(--sc-fg); font: 14px/1.45 var(--sc-family-sans) }
+main { display: grid; gap: 12px; max-width: 560px; padding: 24px; margin: 0 auto }
+h1 { font-size: 22px; font-weight: 600 }
+ol { display: grid; gap: 4px; padding-left: 20px }
+a { color: var(--sc-accent) }
+code { overflow-wrap: anywhere }
+form { display: grid; gap: 10px }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 500 }
+input, button { font: inherit; color: inherit; padding: 6px 10px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
+button { cursor: pointer; justify-self: start; background: var(--sc-accent-solid); border-color: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
+.muted { color: var(--sc-muted); font-size: 13px }
+.note { padding: 10px 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken) }
+.note.ok { background: var(--sc-ok-soft); color: var(--sc-ok) }
+.note.bad { background: var(--sc-bad-soft); color: var(--sc-bad) }
+[hidden] { display: none }

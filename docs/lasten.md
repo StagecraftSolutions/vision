@@ -9,12 +9,17 @@ Vision summiert auf, was an jedem Teil hängt oder auf ihm steht, und vergleicht
 - **Nicht beurteilbar:** Es fehlt ein Gewicht oder die Traglast, oder die Verteilung ist nicht gerechnet. Das gilt nie als in Ordnung.
 - **Unter der Herstellerangabe:** alle Angaben sind da und werden eingehalten. Mehr sagt das nicht.
 
+- **Im Plan:** Eine Last, die nicht gehalten wird, ist rot, auch schon beim Ziehen. Das tragende Teil ist rot umrandet, seine Pfeile sind rot.
+  Orange heißt: nicht nachgewiesen überlastet, aber der Hersteller belegt diese Stellung nicht. Nur fehlende Gewichte färben nichts ein.
+- **Am Regler:** Ein Streifen zeigt, ab welcher Höhe oder Ausladung es zu viel wird (`stretches` in `load.ts`), wo die Traglast davon abhängt.
+
 ## Rechenweg (`src/core/load.ts`)
 - Traversen mit ihren Aussteifungen sind ein Körper, ebenso Podeste mit Geländer.
 - Haken: Das obere Teil trägt. Klammer am Rohr: Das Rohr trägt, außer bei Gabelliften und bei Schlingen, die selbst am Haken hängen.
 - Steckverbindungen (Stativrohr, Zapfen, Gewinde, Flugpunkte am Array): Es trägt die Seite, die selbst am Boden steht oder schon gehalten wird.
 - **Zwei Haltepunkte:** Aufteilung nach dem Schwerpunkt. Liegt er außerhalb, wird darauf hingewiesen.
 - **Drei und mehr:** gleichmäßig angesetzt und als offen gemeldet, die echte Verteilung hängt von der Steifigkeit ab (#53).
+- Die Ausladung zählt bis zum Schwerpunkt der Last, auch wenn sie auf zwei Liften liegt. Beide Lifte schieben sie gemeinsam.
 - Der Schwerpunkt jedes Teils liegt vereinfacht in seiner Mitte.
 - Traversen selbst werden nicht geprüft, ihre Traglast hängt von der Spannweite ab (#54).
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vision</title>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/setup.js"></script>
+</head>
+<body>
+<main>
+<h1>Vision mit StageCraft verbinden</h1>
+<ol>
+<li>In StageCraft unter <strong>Einstellungen → Plugins</strong> diese Adresse eintragen: <code id="manifest"></code></li>
+<li>„API-Zugriff gewähren“ anhaken und das Plugin einrichten.</li>
+<li>Die beiden Werte, die StageCraft einmal anzeigt, hier eintragen.</li>
+</ol>
+<form id="form">
+<label>Geheimnis<input name="secret" type="password" autocomplete="off" required></label>
+<label>API-Token<input name="token" type="password" autocomplete="off" required></label>
+<button>Verbinden</button>
+</form>
+<p id="state" class="note" role="status" hidden></p>
+</main>
+</body>
+</html>

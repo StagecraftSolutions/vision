@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { Quaternion, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { loads } from "../src/core/load.ts";
+import { adjust, axesOf } from "../src/core/axes.ts";
+import { loads, stretches } from "../src/core/load.ts";
 import { activeItems, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
 
 const D = (id: string, system: string, y: number, gender?: "m" | "f", x = 0) => ({ id, system, origin: [x, y, 0], axis: [0, y > 0 ? 1 : -1, 0], up: [0, 0, 1], turns: 24, ...(gender ? { gender } : {}) });
@@ -58,4 +59,22 @@ for (const [name, lifts] of [["distanzstange", 0], ["gabellift", 2]] as const) t
   assert.match(plan.notes![0], /keinen Standsicherheitsnachweis/); assert.ok(l.every((x) => x.state !== "over" && !x.guess && !x.tips));
   if (lifts) { const [a, b] = of("vmb_tl_a300"); assert.equal(a.kg, b.kg); assert.equal(a.limit, 300); }
   else { assert.equal(of("km_21337").length, 2); for (const i of items.filter((x) => x.part === "dbtechnologies_vio_x206")) { const front = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...i.rot)); assert.ok(front.y < -0.1 && front.x * i.pos[0] < 0, "nach unten und zur Mitte"); } }
+});
+const example = (name: string, change: (p: ReturnType<typeof readPlan>) => void = () => {}) => { const plan = readPlan(readFileSync(new URL(`../public/vorlagen/beispiel_${name}.json`, import.meta.url), "utf8")); change(plan); return { items: activeItems(plan), parts: plan.parts }; };
+test("Last auf der Gabel: weiter vorn trägt der Lift weniger, beide Lifte fahren gemeinsam, ab der Grenze ist es Überlast", () => {
+  const { items, parts } = example("gabellift", (p) => { p.parts["hofkon_290_4_3000"].weightKg = 240; }), lift = items.find((i) => i.part === "vmb_tl_a300")!, axis = axesOf(lift.id, items, parts).find((a) => a.name.startsWith("Auflage"))!;
+  const at = (v: number) => { const p = adjust(axis, v, items, parts), now = items.map((i) => ({ ...i, ...p.get(i.id) })); return { now, l: loads(now, parts).filter((x) => now.find((i) => i.id === x.ids[0])!.part === "vmb_tl_a300") }; };
+  assert.ok(at(0).l.every((x) => x.state !== "over" && !x.warn)); const far = at(460); assert.equal(far.l.length, 2); assert.ok(far.l.every((x) => x.state === "over"), "beide überlastet");
+  assert.ok(far.l[0].on.some((id) => items.find((i) => i.id === id)!.part === "hofkon_290_4_3000"), "die Traverse gehört zur Last");
+  const list = stretches(axis, items, parts)!; assert.deepEqual(list.map((s) => s.alarm), [null, "warn", "over"]); assert.equal(list[0].from, 0); assert.equal(list.at(-1)!.to, 460);
+  for (const s of list) assert.equal(at((s.from + s.to) / 2).l[0].state === "over", s.alarm === "over");
+});
+test("Liegt die Traverse auf zwei Liften, zählt ihr Schwerpunkt und nicht das Rohr auf der Gabel", () => {
+  const { items, parts } = example("gabellift", (p) => { p.parts["vmb_tl_a300"].loads![0].curve!.points = [[200, 300], [300, 1]]; }), l = loads(items, parts).filter((x) => items.find((i) => i.id === x.ids[0])!.part === "vmb_tl_a300");
+  assert.equal(l.length, 2); assert.ok(l.every((x) => x.state !== "over"), "Rohr 337 mm vor dem Mast, Schwerpunkt davor bei etwa 217 mm");
+});
+test("Kurbelstativ: Die Warnung hängt am Auszug", () => {
+  const tall = { ...P.stativ, id: "hoch", motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[2500, 3]] } }] } as unknown as Part;
+  const parts = { ...P, hoch: tall }, items = [it("s", "hoch", [0, 0, 0]), it("a", "adapter", [0, 1000, 0]), it("b", "box", [0, 1050, 0])], list = stretches(axesOf("s", items, parts)[0], items, parts)!;
+  assert.deepEqual(list.map((s) => s.alarm), ["warn", "over"]); assert.ok(Math.abs(list[0].to - 1500) <= 2);
 });

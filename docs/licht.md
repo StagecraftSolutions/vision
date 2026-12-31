@@ -35,7 +35,7 @@ Tilt 0 zeigt vom Haken weg, Pan 0 mit Tilt über 0 nach vorn. `gobo`, `gobo2` un
 - Streulicht ist angenähert: Je Lampe wirft der Auftreffpunkt (Podest oder Boden) Licht nach oben zurück, dazu streut der Nebel um die Strahlmitte. Andere Teile werfen dabei keine Schatten.
 - Von den Library-Materialien zählen Farbe, Bild, Rauheit, Metall und Durchsicht. Oberflächenreliefs (Normal-Maps) fehlen.
 - Einzeln steuerbare Pixel (ZENIT W600 SMD, PIX Strobe, MAC Aura) leuchten gemeinsam.
-- Lampen ohne Farbmischung zeigen ihr eigenes Weiß, gesehen von einer auf 4.500 K eingestellten Kamera. Farbmischende Lampen gelten bei Weiß als neutral.
+- Lampen ohne Farbmischung zeigen ihr eigenes Weiß, gesehen von einer auf 4.500 K eingestellten Kamera. Über 7.500 K zählt dabei als 7.500 K. Farbmischende Lampen gelten bei Weiß als neutral.
 
 ## Technik
 

@@ -6,8 +6,8 @@ import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { hitchOf, slides } from "../core/joints.ts";
-import { loads, type Load } from "../core/load.ts";
-import { adjust, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
+import { loads, stretches, type Load } from "../core/load.ts";
+import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { rackImport } from "./rackimport.ts";
@@ -245,7 +245,16 @@ const gaps = (l: Load) => [l.missing && `${l.missing} ${l.missing === 1 ? "Teil"
 const carried = (l: Load) => `${l.missing ? "mindestens " : ""}${kilo(l.kg)}${l.limit ? ` von ${kilo(l.limit)}, ${Math.round((l.kg / l.limit) * 100)} %` : ""}`;
 function loadOf(one: Item, list: Load[]): Child[] {
   const l = list.find((x) => x.ids.includes(one.id)); if (!l) return [];
-  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : ""), `${l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : "Trägt"} ${carried(l)}.${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
+  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : l.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : l.warn ? "Achtung. " : ""), `${l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : "Trägt"} ${carried(l)}.${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
+}
+/** Hält den Satz zur Last beim Ziehen am Regler aktuell */
+function reweigh(one: Item) { const old = document.getElementById("load"), now = loadOf(one, loads(activeItems(plan), plan.parts))[0]; if (old && now instanceof Node) old.replaceWith(now); }
+/** Streifen unter dem Regler: rot, wo es zu viel wird, orange, wo der Hersteller nichts belegt */
+function zones(a: Axis, all: Item[]): Node[] {
+  const list = stretches(a, all, plan.parts); if (!list) return [];
+  const at = (v: number) => `${(((v - a.min) / (a.max - a.min)) * 100).toFixed(1)}%`, size = (v: number) => `${Math.round(v + a.zero).toLocaleString("de")}${a.kind === "slide" ? " mm" : "°"}`, color = { over: "var(--sc-bad-solid)", warn: "var(--sc-warn)" };
+  const bad = list.filter((s) => s.alarm), words = bad.map((s) => `${s.from <= a.min ? (s.to >= a.max ? "Überall" : `Bis ${size(s.to)}`) : s.to >= a.max ? `Ab ${size(s.from)}` : `${size(s.from).replace(/ mm$/, "")} bis ${size(s.to)}`} ${s.alarm === "over" ? "überlastet" : "vom Hersteller nicht belegt"}`);
+  return [h("div", { className: "zones", style: `background:linear-gradient(90deg,${list.map((s) => { const c = s.alarm ? color[s.alarm] : "var(--sc-ok)"; return `${c} ${at(s.from)} ${at(s.to)}`; }).join(",")})` }), h("small", { className: "zone-text" }, `${words.map((w, k) => (k ? w[0].toLowerCase() + w.slice(1) : w)).join(", ")}.`)];
 }
 /** Übersicht: Überlast zuerst, danach was sich nicht beurteilen lässt */
 function loadPanel(list: Load[]): Child[] {
@@ -253,7 +262,7 @@ function loadPanel(list: Load[]): Child[] {
   const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
   const rows = (state: Load["state"]) => h("ul", { className: "loads" }, ...group(state).map(([name, ls]) => { const top = ls.reduce((a, b) => (b.limit ? b.kg / b.limit : b.kg) > (a.limit ? a.kg / a.limit : a.kg) ? b : a); return h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ls.flatMap((l) => l.ids); show(); } }, `${ls.length > 1 ? `${ls.length} × ` : ""}${name}`), h("small", { className: "muted" }, `${ls.length > 1 ? `${ls.some((l) => l.kg !== top.kg) ? "höchstens belastet: " : "je "}` : ""}${carried(top)}${gaps(top) ? `. ${state === "open" ? "Offen" : "Dazu"}: ${gaps(top)}` : ""}`)); }));
   const n = (s: Load["state"]) => list.filter((l) => l.state === s).length, over = n("over"), open = n("open"), fits = n("fits");
-  return [h("h2", {}, "Lasten"), over ? h("div", { className: "note", id: "overload" }, h("b", {}, over === 1 ? "Ein Teil ist überlastet" : `${over} Teile sind überlastet`), rows("over")) : null,
+  return [h("h2", {}, "Lasten"), over ? h("div", { className: "note over", id: "overload" }, h("b", {}, over === 1 ? "Ein Teil ist überlastet" : `${over} Teile sind überlastet`), rows("over")) : null,
     open ? h("details", { open: loadsOpen, ontoggle: (e: Event) => { loadsOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, `${open} nicht beurteilbar`), rows("open")) : null,
     fits ? h("details", {}, h("summary", {}, `${fits} unter der Herstellerangabe`), rows("fits")) : null, h("p", { className: "muted" }, PROOF)];
 }
@@ -273,7 +282,10 @@ function stance(one: Item, part: Part): Child[] {
   }
   const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts);
   if (axes.length) out.push(h("h2", {}, "Bewegen"));
-  for (const a of axes) out.push(slider(ctx, a.item === one.id || a.kind === "turn" ? a.name : `${a.name}, ${nameOf(a.item)}`, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); }));
+  for (const a of axes) {
+    const row = slider(ctx, a.item === one.id || a.kind === "turn" ? a.name : `${a.name}, ${nameOf(a.item)}`, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); reweigh(one); });
+    row.append(...zones(a, all)); out.push(row);
+  }
   const hung = hungBy(one.id, all, plan.parts);
   if (hung) {
     const frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], over = frame.loadKg && hung.kg > frame.loadKg, n = hung.ids.size - 1;

@@ -37,3 +37,4 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Line-Array: Dreipunktaufnahme, Winkel, Flugmechanik mit zwei Motoren | #42, #43 |
 | Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |
+| Demo: Box auf einem Stativ neben der Bühne; Stative, Lifte und Motoren ausfahren; Zapfenaufnahmen | #48, #49 |

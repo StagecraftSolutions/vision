@@ -15,7 +15,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Bauanleitung, Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Verkabelung im Rack, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
-| Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
+| Ablage | Entwurf im Browser, Speichern in Ordner oder Datei, Beispiele immer aktuell (#3, [speichern.md](speichern.md)) | | StageCraft |
 | Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
 
 ## Vorbereitet für StageCraft

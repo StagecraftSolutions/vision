@@ -1,0 +1,30 @@
+# Entwurf, Datei und Beispiele
+
+Regeln in `src/core/filing.ts`, Ablage in `src/app/store.ts`, Bedienung in `src/app/main.ts` (`save`, `saveFile`, `template`, `offerDraft`).
+
+## Entwurf und Datei
+- Jede Änderung liegt nach einer halben Sekunde als **Entwurf** im Browser (IndexedDB) und übersteht das Neuladen.
+- In eine **Datei** schreibt erst „Speichern“ (Knopf, Strg+S, ⌘S). Bis dahin steht daneben „Nicht gespeicherte Änderungen“.
+  Rückgängig bis zum gespeicherten Stand nimmt den Hinweis wieder weg (Prüfsumme `stamp`).
+- „Fertig“ im Editor einer Baugruppe oder Komponente schreibt sie ebenfalls, wenn ein Ordner verbunden ist.
+
+| Browser | Wohin „Speichern“ schreibt |
+|---|---|
+| Ordner gewählt (Chrome, Edge) | Datei im Ordner. Ist er nach dem Neustart nicht verbunden, fragt der Browser beim Speichern nach |
+| Chrome, Edge ohne Ordner | beim ersten Mal Ort wählen, danach in dieselbe Datei |
+| Handy ohne Ordnerwahl | Teilen-Menü, dort „In Dateien sichern“. Abbrechen lässt den Entwurf stehen |
+| sonst | Download |
+
+Ob ein Download wirklich abgelegt wurde, erfährt die Seite nicht. Der Plan bleibt deshalb zusätzlich im Browser.
+
+## Zwei Fassungen
+Beim Einlesen gewinnt eine geänderte Datei nur, wenn hier nichts Ungespeichertes liegt (`compare`). Sonst bleibt der Entwurf, und
+„Speichern“ fragt, welche Fassung gilt. „Datei öffnen“ legt in diesem Fall eine Kopie an.
+
+## Beispiele
+- Ein Beispiel kommt bei jedem Öffnen frisch aus `public/vorlagen/`. Ohne eigene Änderungen entsteht kein Eintrag in der Liste.
+- Ist die Library neuer als das Beispiel (`updated`, gesetzt von `scripts/vorlagen.mjs`), übernimmt es deren Teile von selbst.
+- Mit eigenen Änderungen wird es ein Entwurf mit Kennzeichen `example`. Der nächste Start zeigt wieder das aktuelle Beispiel und
+  fragt: wiederherstellen, als neuen Plan anlegen oder verwerfen. Ohne Antwort bleibt der Entwurf unter „Pläne“.
+- „Speichern“ macht daraus einen eigenen Plan. Neue Beispiele in `TEMPLATES` eintragen.
+- Kopien der Beispiele aus früheren Fassungen werden am Namen erkannt (`classify`), aber nur ohne eigene Datei. Gelöscht wird nichts.

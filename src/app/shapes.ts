@@ -87,9 +87,9 @@ export function shape(p: Part): Group {
     g.add(new Mesh(mergeGeometries(geo), ALU));
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
-  else if (m?.shape === "sling") {
-    const y = e.min[1] + 10;
-    g.add(new Mesh(mergeGeometries([new BoxGeometry(60, 70, 60), tube([0, y + 40, 0], [0, 0, 0], 9), new BoxGeometry(44, 60, 14).translate(0, y + 20, 0)]), BLACK));
+  else if (m?.shape === "shackle") {   // Bügel oben in der Schlinge, Bolzen unten durch das Loch
+    const y = e.min[1] + 12, r = 36, bow: Vec3[] = [[r, y, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [r * Math.cos((k / 8) * Math.PI), 7 - r + r * Math.sin((k / 8) * Math.PI), 0] as Vec3), [-r, y, 0]];
+    g.add(new Mesh(mergeGeometries([...bow.slice(1).map((b, k) => tube(bow[k], b, 7)), tube([-r - 9, y, 0], [r + 9, y, 0], 8)]), BLACK));
   } else if (m?.shape === "tube") g.add(new Mesh(tube([-w / 2, 0, 0], [w / 2, 0, 0], d / 2), ALU));
   else if (m?.shape === "sheet") g.add(new Mesh(new BoxGeometry(w, h, d), SHEET));
   else {

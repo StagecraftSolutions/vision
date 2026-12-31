@@ -3,7 +3,8 @@ import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId,
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
-import { attach, moved, type Pose } from "../core/snap.ts";
+import { hitchOf } from "../core/joints.ts";
+import { attach, follow, moved, type Pose } from "../core/snap.ts";
 import { $, h, type Child } from "./dom.ts";
 import { lampList, lampPanel, lookBar, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
@@ -86,6 +87,27 @@ function rotate(axis: Vector3, deg: number) {
   apply(moved(items, Viewer.turn(axis, deg), c, c));
 }
 function shift(d: Vec3) { const c = new Vector3(), items = chosen(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
+/** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
+function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
+  const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
+  Object.assign(item, change); for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
+}
+function stance(one: Item, part: Part): Child[] {
+  const out: Child[] = [], hitch = hitchOf(part, one);
+  if (hitch) {
+    const load = hitch.docks.find((d) => d.axis[1] < 0);
+    out.push(h("div", { className: "choice" }, h("label", {}, "Anschlagart", h("select", { id: "hitch", onchange: (e: Event) => { const id = (e.target as HTMLSelectElement).value; edit(() => restance(one, { hitch: id })); } }, ...part.hitches!.map((x) => h("option", { value: x.id, selected: x === hitch }, x.name))))),
+      h("p", { className: "muted" }, `${load ? `Last ${(-load.origin[1]).toLocaleString("de")} mm unter ${hitch.clamps.length ? "der Rohrmitte" : "dem Haken"}` : ""}${hitch.loadKg ? `, Traglast laut Hersteller ${hitch.loadKg.toLocaleString("de")} kg` : ""}. Angehängtes geht beim Wechsel mit.`));
+  }
+  for (const j of part.motion ?? []) {
+    const zero = j.zero ?? 0, unit = j.type === "slide" ? " mm" : "°", now = (one.joints?.[j.id] ?? 0) + zero, text = h("output", {}, `${mm(now)}${unit}`);
+    const input = h("input", { type: "range", min: String(j.min + zero), max: String(j.max + zero), step: String(j.step ?? 1), value: String(now), "data-joint": j.id, "aria-label": j.name });
+    input.oninput = () => { text.textContent = `${mm(+input.value)}${unit}`; drag(() => restance(one, { joints: { ...one.joints, [j.id]: +input.value - zero } })); viewer.repose(); };
+    input.onchange = () => commit();
+    out.push(h("label", {}, j.name, input, text));
+  }
+  return out;
+}
 function remove() { edit(() => { plan.items = plan.items.filter((i) => !sel.includes(i.id)); sel = []; }); }
 function duplicate() { const copy = chosen().map((i) => ({ ...structuredClone(i), id: newId(), pos: [i.pos[0] + 500, i.pos[1], i.pos[2] + 500] as Vec3 })); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
 
@@ -153,6 +175,7 @@ function right() {
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
+    if (one) out.push(...stance(one, p!));
     out.push(...lampPanel(ctx));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
@@ -198,6 +221,9 @@ function roadmap() {
   frame("Fahrplan", h("p", { className: "muted" }, "Alle vier Bereiche wachsen nebeneinander. Jeder Stand ist benutzbar."), h("div", { className: "road" }, ...ROADMAP.map((r, i) => h("section", {}, h("h2", {}, `${i + 1}. ${r.title}`), h("ul", {}, ...r.items.map(([s, t]) => h("li", {}, h("span", {}, t), h("span", { className: `tag ${s}` }, s === "jetzt" ? "als Nächstes" : s))))))));
 }
 const TEMPLATES = [["buehne_m", "Bühne M, 7 × 5 m"], ["buehne_l", "Bühne L, 9 × 7 m"]] as const;
+/** Vorlage, mit der Vision beim ersten Öffnen beginnt */
+const START = "buehne_l";
+const untouched = (p: Plan) => { const e = examplePlan(), bare = (x: Plan) => JSON.stringify([x.name, x.room, Object.keys(x.parts).sort(), x.items.map((i) => [i.part, i.pos, i.rot])]); return bare(p) === bare(e); };
 /** Öffnet eine Vorlage als eigenen Plan, die Vorlage selbst bleibt unverändert */
 async function template(file: string) {
   const r = await fetch(`/vorlagen/${file}.json`).catch(() => null);
@@ -248,6 +274,8 @@ tabs(); bar();
 try {
   await store.init(); if (store.ready) await store.sync();
   const cur = await meta.get<string>("current"), rec = (cur && (await store.get(cur))) || (await store.all())[0];
-  if (rec) openPlan(rec.plan); else { openPlan(examplePlan()); last = ""; await save(); }
+  // Ohne eigenen Plan beginnt Vision mit der großen Bühne. Das frühere Startbeispiel zählt nicht als eigener Plan, solange es unverändert ist; es bleibt in der Liste
+  if (rec && !untouched(rec.plan)) openPlan(rec.plan);
+  else { try { await template(START); } catch { openPlan(rec?.plan ?? examplePlan()); last = ""; } await save(); }
 } catch { openPlan(examplePlan()); storageError = "Speichern im Browser ist nicht möglich. Bitte den Plan unter „Pläne“ herunterladen."; savedText(); right(); }
 await refresh();

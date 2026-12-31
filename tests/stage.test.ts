@@ -4,7 +4,8 @@ import test from "node:test";
 import { activeItems, extent, materials, readPlan, type Item, type Plan, type Vec3 } from "../src/core/plan.ts";
 import { fromArticle } from "../src/core/parts.ts";
 import { feet } from "../src/core/feet.ts";
-import { connected, findSnap, freeDocks, worldDocks } from "../src/core/snap.ts";
+import { clampsOf } from "../src/core/joints.ts";
+import { connected, findSnap, follow, freeDocks, worldDocks } from "../src/core/snap.ts";
 import { Quaternion, Vector3 } from "three";
 
 const load = (s: string): Plan => readPlan(readFileSync(new URL(`../public/vorlagen/buehne_${s}.json`, import.meta.url), "utf8"));
@@ -33,7 +34,7 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
     const open = freeDocks(on, p.parts).filter((x) => x.dock.system === "truss-hofkon-290-4" && !p.items.find((i) => i.id === x.item)!.part.includes("boxcorner"));
     assert.equal(open.length, 4);
     const roof = connected(on.find((i) => i.part.includes("boxcorner"))!.id, on, p.parts);
-    for (const i of on.filter((i) => p.parts[i.part].beam || i.part === "form_anschlag")) {
+    for (const i of on.filter((i) => p.parts[i.part].beam || i.part.startsWith("safetex_"))) {
       assert.ok(connected(i.id, on, p.parts).size > 1, `${i.part} hängt frei`);
       const joint = worldDocks(on.filter((x) => p.parts[x.part].docks[0]?.system.startsWith("truss")), p.parts).filter((x) => Math.abs(x.at.y - i.pos[1]) < 200 && Math.abs(x.at.z - i.pos[2]) < 200 && Math.abs(x.axis.x) > 0.9);
       assert.ok(joint.every((x) => Math.abs(x.at.x - i.pos[0]) >= 50), `${i.part} sitzt auf einem Stoß`);
@@ -95,3 +96,32 @@ test("Fehlende Maße kommen aus dem Modell", () => {
 test("Kaputte Zusätze werden abgelehnt", () => {
   for (const f of [(p: Plan) => { p.items[0].aim = [1, 2] as never; }, (p: Plan) => { p.items[0].color = "url(x)"; }, (p: Plan) => { p.choices = [{} as never]; }, (p: Plan) => { p.notes = "x" as never; }]) { const p = load("m"); f(p); assert.throws(() => readPlan(JSON.stringify(p))); }
 });
+for (const s of ["m", "l"]) test(`Vorlage ${s.toUpperCase()}: Aussteifungen greifen an beiden Enden ein Rohr, das Line-Array hängt über Steelflex am Ausleger`, () => {
+  const p = load(s), on = activeItems(p), braces = on.filter((i) => i.part.startsWith("hof_eckaussteifung"));
+  assert.equal(braces.length, 6);
+  const grips = (i: Item) => clampsOf(p.parts[i.part], i).map((c) => { const at = new Vector3(...c.origin).applyQuaternion(new Quaternion(...i.rot)).add(new Vector3(...i.pos)); return on.some((t) => p.parts[t.part].rails.some((r) => { const q = new Quaternion(...t.rot), o = new Vector3(...t.pos), a = new Vector3(...r.from).applyQuaternion(q).add(o), b = new Vector3(...r.to).applyQuaternion(q).add(o), d = b.clone().sub(a), k = at.clone().sub(a).dot(d) / d.lengthSq(); return k >= 0 && k <= 1 && a.addScaledVector(d, k).distanceTo(at) < 1; })); });
+  for (const i of braces) assert.deepEqual(grips(i), [true, true], `${i.pos}`);
+  const slings = on.filter((i) => i.part.startsWith("safetex_")); assert.equal(slings.length, 2);
+  for (const i of slings) { assert.deepEqual(grips(i), [true, true]); const all = connected(i.id, on, p.parts); assert.ok(on.filter((x) => x.part === "dbtechnologies_drk_208" && all.has(x.id)).length, "Flugrahmen hängt nicht an der Schlinge"); }
+});
+test("Aussteifung spannt sich zwischen Steher und Traverse, die Schellen drehen sich passend", () => {
+  const p = load("m"), T = "hofkon_290_4_2000", B = "hof_eckaussteifung_1000", post: Item = { id: "s", part: T, pos: [0, 1000, 0], rot: [0, 0, Math.SQRT1_2, Math.SQRT1_2] }, beam: Item = { id: "t", part: T, pos: [1145, 2145, 0], rot: [0, 0, 0, 1] };
+  const s = findSnap([{ id: "b", part: B, pos: [-60, 1750, 120], rot: [0, 0, 0, 1] }], [post, beam], p.parts, { reach: 300, view: [0, 0, -1], grid: 100 });
+  assert.ok(s); const i: Item = { id: "b", part: B, ...s.poses.get("b")! } as Item, all = [post, beam, i];
+  assert.deepEqual([...connected("b", all, p.parts)].sort(), ["b", "s", "t"]);
+  // Zwei parallele Traversen übereinander: die Winkel sind andere als 45°
+  const upper: Item = { ...beam, id: "o", pos: [0, 3000, 0] }, lower: Item = { ...beam, id: "u", pos: [0, 2000, 0] };
+  const t = findSnap([{ id: "b", part: B, pos: [-300, 2100, 120], rot: [0, 0, Math.sin(Math.PI / 5), Math.cos(Math.PI / 5)] }], [upper, lower], p.parts, { reach: 400, view: [0, 0, -1], grid: 100 });
+  assert.ok(t); const k = { id: "b", part: B, ...t.poses.get("b")! } as Item;
+  assert.equal(connected("b", [upper, lower, k], p.parts).size, 3); assert.notEqual(k.joints!.schelle_a, 0);
+});
+test("Steelflex sitzt auf zwei Gurten, dreht sich zur Traverse, und Angehängtes geht beim Wechsel der Anschlagart mit", () => {
+  const p = load("m"), T = "hofkon_290_4_2000", S = "safetex_sx_steel_020_1m", quer: Item = { id: "t", part: T, pos: [0, 3000, 0], rot: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
+  const s = findSnap([{ id: "s", part: S, pos: [30, 3100, 40], rot: [0, 0, 0, 1] }], [quer], p.parts, { reach: 200, grid: 100 });
+  assert.ok(s); const sling = { id: "s", part: S, ...s.poses.get("s")! } as Item;
+  assert.equal(sling.pos[1], 3120); assert.ok(connected("s", [quer, sling], p.parts).has("t"));
+  const drop = worldDocks([sling], p.parts)[0].at, low: Item = { id: "k", part: "form_schaekel", pos: drop.toArray() as Vec3, rot: [0, 0, 0, 1] };
+  const go = follow(sling, { ...sling, hitch: "geschnuert" }, [quer, sling, low], p.parts);
+  assert.deepEqual([...go.keys()], ["k"]); assert.equal(Math.round(go.get("k")!.pos[1] - low.pos[1]), 280 - 803);
+});
+test("Kaputte Stellungen werden abgelehnt", () => { const p = load("m"); p.items[0].joints = { a: "x" as never }; assert.throws(() => readPlan(JSON.stringify(p))); });

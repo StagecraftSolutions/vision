@@ -19,7 +19,15 @@ export interface Dock {
   turns: number;
   /** Stecker oder Buchse. Nur zwei Stecker passen nicht zusammen, Traversen ohne Angabe passen zu beidem */
   gender?: "m" | "f";
+  /** fährt mit diesem beweglichen Teil mit */
+  part?: string;
 }
+/** Klammer: Mitte und Richtung des Rohrs, das sie greift */
+export interface Clamp { id: string; system: string; origin: Vec3; along: Vec3; part?: string }
+/** Bewegliches Teil aus der Library: schieben in mm oder drehen in Grad, 0 ist die gezeichnete Lage */
+export interface Joint { id: string; name: string; type: "slide" | "hinge"; parent?: string; origin: Vec3; axis: Vec3; min: number; max: number; step?: number; zero?: number }
+/** Anschlagart einer Schlinge mit eigenen Klammern und Lastpunkt */
+export interface Hitch { id: string; name: string; loadKg?: number; clamps: Clamp[]; docks: Dock[] }
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
 export interface Rail { id: string; system: string; from: Vec3; to: Vec3 }
 
@@ -29,7 +37,7 @@ export const LAYERS: Record<Layer, string> = {
 };
 
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
-export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "sling" | "holder" | "tube" | "sheet";
+export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
 
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
@@ -42,6 +50,10 @@ export interface Part {
   rails: Rail[];
   /** Klammer: hängt an Rohre dieses Systems. Ursprung des Teils = Mitte des Rohrs */
   clamp?: string;
+  /** Klammern mit Lage, wenn es mehrere sind oder sie sich bewegen. `clamp` nennt dann das System der ersten */
+  clamps?: Clamp[];
+  motion?: Joint[];
+  hitches?: Hitch[];
   /** Modell aus der Library (Dateiname), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
   model?: { file: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
@@ -69,6 +81,10 @@ export interface Item {
   color?: string;
   /** Einstellung der Lampe: Dimmer, Kopfstellung, Zoom, Gobo … */
   light?: Light;
+  /** Stellung der beweglichen Teile, Weg ab gezeichneter Lage */
+  joints?: Record<string, number>;
+  /** Gewählte Anschlagart */
+  hitch?: string;
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
   option?: { choice: string; value: number };
 }
@@ -124,6 +140,7 @@ export function readPlan(text: string): Plan {
   for (const x of Object.values(p.parts)) if (x.box && (!isVec(x.box.min, 3) || !isVec(x.box.max, 3))) throw new Error("Der Plan enthält ein unlesbares Teil.");
   for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
+  if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
@@ -142,7 +159,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

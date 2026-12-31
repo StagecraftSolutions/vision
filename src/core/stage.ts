@@ -4,13 +4,15 @@ import { Quaternion, Vector3 } from "three";
 import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
 import { feet } from "./feet.ts";
-import { SLING } from "./gear.ts";
+import { SHACKLE } from "./gear.ts";
+import { hitchOf } from "./joints.ts";
 
 export type Size = "m" | "l";
 interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
 
 /** Oberkante Bühne */
 export const DECK = 1000;
+const STEELFLEX = "safetex_sx_steel_020_1m";
 /** In Schwarz ausgeführt: Traversen, Eckaussteifungen, Doppelschellen */
 const BLACK = /^(hofkon_290_4|hof_eckaussteifung|globaltruss_8231_b)/, CHORD = 120;
 const S = {
@@ -104,9 +106,10 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     for (const x of c.subs) put("dbtechnologies_vio_s118r", [s * x, 0, Z + 60 + 348]);
     const x = s * (x0 + 555), y = high - CHORD;
     const line = { option: { choice: "pa", value: 0 } }, tops = { option: { choice: "pa", value: 1 } };
-    // Flugrahmen DRK-208 hängt am Loch nahe der Gehäusemitte unter dem Anschlagmittel
-    put("anschlag", [x, y, front], line);
-    const eye = part("dbtechnologies_drk_208").docks.find((k) => k.id === "mitte")!.origin, at = new Vector3(x, y - SLING - eye[1], front - eye[2]);
+    // Steelflex 1 m durch den Ausleger über beide Obergurte, daran Schäkel und Flugrahmen DRK-208 am Loch nahe der Gehäusemitte
+    const load = hitchOf(part(STEELFLEX), {})!.docks[0].origin, eyeY = high + CHORD + load[1];
+    put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put("schaekel", [x, eyeY, front], line);
+    const eye = part("dbtechnologies_drk_208").docks.find((k) => k.id === "mitte")!.origin, at = new Vector3(x, eyeY - SHACKLE - eye[1], front - eye[2]);
     put("dbtechnologies_drk_208", at.toArray(), line);
     // Bogen: jedes Element etwas stärker nach unten geneigt, Drehpunkt ist die Mitte der Fuge
     for (let i = 0, a = 0; i < c.line; i++) {
@@ -128,7 +131,8 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
     notes: [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",
-      "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Anschlagmittel und C-Klammern der Lautsprecher.",
+      "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Schäkel und C-Klammern der Lautsprecher.",
+      "Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m Nutzlänge, durch die Traverse über beide Obergurte gelegt. Zwischen den vorderen Stehern und den Auslegern sitzen keine Eckaussteifungen.",
       "Füße nach der Nivtec-Regel 4-2-2-1. Geländer hinten und an den Seiten mit 1 m Lücke an der Treppe, je hinterer Ecke ein Eckverbinder. Die Aufbauanleitung verlangt zwei, die Zahl ist oben einstellbar.",
       "Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",
     ],

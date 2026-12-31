@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { feet } from "../core/feet.ts";
+import { hitchBox, hitchOf, jointMatrix } from "../core/joints.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
 import { frontTexture } from "./front.ts";
 import { Live } from "./live.ts";
@@ -129,6 +130,8 @@ export class Viewer {
     if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i])));
     this.style(); this.draw();
   }
+  /** Neue Stellungen zeigen, während an einem Regler gezogen wird */
+  repose() { for (const i of this.plan.items) { const o = this.objs.get(i.id); if (o) this.pose(o, i, this.plan.parts[i.part]); } this.style(); this.draw(); }
   head(id: string): { pan: number; tilt: number } | undefined { return this.objs.get(id)?.userData.head; }
   /** Wo der Strahl einer Lampe auftrifft */
   target(i: Item): Vector3 | null {
@@ -182,19 +185,29 @@ export class Viewer {
       const l = f && legs(o.userData.part, f.at, f.height); if (l) { l.name = "legs"; l.raycast = () => {}; o.add(l); }
     }
   }
-  private pose(o: Group, i: Pose & Pick<Item, "aim" | "color" | "light">, part: Part) {
+  /** Stellt bewegliche Teile und die Anschlagart im Modell ein. Nicht gewählte Anschlagarten werden ausgehängt */
+  private stance(o: Group) {
+    const part = o.userData.part as Part | undefined, i = o.userData.stance as Pick<Item, "joints" | "hitch"> | undefined; if (!part || !i) return;
+    for (const j of part.motion ?? []) { const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, i.joints?.[j.id] ?? 0).decompose(n.position, n.quaternion, n.scale); n.position.divideScalar(1000); } }
+    if (!part.hitches) return;
+    let all = o.userData.hitches as [Object3D, Object3D][] | undefined;
+    if (!all) { all = []; o.traverse((n) => { if (n.userData.hitch) all!.push([n, n.parent!]); }); if (!all.length) return; o.userData.hitches = all; }
+    const on = hitchOf(part, i)!.id; for (const [n, up] of all) if (n.userData.hitch === on) up.add(n); else n.removeFromParent();
+  }
+  private pose(o: Group, i: Pose & Pick<Item, "aim" | "color" | "light" | "joints" | "hitch">, part: Part) {
+    o.userData.stance = { joints: i.joints, hitch: i.hitch }; this.stance(o);
     o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
     aimLamp(o, part, i, this.beams);
   }
   private build(part: Part, finish?: string): Group {
     const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
     return o;
   }
   /** Fertiges Teil für ein Vorschaubild */
-  async object(part: Part): Promise<Group> { const o = this.build(part); if (part.model && "file" in part.model) await this.model(part.model.file); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
+  async object(part: Part): Promise<Group> { const o = this.build(part); o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
   private model(file: string) {
     let p = this.models.get(file);
     if (!p) { p = new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; }).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
@@ -226,7 +239,7 @@ export class Viewer {
   }
   private ring: Vector3 | null = null; private saving = false;
   private outline(o: Group) {
-    const p = o.userData.part as Part, e = extent(p), s = e.max.map((x, k) => x - e.min[k] + 8) as Vec3, m = e.max.map((x, k) => (x + e.min[k]) / 2) as Vec3;
+    const p = o.userData.part as Part, hitch = hitchOf(p, o.userData.stance ?? {}), e = hitch ? hitchBox(hitch) : extent(p), s = e.max.map((x, k) => x - e.min[k] + 8) as Vec3, m = e.max.map((x, k) => (x + e.min[k]) / 2) as Vec3;
     const arms = p.model && "shape" in p.model && p.model.arms;
     if (arms) { const b = new Box3(new Vector3(-145, -145, -145), new Vector3(145, 145, 145)); for (const a of arms) b.expandByPoint(new Vector3(...a).multiplyScalar(355)); const x = new Box3Helper(b, 0x4b94f0), g = new Group(); g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.add(x); this.marks.add(g); return; }
     const l = new LineSegments(new EdgesGeometry(new BoxGeometry(...s).translate(...m)), new LineBasicMaterial({ color: 0x4b94f0, depthTest: false }));

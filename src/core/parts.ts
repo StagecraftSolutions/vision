@@ -1,8 +1,10 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
-import type { Dock, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import { hitchBox } from "./joints.ts";
+import type { Clamp, Dock, Hitch, Joint, Layer, Part, Rail, Vec3 } from "./plan.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
 
+interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string }
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
 export interface Article {
   id: string; name: string; category: string; kind: string; weightKg?: number | null;
@@ -14,8 +16,10 @@ export interface Article {
   mount?: { fits?: string[]; provides?: { system: string }[] };
   specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null };
   media?: { model?: { file?: string } | null };
-  dock?: Dock[] | null; rails?: Rail[] | null; clamps?: { system: string }[] | null;
-  hang?: { id: string; role: "up" | "down"; origin: Vec3 }[] | null;
+  dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
+  hang?: Hang[] | null;
+  motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: unknown[] | null;
+  hitches?: { id: string; name: string; loadKg?: number; clamps?: Clamp[]; hang: Hang[] }[] | null;
 }
 
 /** Punkte rund um ein Podest: an beiden Enden jeder Seite und alle 500 mm, damit auch halbe Platten versetzt passen */
@@ -39,7 +43,7 @@ const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "pan
 const HOLE = "oeffnung-nivtec";
 const hole = (id: string, x: number, z: number, up: number): Dock => ({ id, system: HOLE, origin: [x, 0, z], axis: [0, up, 0], up: [0, 0, 1], turns: 4 });
 /** Anschlagpunkte (hang) rasten wie andere Punkte ein: `up` hängt an `down`, Drehung um die Hochachse frei in 15°-Schritten */
-const hangDocks = (a: Article): Dock[] => (a.hang ?? []).map((k) => ({ id: k.id, system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
+const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
 
 /** Hat das Teil einen eigenen Platz im Raum? Bolzen, Adapter und Verbinder gehören zum Geländer */
 export const placeable = (a: Article) => !SKIP.has(a.kind) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");
@@ -56,16 +60,21 @@ export function fromArticle(a: Article): Part | null {
   if (!w || !h || !d) return null;
   const deck = a.kind === "stage_deck", frame = a.mount?.provides?.find((p) => p.system.startsWith("frame-"))?.system;
   const file = a.media?.model?.file, inset = a.specs?.legInset ?? 60, post = a.specs?.system === "Nivtec" && a.specs.form === "Geländer" ? (a.specs.length ?? 0) / 2 : 0;
-  const docks = [...(a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : [])), ...hangDocks(a),
+  const docks = [...(a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : [])), ...hangDocks(a.hang ?? []),
     ...(deck && frame === "frame-nivtec" ? [-1, 1].flatMap((s) => [-1, 1].map((t) => hole(`ecke${s}${t}`, s * (w / 2 - inset), t * (d / 2 - inset), 1))) : []),
     ...(post ? [hole("a", -post, 0, -1), hole("b", post, 0, -1)] : [])];
+  // Bewegung übernimmt Vision bei Teilen mit Klammern: Aussteifungen, Planenträger, Schwenkbügel. Ketten, Schwanenhälse und Kugelgelenke folgen
+  const motion = a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
+    ? a.motion.map(({ id, name, type, parent, origin, axis, min, max, step, zero }) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint) : null;
+  const hitches = a.hitches?.map((k): Hitch => ({ id: k.id, name: k.name, ...(k.loadKg ? { loadKg: k.loadKg } : {}), clamps: k.clamps ?? [], docks: hangDocks(k.hang) }));
+  const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
   return {
     id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(b ? { box: { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 } } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}),
     origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

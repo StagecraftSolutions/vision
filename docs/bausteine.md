@@ -57,3 +57,22 @@ So hängt Vision zusammen, wenn es in StageCraft eingebaut ist:
 2. Der Editor öffnet im Vollbild, Änderungen werden gespeichert.
 3. Weicht das Material danach vom Equipment im Projekt ab, gibt es im Projekt den Knopf „Bestand aktualisieren“. Er
    fragt, ob der Preis gleich bleiben oder angepasst werden soll. Ohne diesen Schritt ändert sich nichts am Preis (#31).
+
+## Ablageordner im Einzelbetrieb (Vorschlag)
+
+Der gewählte Ordner bildet dieselbe Ordnung ab wie StageCraft. Heute liegen dort nur Pläne, direkt im Ordner; diese
+müssen weiter gefunden werden.
+
+```
+<gewählter Ordner>/
+  Projekte/      Designs
+  Komponenten/   Sonderequipment, selbst angelegt
+  Baugruppen/    Racks, Traversenkonstrukte, Bühnen (in StageCraft: Sets)
+  Räume/         geladene Räume
+```
+
+## Set am Artikel bearbeiten (StageCraft)
+
+Am Set im Equipment lässt sich Vision direkt öffnen, die Artikel des Sets sind vorausgewählt. Beim Speichern wird das
+Set aktualisiert, mit Rückfrage oder automatisch (einstellbar, #13). Zur Wahl steht: Preis neu berechnen, oder Preis
+halten und nur das Material anpassen.

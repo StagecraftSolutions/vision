@@ -26,7 +26,9 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
   speichern“ zur Baugruppe. Doppelklick auf eine Baugruppe oder eigene Komponente öffnet ihren Editor.
 - **Racks** entstehen unter „Baugruppen“, „Neues Rack“: Geräte rasten im HE-Raster ein, vorn und hinten, Kollisionen werden gemeldet.
   Projekte der Rack-Manufaktur lassen sich aus Datei oder Ordner laden, die Originale bleiben unverändert.
-- **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost).
+- **Speichern** (Strg+S, ⌘S) schreibt den Plan in seine Datei. Bis dahin steht oben „Nicht gespeicherte Änderungen“, sie liegen als
+  Entwurf im Browser. **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost). Beispiele öffnen immer im
+  aktuellen Stand. Regeln: [docs/speichern.md](docs/speichern.md).
 
 ## StageCraft-Plugin
 

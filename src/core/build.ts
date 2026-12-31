@@ -107,8 +107,10 @@ export function update(plan: Plan, doc: Plan): void {
     const agree = (x: (typeof seen)[0]) => seen.filter((y) => x.zero.distanceTo(y.zero) < 5 && Math.abs(x.r.dot(y.r)) > 0.9999).length;
     const { a, b, r } = seen.reduce((m, x) => (agree(x) > agree(m) ? x : m)), at = (list: Item[]) => carry(list, r, v(b.pos), v(a.pos));
     const before = new Map(at(old.items).map((i) => [i.id, i])), have = new Map(set.map((i) => [i.asm!.src, i])), same = set.every((i) => JSON.stringify(i.option) === JSON.stringify(a.option));
+    // Vervielfältigt: Neue Teile gehören an jedem Exemplar zusammen
+    const twin = a.twin && set.every((i) => i.twin?.of === a.twin!.of && i.twin.n === a.twin!.n) ? a.twin : undefined;
     const next = at(now).map((n) => {
-      const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, near = mine ?? a, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}), ...(near.group ? { group: near.group } : {}), ...(near.locked ? { locked: true as const } : {}) };
+      const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, near = mine ?? a, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}), ...(near.group ? { group: near.group } : {}), ...(near.locked ? { locked: true as const } : {}), ...(mine?.twin ? { twin: mine.twin } : !mine && twin ? { twin: { ...twin, src: `${twin.of}.${n.id}` } } : {}) };
       if (mine && base) for (const k of OWN) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
       return item;
     });

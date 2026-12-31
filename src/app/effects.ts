@@ -29,6 +29,8 @@ float age(float h) {
 /** Dichte an einer Stelle, q in m mit y entlang des Strahls. x: Dichte, y: Hitze */
 vec2 gas(vec3 q, bool fine) {
   float h = q.y; if (h <= .0) return vec2(0.);
+  // Weit neben dem Strahl ist sicher nichts: Das spart den größten Teil der Arbeit
+  if (uKind == 0 && length(q.xz) > .1 + h * .75) return vec2(0.);
   float a = age(h), f = h / uFlow.x; if (a > uLife) return vec2(0.);
   vec3 s = vec3(uSeed, uSeed * 1.7, uSeed * .6);
   if (uKind == 0) {
@@ -40,7 +42,7 @@ vec2 gas(vec3 q, bool fine) {
     float v = smoothstep(0., .5, d) * past.r; return vec2(v, clamp(d * .75 + .25 - .4 * smoothstep(.3, 1.2, f), 0., 1.));
   }
   float wide = uKind == 1 ? .035 + .105 * h + .24 * a : .04 + .15 * h + .13 * a, sc = uKind == 1 ? .34 : .3, run = uKind == 1 ? mix(6., .5, smoothstep(.2, 1.3, a)) : .8;
-  vec3 c = q - uUp * uFlow.w * a * a * .5; vec3 P = vec3(c.x, uKind == 1 ? h - uNow * 3.4 : h - uNow * .7, c.z); float big = noise(P * sc + s), wob = noise(P.zxy * sc * .9 + s.yzx + .4);
+  vec3 c = q - uUp * uFlow.w * a * a * .5; if (length(c.xz) > wide * 3.4 + h * .16) return vec2(0.); vec3 P = vec3(c.x, uKind == 1 ? h - uNow * 3.4 : h - uNow * .7, c.z); float big = noise(P * sc + s), wob = noise(P.zxy * sc * .9 + s.yzx + .4);
   vec2 past = texture(tPast, vec2(a * (1. + (big - .5) * .45) / uLife, .5)).rg; if (past.r < .01) return vec2(0.);
   vec2 p = c.xz + (vec2(big, wob) - .5) * h * .22; float r = wide * (1. + past.g * .45);
   float n = noise(vec3(p.x, P.y * 1.08, p.y) * .95 + s.zxy); if (fine) n = n * .62 + noise(vec3(p.x, P.y * 1.2, p.y) * 2.7 + s) * .38;
@@ -125,7 +127,7 @@ export class Effects {
       const f = d.flow; d.mesh.visible = d.bursts.alive(this.now, f.life); if (!d.mesh.visible) continue;
       const px = d.past.image.data as Uint8Array; for (let i = 0; i < PAST; i++) { const s = d.bursts.at(this.now, ((i + 0.5) / PAST) * f.life, d.kind === "nebel" ? 0.15 : 0.04); px[i * 4] = s.flow * 255; px[i * 4 + 1] = s.front * 255; } d.past.needsUpdate = true;
       const mid = d.at.clone().addScaledVector(d.axis, d.box[1] * 400); d.mesh.renderOrder = -mid.distanceTo(cam);
-      d.u.uNow.value = this.now % 600; d.u.uSteps.value = fine ? 90 : d.kind === "flamme" ? 36 : 40;
+      d.u.uNow.value = this.now % 600; d.u.uSteps.value = fine ? 64 : d.kind === "flamme" ? 36 : 40;
       if (d.kind === "flamme") {
         // Leuchtkraft und Schwerpunkt der brennenden Säule, an zwei Stellen: Das macht das Licht weicher als aus einem Punkt
         d.u.uFlow.value.w = 1.6;

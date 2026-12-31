@@ -13,6 +13,8 @@ export const D_HOLES: Hole[] = [{ t: "c", d: 24 }, { t: "h", x: 9.5, y: -12, d: 
 export interface Connector {
   n: string; s: string; mk?: string; art?: string; type: string; fit: string; fp?: { w: number; h: number; cut: Hole[] } | null; mount?: string;
   b3d?: { front?: { height?: number; flange?: number }; body?: { depth?: number; d?: number; w?: number; h?: number }; rear?: { depth?: number } } | null;
+  /** Rückseite: Anschlussart (löten, schrauben …) oder Gegenstück zum Stecken */
+  sides?: { rear?: { term?: string; face?: string } | null } | null;
 }
 export interface Connectors { types: Record<string, { n: string; s: string; def: string }>; connectors: Record<string, Connector> }
 /** Flansch und Löcher eines Steckers */

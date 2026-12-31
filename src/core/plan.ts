@@ -3,6 +3,7 @@
 
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
+import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
 import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
@@ -175,6 +176,8 @@ export interface Plan {
   assemblies?: Record<string, Assembly>;
   /** Eigene 3D-Dateien (GLB, base64), nach Prüfsumme */
   files?: Record<string, string>;
+  /** Räume innerhalb der Gesamtfläche `room` (src/core/rooms.ts). Ohne Angabe ist die Fläche selbst der Raum */
+  rooms?: Room[];
   /** `source` nimmt später den Raum einer Venue auf: Verweis und 3D-Modell statt nur Länge × Breite × Höhe */
   room: { width: number; depth: number; height: number; source?: { kind: "venue"; ref: string; model?: string } };
   items: Item[];
@@ -227,6 +230,7 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.face !== undefined && !validFace(i.face)) || Object.values(p.assemblies ?? {}).some((a) => a?.items?.some?.((i) => i?.face !== undefined && !validFace(i.face)))) throw new Error("Der Plan enthält ein unlesbares Steckerfeld.");
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
+  if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
   for (const i of p.items) if (i.asm && (typeof i.asm.id !== "string" || typeof i.asm.src !== "string" || !Object.hasOwn(p.assemblies ?? {}, i.asm.of))) throw new Error("Der Plan enthält ein Objekt ohne seine Baugruppe.");

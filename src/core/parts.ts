@@ -1,8 +1,10 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
-import type { Clamp, Dock, Hitch, Joint, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import type { Bay, CaseBody, Clamp, Dock, Hitch, Joint, Kit, Layer, Part, Rail, Vec3 } from "./plan.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
+import { caseBox } from "./make.ts";
+import { HE } from "./rack.ts";
 
 interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string }
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
@@ -11,10 +13,14 @@ export interface Article {
   manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
   /** Rackgeräte haben Höheneinheiten oder einen Anteil der Rackbreite statt eigener Maße */
   rack?: { mount?: string; units?: number | null; fraction?: number | null; width?: number | null; height?: number | null; depth?: number | null } | null;
-  view?: { front?: boolean } | null; rackmanufaktur?: { extra?: { col?: string } | null } | null;
+  view?: { front?: boolean } | null; rackmanufaktur?: { extra?: { col?: string; rail?: string; rear?: string; railMin?: number; railMax?: number; use?: number; body?: CaseBody } | null } | null;
+  /** Zeichenangaben der Einbauteile */
+  part3d?: Kit | null;
+  /** Bauhöhen eines Gehäuses, jede mit eigener Artikelnummer */
+  variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null }[] | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
-  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null };
+  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; innerWidth?: number | null };
   media?: { model?: { file?: string } | null };
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
@@ -37,7 +43,7 @@ export function deckDocks(w: number, h: number, d: number, system: string): Dock
 
 const LAYER: [RegExp, Layer][] = [[/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"]];
 /** Ohne eigenen Platz im Raum: Füße rechnet Vision später aus, Stecker und Kabel gehören nicht in den Plan */
-const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "panel", "hardware", "rail", "accessory", "drawer", "carrier"]);
+const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "hardware", "rail", "accessory"]);
 
 /** Öffnungen in den Podestecken: Darin stecken Füße, Geländerbolzen und Adapter */
 const HOLE = "oeffnung-nivtec";
@@ -45,16 +51,32 @@ const hole = (id: string, x: number, z: number, up: number): Dock => ({ id, syst
 /** Anschlagpunkte (hang) rasten wie andere Punkte ein: `up` hängt an `down`, Drehung um die Hochachse frei in 15°-Schritten */
 const hangDocks = (hang: Hang[]): Dock[] => hang.map((k) => ({ id: k.id, ...(k.part ? { part: k.part } : {}), system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
 
-/** Hat das Teil einen eigenen Platz im Raum? Bolzen, Adapter und Verbinder gehören zum Geländer */
-export const placeable = (a: Article) => !SKIP.has(a.kind) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");
+/** Hat das Teil einen eigenen Platz im Raum? Frontbleche für Bausätze haben keinen, Bolzen, Adapter und Verbinder gehören zum Geländer */
+export const placeable = (a: Article) => (!SKIP.has(a.kind) && !(a.kind === "panel" && a.rack?.mount !== "rack")) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");
+const RACK = new Set(["device19", "device", "panel", "drawer", "carrier"]);
+/** Tiefe ohne Angabe in der Library, wie in der Rack-Manufaktur: Steckerfeld mit Steckern 80 mm, Blende mit 14 mm Abkantung */
+const ASSUMED = (a: Article) => (a.kind === "panel" ? (a.category === "rack/anschlussfelder" ? 80 : 17) : a.kind === "carrier" ? 20 : null);
 /** Außenmaße eines Rackgeräts, gerechnet wie in der Rack-Manufaktur */
 function rackSize(a: Article): (number | null | undefined)[] {
   const r = a.rack, part = r?.fraction ? Math.round(r.fraction * 432) : null;
-  return a.kind !== "device19" && a.kind !== "device" || !r ? [] : r.mount === "rack" ? [482.6, r.units ? Math.round(r.units * 444.5 - 8) / 10 : null, r.depth] : [r.width ?? part, r.height ?? (part ? 41 : null), r.depth];
+  return !RACK.has(a.kind) || !r ? [] : r.mount === "rack" ? [482.6, r.units ? Math.round(r.units * 444.5 - 8) / 10 : null, r.depth || ASSUMED(a)] : [r.width ?? part, r.height ?? (part ? 41 : null), r.depth];
+}
+
+/** Gehäuse: jede Bauhöhe ist ein eigenes Teil, Kennung `artikel@HE` */
+export function casesOf(a: Article): { part: Part; no?: string }[] {
+  if (a.kind !== "case") return [];
+  const x = a.rackmanufaktur?.extra ?? {}, body = x.body;
+  return (a.variants ?? []).flatMap((o) => {
+    const he = o.units, use = o.usableDepth ?? x.use, size = o.dimensions?.replace(/ca\.|mm.*$/g, "").split("×").map((s) => parseFloat(s)); if (!he || !use || size?.length !== 3 || !size.every((s) => s > 0)) return [];
+    const H = he * HE, feet = body?.castor ? body.castor + 2 : 8, round = (k: number) => Math.round(k * 10) / 10;
+    const box = body ? { min: [-body.w / 2, round(-body.pad - feet), body.front - body.d] as Vec3, max: [body.w / 2, round(H + body.pad), body.front] as Vec3 } : caseBox(size[0], size[1], size[2], he, use);
+    const bay: Bay = { he, use, rear: x.rear === "std" ? "serie" : x.rear === "none" ? "keine" : "optional", ...(x.railMin ? { min: x.railMin } : {}), ...(x.railMax ? { max: x.railMax } : {}), ...(x.rail === "rss" || x.rail === "alu" ? { free: true as const } : {}), ...(body ? { body } : {}) };
+    return [{ part: { id: `${a.id}@${he}`, name: `${a.name}, ${he} HE`, layer: "racks" as const, size: body ? [body.w, round(H + 2 * body.pad + feet), body.d] as Vec3 : size as Vec3, docks: [], rails: [], origin: "bottom" as const, box, bay, source: "library" as const }, ...(o.partNumber ? { no: o.partNumber } : {}) }];
+  });
 }
 
 export function fromArticle(a: Article): Part | null {
-  if (!placeable(a)) return null;
+  if (!placeable(a) || a.kind === "case") return null;
   // Fehlen Maße, zählt die Ausdehnung des 3D-Modells
   const b = BOUNDS[a.id], rack = rackSize(a), [w, h, d] = (["w", "h", "d"] as const).map((k, i) => a.dimensions?.[k] || rack[i] || (b ? Math.max(1, b[i + 3] - b[i]) : 0));
   if (!w || !h || !d) return null;
@@ -66,15 +88,19 @@ export function fromArticle(a: Article): Part | null {
   // Bewegung übernimmt Vision bei Teilen mit Klammern: Aussteifungen, Planenträger, Schwenkbügel. Ketten, Schwanenhälse und Kugelgelenke folgen
   const motion = a.clamps?.length && !a.strands?.length && a.motion?.every((j) => (j.type === "slide" || j.type === "hinge") && !j.drive)
     ? a.motion.map(({ id, name, type, parent, origin, axis, min, max, step, zero }) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint) : null;
+  const slide = a.kind === "drawer" && a.motion?.length === 1 && a.motion[0].type === "slide" ? a.motion.map(({ id, name, origin, axis, min, max }): Joint => ({ id, name, type: "slide", origin, axis, min, max })) : null;
+  const holes = /^panel_d(\d+)/.exec(a.id), inner = a.specs?.innerWidth ?? 440;
+  // Die 1-HE-Wanne hat in der Library noch keine Zeichenangaben, die Form kennt parts3d.js
+  const kit: Kit | null = a.kind === "carrier" && a.id === "tray1" ? { kind: "shelf", he: 1, shelf: "ah_1u" } : RACK.has(a.kind) && a.part3d ? a.part3d : null;
   const hitches = a.hitches?.map((k): Hitch => ({ id: k.id, name: k.name, ...(k.loadKg ? { loadKg: k.loadKg } : {}), clamps: k.clamps ?? [], docks: hangDocks(k.hang) }));
   const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
   return {
     id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
-    ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
-    ...(a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}),
+    ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
+    ...(a.rack && !a.rack.depth && (a.kind === "carrier" || a.category === "rack/anschlussfelder") ? { info: `Einbautiefe ${d} mm angenommen` } : a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ?? slide ? { motion: (motion ?? slide)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}),
     origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

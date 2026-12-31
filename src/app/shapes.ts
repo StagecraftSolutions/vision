@@ -1,7 +1,7 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { made } from "./made.ts";
+import { holes, made } from "./made.ts";
 import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
 import { colour, optics, panTilt, settings } from "../core/light.ts";
@@ -70,9 +70,7 @@ function speaker(p: Part): Group {
 /** Rackgerät: Frontplatte mit der Ansicht aus der Library, dahinter das schmalere Gehäuse */
 export function device(p: Part, front: Texture): Group {
   const g = new Group(), [w, h, d] = p.size, rack = w > 480, plate = rack ? 3 : d, face = new MeshStandardMaterial({ map: front, roughness: 0.7 }), y = h / 2;
-  // Die Live-Ansicht kennt noch keine Bilder auf Flächen. Sie überspringt Material in Listen und zeigt dort die schlichte Front
-  const print = new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6); print.addGroup(0, Infinity, 0);
-  g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), CASE), new Mesh(print, [face]));
+  g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), CASE), new Mesh(new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6), face));
   if (rack) g.add(new Mesh(new BoxGeometry(w - 32, h - 1.2, d - plate).translate(0, y, -plate / 2), CASE));
   return g;
 }
@@ -80,6 +78,7 @@ export function device(p: Part, front: Texture): Group {
 /** Baut die Form eines Teils um seinen Ursprung, Maße in mm */
 export function shape(p: Part): Group {
   if (p.make?.kind === "blende") return made(p.make);
+  if (p.model && "holes" in p.model) { const g = holes(p.model.holes); g.position.z = p.size[2] / 2 - 1; return g; }
   const g = new Group(), [w, h, d] = p.size, m = p.model && "shape" in p.model ? p.model : null, e = extent(p);
   const truss = !m && p.docks.length > 1 && p.docks[0].system.startsWith("truss-") && h === 290 && d === 290;   // Library-Traverse, solange ihr Modell fehlt
   if (m?.shape === "truss" || (truss && w !== 290)) g.add(new Mesh(mergeGeometries(trussRun(-w / 2, w / 2)), ALU));

@@ -40,6 +40,24 @@ export const LAYERS: Record<Layer, string> = {
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
 export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
 
+/** Maße eines ProCase-Gehäuses für die Zeichnung aus der Rack-Manufaktur (public/assets/case3d.js) */
+export interface CaseBody { style: string; w: number; d: number; pad: number; front: number; castor?: number; wheel?: number; dolly?: unknown }
+/** Einbauraum eines Rackgehäuses. Ursprung des Teils: Mitte der 19-Zoll-Öffnung, Unterkante, Ebene der vorderen Schiene */
+export interface Bay {
+  he: number;
+  /** nutzbare Tiefe ab vorderer Schiene in mm */
+  use: number;
+  /** hintere Schiene: keine, als Zubehör oder ab Werk eingebaut */
+  rear: "keine" | "optional" | "serie";
+  /** Verstellbereich der hinteren Schiene in mm ab vorderer Schiene */
+  min?: number; max?: number;
+  /** Schienen ohne festes Lochraster, Einbau stufenlos */
+  free?: true;
+  body?: CaseBody;
+}
+/** Zeichnung der Einbauteile aus der Rack-Manufaktur (public/assets/parts3d.js) */
+export interface Kit { kind: string; he: number; dw?: string; shelf?: string }
+
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
   id: string;
@@ -56,7 +74,11 @@ export interface Part {
   motion?: Joint[];
   hitches?: Hitch[];
   /** Modell aus der Library (Dateiname), eigene 3D-Datei (Schlüssel in `Plan.files`), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
-  model?: { file: string } | { own: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
+  model?: { file: string } | { own: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean } | { kit: Kit } | { holes: [number, number] };
+  /** Rackgehäuse: hier lassen sich Teile mit 19-Zoll-Front einbauen */
+  bay?: Bay;
+  /** Einbauteil mit besonderer Rolle: Blenden dürfen vor einer Wanne sitzen, auf Wannen stehen Geräte (`inner` = Innenbreite) */
+  rack?: { role: "blende" | "wanne"; inner?: number };
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
@@ -95,6 +117,8 @@ export interface Item {
   joints?: Record<string, number>;
   /** Gewählte Anschlagart */
   hitch?: string;
+  /** Rackgehäuse: Abstand der hinteren Schiene in mm ab der vorderen, 0 = ohne. Ohne Angabe gilt der Zustand ab Werk */
+  rail?: number;
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
   asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
@@ -146,6 +170,7 @@ export const emptyPlan = (name = "Neuer Plan"): Plan => ({
   room: { width: 14000, depth: 10000, height: 6000 }, items: [], parts: {},
 });
 
+const validBay = (b: Bay) => !!b && [b.he, b.use].every((x) => Number.isFinite(x) && x > 0) && b.he <= 100 && ["keine", "optional", "serie"].includes(b.rear) && [b.min, b.max].every((x) => x === undefined || Number.isFinite(x));
 const isVec = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x));
 
 /** Liest eine Plandatei. Wirft mit verständlichem Text, wenn sie nicht passt. */
@@ -163,6 +188,8 @@ export function readPlan(text: string): Plan {
   if ((p.level !== undefined && p.level !== "komponente" && p.level !== "baugruppe") || (p.kind !== undefined && !Object.hasOwn(KINDS, p.kind))) throw new Error("Die Datei hat eine unbekannte Ebene.");
   if (p.level === "komponente" && (p.items.length !== 1 || !p.parts[p.items[0].part].make)) throw new Error("Die Komponente ist unvollständig.");
   for (const x of Object.values(p.parts)) if (x.make !== undefined && !validMake(x.make)) throw new Error("Der Plan enthält eine unlesbare eigene Komponente.");
+  for (const x of Object.values(p.parts)) if (x.bay !== undefined && !validBay(x.bay)) throw new Error("Der Plan enthält ein unlesbares Rackgehäuse.");
+  if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
   for (const i of p.items) if (i.asm && (typeof i.asm.id !== "string" || typeof i.asm.src !== "string" || !Object.hasOwn(p.assemblies ?? {}, i.asm.of))) throw new Error("Der Plan enthält ein Objekt ohne seine Baugruppe.");
@@ -189,7 +216,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", make: "Aufbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

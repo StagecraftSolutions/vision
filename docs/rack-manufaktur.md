@@ -19,8 +19,8 @@ ausdrücklicher Freigabe.
 | | Schritt | Stand |
 |---|---|---|
 | 1 | Ebenen Raum, Design, Baugruppe, Komponente, jede mit eigenem Editor. Baugruppen speichern, einsetzen, per Knopf aktualisieren (#34). Rackblende mit Ausschnitten, Kasten, GLB-Datei (#35) | da |
-| 2 | Rack bauen: Gehäuse aus der Library, Einbau im HE-Raster vorn und hinten, Kollisionen in der Tiefe, Blenden, Böden, Schubladen | als Nächstes |
-| 3 | Rack-Projekte aus Datei und Ordner laden (#21, #46), ohne die Originale zu ändern | |
+| 2 | Rack bauen: Gehäuse aus der Library, Einbau im HE-Raster vorn und hinten, Kollisionen in der Tiefe, Blenden, Böden, Schubladen | da |
+| 3 | Rack-Projekte aus Datei und Ordner laden (#21, #46), ohne die Originale zu ändern | als Nächstes |
 | 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF | |
 | 5 | Verkabelung im Rack | |
 | 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage | |
@@ -28,7 +28,28 @@ ausdrücklicher Freigabe.
 
 Die Kabelplanung für die ganze Veranstaltung ist davon getrennt (#51).
 
+## Rack bauen
+
+Links „Baugruppen“, „Neues Rack“: Gehäuse, Höhe und hintere Schiene wählen. Danach Teile hinzufügen, sie setzen sich von
+oben auf den nächsten freien Platz.
+
+- **Einbauen:** Ziehen rastet auf halbe HE. Wer von hinten auf das Rack schaut, baut hinten ein. Rechts stehen HE und Seite,
+  Pfeil hoch und runter schiebt weiter, R wechselt zwischen vorn und hinten. HE 1 ist oben.
+- **Wannen:** Geräte ohne Rackbreite stellen sich auf eine Rackwanne, nebeneinander und vorn bündig.
+- **Gehäuse:** Form, Höhe und hintere Schiene lassen sich später ändern, der Inhalt behält seinen Platz von oben. Eigene
+  Gehäuse gehen unter „Komponenten“, „Rackgehäuse nach Maß“.
+- **Meldungen:** doppelt belegte HE, Zusammenstoß von vorn und hinten mit fehlenden mm, Teile tiefer als das Gehäuse,
+  über die Höhe hinaus, neben dem Lochraster, Schiene außerhalb ihres Bereichs. Ein Klick wählt die Teile aus.
+- **Annahmen:** Steckerfelder ohne Tiefe in der Library zählen 80 mm. Bei Gehäusen ohne Zeichenmaße (Thon, eigene) sitzt die
+  Öffnung mittig, vor der Schiene liegt die Hälfte der übrigen Tiefe. Gehäusegewichte fehlen in der Library, die Summe
+  nennt die Zahl der Teile ohne Gewicht.
+- **Noch offen gegenüber der Rack-Manufaktur:** Deckel, Rollenbrett, Geräte in Schubladen, freie Texte auf Beschriftungsblenden.
+
 ## Format
+
+- Rackgehäuse tragen `Part.bay` (HE, nutzbare Tiefe, hintere Schiene). Jede Bauhöhe ist ein eigenes Teil (`artikel@HE`) mit
+  eigener Artikelnummer. `Item.rail` hält den Abstand der hinteren Schiene.
+- Platz und Seite im Rack werden aus der Lage gerechnet und nicht gespeichert (`src/core/rack.ts`).
 
 - Design, Baugruppe und Komponente nutzen dasselbe Format (`Plan`, `src/core/plan.ts`). `level` nennt die Ebene, ohne Angabe
   ist es ein Design. Eine Komponente ist ein Dokument mit genau einem Teil, ihre Angaben stehen in `Part.make`.

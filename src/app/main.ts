@@ -7,6 +7,8 @@ import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { hitchOf } from "../core/joints.ts";
 import { attach, follow, moved, type Pose } from "../core/snap.ts";
+import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
+import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
 import { $, h, type Child } from "./dom.ts";
 import { fromBase64, readModel } from "./own.ts";
@@ -23,7 +25,7 @@ let undo: string[] = [], redo: string[] = [];
 /** Eigene Komponenten und Baugruppen; was gerade im eigenen Editor offen ist, liegt über dem Design in `trail` */
 let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[] }[] = [];
 
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
 const viewer = new Viewer($("stage"), source, {
   open(id) { return openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { sel = plan.level === "komponente" ? [] : whole(ids, activeItems(plan)); show(); },
@@ -82,7 +84,7 @@ function openAssembly(of: string) { const d = docs.find((x) => x.id === of && x.
 function openComponent(p: Part) {
   const d = docs.find((x) => x.level === "komponente" && partOf(x).id === p.id); if (d) { void enter(d); return; }
   // Datei der Komponente fehlt hier: aus dem Stand im Plan wiederherstellen
-  const c = component(p.name, p.make!.kind === "blende" ? "rack" : "sonstiges", p.layer, p.make!); c.id = p.id.replace(/^eigen_/, ""); c.parts = { [p.id]: structuredClone(p) }; c.items[0].part = p.id; c.files = plan.files; void enter(slim(c), true);
+  const c = component(p.name, p.make!.kind === "blende" || p.make!.kind === "gehaeuse" ? "rack" : "sonstiges", p.layer, p.make!); c.id = p.id.replace(/^eigen_/, ""); c.parts = { [p.id]: structuredClone(p) }; c.items[0].part = p.id; c.files = plan.files; void enter(slim(c), true);
 }
 function openItem(i?: Item): boolean {
   if (!i || plan.level === "komponente") return false;
@@ -105,11 +107,18 @@ const shelfOn = {
   edit: (d: Plan) => void enter(d), insert: put,
   async copy(d: Plan) { const c = renew(d); c.name += " (Kopie)"; if (c.level === "komponente") partOf(c).name = c.name; c.updated = new Date().toISOString(); try { await store.save(c); await reload(); } catch (e) { fail("Kopieren", e); } },
   async remove(d: Plan) { try { await store.remove(d.id); await reload(); } catch (e) { fail("Löschen", e); } },
+  rack: () => { frame("Neues Rack", ...newRack(housings(), (name, part, rail) => {
+    const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind: "rack", parts: { [part.id]: structuredClone(part) }, items: [{ id: newId(), part: part.id, pos: [0, stand(part), 0], rot: [0, 0, 0, 1], ...(rail ? { rail } : {}) }] };
+    dialog.close(); void enter(doc, true);
+  })); },
+  housing: () => void enter(component("Neues Rackgehäuse", "rack", "racks", { kind: "gehaeuse", he: 6, w: 550, d: 600, pad: 30, use: 450, rear: "optional", free: true }), true),
   assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
   panel: () => void enter(component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }), true),
   box: () => void enter(component("Neuer Kasten", filter || "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 400] }), true),
   async model(f: File) { try { const { make, data } = await readModel(f), c = component(f.name.replace(/\.glb$/i, ""), filter || "sonstiges", "sonstiges", make); c.files = { [make.file]: data }; await enter(c, true); } catch (e) { fail("3D-Datei", e); } },
 };
+/** Gehäuse aus der Library und eigene */
+const housings = () => [...lib.parts.values()].filter((p) => p.bay);
 /** Fragt nach Name und Art und macht aus der Auswahl eine Baugruppe */
 function saveAssembly() {
   const items = chosen(), inner = items.some((i) => i.asm), name = h("input", { id: "asm-name", value: "", placeholder: "z. B. Licht-Rack oder Front-Truss", "aria-label": "Name der Baugruppe" }), kind = h("select", { id: "asm-kind" }, ...kinds("sonstiges"));
@@ -140,7 +149,14 @@ function add(list: { part: Part; count: number }[]) {
   if (made.length > 1) say(`${made.length} Teile hinzugefügt`);
 }
 function place(part: Part, near: (string | undefined)[]): Item {
-  const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] };
+  const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, all = activeItems(plan), first = near.map((id) => all.find((i) => i.id === id)).find((i) => i);
+  if (units(part)) {   // in das Rack, an dem gerade gearbeitet wird, sonst in das einzige im Plan
+    const list = cases(all, plan.parts), at = first && slotOf(first, all, plan.parts), c = at?.case ?? list.find((x) => x === first) ?? (list.length === 1 ? list[0] : undefined), side = at?.side ?? "vorn", other = side === "vorn" ? "hinten" : "vorn", pose = c && nextSlot(part, c, all, plan.parts, side), turned = c && !pose && nextSlot(part, c, all, plan.parts, other);
+    if (pose) return Object.assign(item, pose); if (turned) { say(`${side === "vorn" ? "Vorn" : "Hinten"} ist kein Platz mehr, „${part.name}“ sitzt ${other}`); return Object.assign(item, turned); }
+    if (c) say(`Im Rack ist kein Platz mehr für „${part.name}“, es steht daneben`);
+  } else for (const t of [...(first ? [first, ...all.filter((x) => onTray(first, x, plan.parts))] : []), ...all]) {
+    const pose = !t.locked && trayPlace({ ...item, pos: t.pos, rot: t.rot }, t, all, plan.parts, -FRONT); if (pose) return Object.assign(item, pose);
+  }
   for (const id of near) { const at = plan.items.find((i) => i.id === id), pose = at && attach(item, at, activeItems(plan), plan.parts); if (pose) return Object.assign(item, pose); }
   // frei stehend neben dem, was schon da ist
   const reach = (i: Item, k: 0 | 2) => { const p = plan.parts[i.part].size, side = Math.abs(i.rot[1]) > 0.38 && Math.abs(i.rot[1]) < 0.93 ? 2 - k : k; return (p[side] + part.size[k]) / 2 - 1; };
@@ -153,6 +169,10 @@ function place(part: Part, near: (string | undefined)[]): Item {
 let said = 0;
 /** Kurze Meldung über der Zeichenfläche */
 function say(t: string) { $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
+/** Auswahl samt dem Inhalt von Gehäusen und Wannen: was beim Bewegen und Kopieren mitgeht */
+const loaded = () => { const c = chosen(); return [...c, ...cargo(c.map((i) => i.id), activeItems(plan), plan.parts)]; };
+/** Das eine ausgewählte Teil, wenn es im Rack eingebaut ist */
+const mounted = (): Slot | null => { const c = chosen(); return c.length === 1 ? slotOf(c[0], activeItems(plan), plan.parts) : null; };
 const chosen = () => activeItems(plan).filter((i) => sel.includes(i.id));
 /** Gesperrtes bleibt stehen. Ergebnis: ob die Änderung unterbleiben muss */
 function held(items: Item[]): boolean {
@@ -161,11 +181,15 @@ function held(items: Item[]): boolean {
 }
 function apply(poses: Map<string, Pose>) { if (plan.level === "komponente") { show(); return; } if (held(plan.items.filter((i) => poses.has(i.id)))) return; edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
 function rotate(axis: Vector3, deg: number) {
-  const items = chosen(); if (!items.length) return;
-  const c = viewer.pivot(items);
+  const items = loaded(); if (!items.length) return;
+  const c = viewer.pivot(chosen());
   apply(moved(items, Viewer.turn(axis, deg), c, c));
 }
-function shift(d: Vec3) { const c = new Vector3(), items = chosen(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
+/** Wechselt ein eingebautes Teil zwischen vorn und hinten */
+function turnOver(s: Slot) { if (held([s.item])) return; const had = railOf(s.case, plan.parts[s.case.part].bay!) !== null; let ok = false; edit(() => { ok = moveTo(s, s.side === "vorn" ? "hinten" : "vorn", s.u, activeItems(plan), plan.parts); }); say(ok ? had ? `Jetzt ${s.side === "vorn" ? "hinten" : "vorn"} eingebaut` : "Hinten eingebaut, hintere Schiene ergänzt" : "Dieses Gehäuse hat hinten keine Schiene"); }
+/** Schiebt ein eingebautes Teil auf den nächsten freien Platz */
+function hop(s: Slot, up: boolean, by: number) { if (held([s.item])) return; const items = activeItems(plan), u = stepTo(s, up, by, items, plan.parts); if (u === null) say(up ? "Darüber ist kein Platz" : "Darunter ist kein Platz"); else edit(() => { moveTo(s, s.side, u, items, plan.parts); }); }
+function shift(d: Vec3) { const c = new Vector3(), items = loaded(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
 /** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
 function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
   const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
@@ -190,7 +214,11 @@ function remove() {
   if (gone.size) edit(() => { plan.items = plan.items.filter((i) => !gone.has(i.id)); sel = kept.map((i) => i.id); });
   if (kept.length) say(kept.length === 1 ? "Ein gesperrtes Teil bleibt stehen" : `${kept.length} gesperrte Teile bleiben stehen`);
 }
-function duplicate() { const copy = copies(chosen(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
+function duplicate() {
+  const s = mounted(), next = s && nextSlot(s.part, s.case, activeItems(plan), plan.parts, s.side);
+  if (next && !cargo([s.item.id], activeItems(plan), plan.parts).length) { const c = { ...copies([s.item], [0, 0, 0])[0], ...next }; edit(() => { plan.items.push(c); sel = [c.id]; }); return; }
+  const copy = copies(loaded(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); });
+}
 /** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
 function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
 function ungroup() { const ids = new Set(chosen().filter((i) => i.group).map((i) => i.group)); if (ids.size) edit(() => { for (const i of plan.items) if (ids.has(i.group)) delete i.group; }); }
@@ -252,6 +280,7 @@ const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hi
   return one ? `Passende Teile rasten an „${plan.parts[one.part].name}“ ein.` : "Mehrere Teile auf einmal wählen, die Menge steht rechts in der Zeile.";
 } });
 /** Kurzwege in die Ordner, mit denen eine Bühne meistens anfängt */
+const RACK_AREAS = [["rack", "rack", "Rackteile"], ["audio", "audio", "Audio"], ["funk", "funk", "Funk"], ["netzwerk", "netzwerk", "Netzwerk"], ["strom", "strom", "Strom"], ["video", "video", "Video"]] as const;
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() {
   if (viewer.view === "live") { $("left").replaceChildren(...lampList(ctx).filter((c): c is Node => c instanceof Node)); return; }
@@ -270,9 +299,9 @@ function partsList(): HTMLElement[] {
   const text = { laden: "Library wird geladen …", aktuell: `Library-Stand ${lib.commit}${lib.date ? ` vom ${new Date(lib.date).toLocaleDateString("de")}` : ""}`, gemerkt: `Library nicht erreichbar, gemerkter Stand ${lib.commit}`, fehlt: "Library nicht erreichbar. Beispielteile gehen trotzdem." }[lib.state];
   const used = materials(plan).flatMap((g) => g.rows).reduce((m, r) => m.set(r.part.id, { part: r.part, count: (m.get(r.part.id)?.count ?? 0) + r.count }), new Map<string, { part: Part; count: number }>());
   return [h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
-    h("div", { className: "areas" }, ...AREAS.map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
+    h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
     ...(updates() ?? []),
-    h("h2", {}, "Schon im Plan"), used.size ? h("p", { className: "muted" }, "Klick setzt noch eins dazu, an das ausgewählte Teil, wenn es passt.") : h("p", { className: "muted" }, "Noch nichts. Fang mit Podesten oder Traversen an."),
+    h("h2", {}, "Schon im Plan"), used.size ? h("p", { className: "muted" }, "Klick setzt noch eins dazu, an das ausgewählte Teil, wenn es passt.") : h("p", { className: "muted" }, plan.level && plan.kind === "rack" ? "Noch nichts. Fang mit einem Gehäuse an." : "Noch nichts. Fang mit Podesten oder Traversen an."),
     ...[...used.values()].map(({ part, count }) => h("button", { className: "part", title: "Noch eins in den Plan setzen", onclick: () => add([{ part, count: 1 }]) }, h("span", {}, part.name), h("small", {}, count))),
     h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen"))];
 }
@@ -307,7 +336,8 @@ function right() {
     const key = (document.activeElement as HTMLElement | null)?.dataset.key; $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
     const again = key && [...$("right").querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); } return;
   }
-  const asm = only(items);
+  const asm = only(items), slot = mounted(), act = activeItems(plan);
+  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openAssembly(asm.of) }, "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
@@ -316,13 +346,14 @@ function right() {
     if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (fixed) { /* keine Lage zum Ändern */ }
+    else if (slot) out.push(...slotPanel(rackCtx, slot));
     else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
     if (one && !fixed) out.push(...stance(one, p!));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
-    if (!fixed) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
+    if (!fixed && !slot) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
@@ -331,7 +362,10 @@ function right() {
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
   } else out.push(...(plan.level || area === "raum" ? [] : [h("h2", {}, "Raum"), roomFields()]),
     h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene oder öffnet Baugruppen und eigene Komponenten, Umschalt wählt dazu. Rechtsklick öffnet das Menü, Escape hebt die Auswahl auf."));
-  const mats = materials(plan);
+  // In der Baugruppe immer das Rack zeigen, im Design nur, wenn etwas davon ausgewählt ist
+  const own = cases(act, plan.parts), rack = slot?.case ?? own.find((c) => sel.includes(c.id)) ?? act.filter((t) => sel.length === 1 && act.some((i) => i.id === sel[0] && onTray(i, t, plan.parts))).map((t) => slotOf(t, act, plan.parts)?.case)[0] ?? (plan.level ? own[0] : undefined);
+  if (rack && !(asm && items.length > 1)) out.push(...rackPanel(rackCtx, rack));
+  const mats = materials(plan), rails = own.filter((c) => plan.parts[c.part].bay!.rear === "optional" && railOf(c, plan.parts[c.part].bay!) !== null).length;
   const stand = feet(activeItems(plan), plan.parts), heights = new Map<number, number>();
   for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
   // Wie viele Podeste 4, 2 oder 1 Fuß bekommen
@@ -342,7 +376,7 @@ function right() {
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
   out.push(h("h2", {}, "Material ", h("small", {}, `${activeItems(plan).length} Teile`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
-    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
+    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
@@ -418,7 +452,7 @@ addEventListener("keydown", (e) => {
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
   const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
   if (plan.level === "komponente" && !v && k !== "f") return;
-  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (go[k] && sel.length) shift(go[k]); else return;
+  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r" && mounted()) turnOver(mounted()!); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (mounted() && go[k]) { if (/up|down/.test(k)) hop(mounted()!, k.endsWith("up"), e.shiftKey ? 1 : 0.5); } else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");

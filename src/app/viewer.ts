@@ -11,6 +11,8 @@ import { onTube, points, tubes, type Point } from "../core/points.ts";
 import { feet } from "../core/feet.ts";
 import { hitchBox, hitchOf, jointMatrix } from "../core/joints.ts";
 import { connected, findSnap, freeDocks, moved, type Pose } from "../core/snap.ts";
+import { cargo, number, railOf, slotOf } from "../core/rack.ts";
+import { drawnCase, drawnKit, plainCase } from "./kit.ts";
 import { frontTexture } from "./front.ts";
 import { parseGlb } from "./own.ts";
 import { AXES, type Axis, Gizmo, type Handle } from "./gizmo.ts";
@@ -52,7 +54,7 @@ export interface ViewerEvents {
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
 
 export class Viewer {
   view: View = "3d";
@@ -126,6 +128,8 @@ export class Viewer {
     if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); }
     if (fit) this.fit(); this.style(); this.draw();
   }
+  /** Kleinster gezeigter Ausschnitt: Komponenten und Racks dürfen das Bild füllen */
+  private small(a: number, b: number) { return this.plan.level === "komponente" ? a : this.plan.level && this.plan.kind === "rack" ? a * 3 : b; }
   /** Zeigt Aufbau und Raum passend im Bild */
   fit() {
     const b = new Box3(), one = new Box3();
@@ -136,11 +140,11 @@ export class Viewer {
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
     if (this.view === "live") return this.seat(b);
     if (this.view === "3d") {
-      const d = Math.max(s.y, Math.max(s.x, s.z) / asp, this.plan.level === "komponente" ? 200 : 1500) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
+      const d = Math.max(s.y, Math.max(s.x, s.z) / asp, this.small(200, 1500)) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
       this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
     } else {
       const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "vorn" ? [s.x, s.y] : [s.z, s.y];
-      const half = Math.max(h, w / asp, this.plan.level === "komponente" ? 100 : 1000) * 0.6;
+      const half = Math.max(h, w / asp, this.small(100, 1000)) * 0.6;
       this.ortho.top = half; this.ortho.bottom = -half; this.ortho.zoom = 1; this.ortho.position.copy(c).addScaledVector(look, -FAR); this.c2!.target.copy(c); this.resize(); this.c2!.update();
     }
     this.draw();
@@ -193,14 +197,14 @@ export class Viewer {
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
     const on = new Set(activeItems(plan).map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
     for (const i of plan.items) {
-      const part = plan.parts[i.part], text = texts.get(i.part)! + (i.finish ?? ""); let o = this.objs.get(i.id);
+      const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass; let o = this.objs.get(i.id);
       if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
-      if (!o) { o = this.build(part, i.finish); o.userData = { id: i.id, part, key: text }; this.objs.set(i.id, o); this.scene.add(o); }
+      if (!o) { o = this.build(part, i.finish, rail, glass); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
     this.feet(); this.refresh();
   }
-  private refresh() { if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
+  private refresh(o?: Group) { o?.updateMatrixWorld(true); if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
   private active() { return activeItems(this.plan); }
   /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */
   private feet() {
@@ -216,7 +220,7 @@ export class Viewer {
   /** Stellt bewegliche Teile und die Anschlagart im Modell ein. Nicht gewählte Anschlagarten werden ausgehängt */
   private stance(o: Group) {
     const part = o.userData.part as Part | undefined, i = o.userData.stance as Pick<Item, "joints" | "hitch"> | undefined; if (!part || !i) return;
-    for (const j of part.motion ?? []) { const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, i.joints?.[j.id] ?? 0).decompose(n.position, n.quaternion, n.scale); n.position.divideScalar(1000); } }
+    for (const j of part.motion ?? []) { const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, i.joints?.[j.id] ?? 0).decompose(n.position, n.quaternion, n.scale); if (!n.userData.mm) n.position.divideScalar(1000); } }
     if (!part.hitches) return;
     let all = o.userData.hitches as [Object3D, Object3D][] | undefined;
     if (!all) { all = []; o.traverse((n) => { if (n.userData.hitch) all!.push([n, n.parent!]); }); if (!all.length) return; o.userData.hitches = all; }
@@ -227,15 +231,17 @@ export class Viewer {
     o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
     aimLamp(o, part, i, this.beams);
   }
-  private build(part: Part, finish?: string): Group {
-    const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
+  private build(part: Part, finish?: string, rail: number | null = null, glass = false): Group {
+    const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
-    if (m && "file" in m) void this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
-    if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
+    if (m && "file" in m) void this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(o); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(o); } });
+    const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl()) : part.bay?.body ? drawnCase(part, rail, glass) : null;
+    void drawn?.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.refresh(o); } }); o.userData.drawn = drawn;
     return o;
   }
   /** Fertiges Teil für ein Vorschaubild */
-  async object(part: Part): Promise<Group> { const o = this.build(part); o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); if (part.model && "own" in part.model) await this.model(part.model.own, true); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
+  async object(part: Part): Promise<Group> { const o = this.build(part); await o.userData.drawn; o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); if (part.model && "own" in part.model) await this.model(part.model.own, true); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
   private model(file: string, own = false) {
     let p = this.models.get(file);
     if (!p) { p = (own ? Promise.resolve().then(() => { const d = this.src.ownData(file); if (!d) throw new Error("fehlt"); return parseGlb(d); }) : new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; })).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
@@ -259,6 +265,8 @@ export class Viewer {
     if (!items.length || items.some((i) => i.locked)) return;
     this.gizmo.visible = true; this.gizmo.position.copy(this.pivot(items)); this.gizmo.quaternion.set(...(this.local && items.length === 1 ? items[0].rot : [0, 0, 0, 1] as Item["rot"]));
   }
+  /** Auswahl samt dem Inhalt von Gehäusen und Wannen */
+  private loaded() { const c = this.chosen(); return [...c, ...cargo(c.map((i) => i.id), this.active(), this.plan.parts)]; }
   private chosen() { return this.active().filter((i) => this.sel.has(i.id) && !this.hidden.has(this.plan.parts[i.part].layer)); }
   /** Dreh- und Griffpunkt: bei einem Teil sein Ursprung (zum Beispiel die Rohrmitte einer Klammer), sonst die Mitte */
   pivot(items = this.chosen()): Vector3 {
@@ -352,7 +360,7 @@ export class Viewer {
   /** Lagen der Auswahl, wenn der gewählte Punkt auf dem Ziel liegt */
   private taskPoses(): Map<string, Pose> | null {
     const t = this.task; if (t?.step !== 2 || !t.near) return null;
-    const d = t.near.at.clone().sub(t.from!.at); return new Map(this.chosen().map((i) => [i.id, { pos: i.pos.map((x, k) => Math.round((x + d.getComponent(k)) * 100) / 100) as Vec3, rot: i.rot }]));
+    const d = t.near.at.clone().sub(t.from!.at); return new Map(this.loaded().map((i) => [i.id, { pos: i.pos.map((x, k) => Math.round((x + d.getComponent(k)) * 100) / 100) as Vec3, rot: i.rot }]));
   }
   private overTask(ray: Raycaster, over: string | null, x: number, y: number) {
     const t = this.task!, r = this.renderer.domElement.getBoundingClientRect(), best: { p: Point; score: number }[] = [], seen = new Vector3();
@@ -364,7 +372,7 @@ export class Viewer {
     best.sort((a, b) => a.score - b.score); t.near = best[0]?.p;
     const name = t.near && this.plan.parts[this.plan.items.find((k) => k.id === t.near!.item)!.part].name;
     this.on.hint(t.near ? `${t.near.name}, ${name}${t.step === 1 ? "" : `, Höhe ${metres(t.near.at.y)}`}` : t.step === 1 ? "Punkt am ausgewählten Teil anklicken. Escape bricht ab" : "Zielpunkt an einem anderen Teil anklicken. Escape bricht ab");
-    const poses = this.taskPoses(); for (const k of this.chosen()) this.pose(this.objs.get(k.id)!, { ...k, ...poses?.get(k.id) }, this.plan.parts[k.part]);
+    const poses = this.taskPoses(); for (const k of this.loaded()) this.pose(this.objs.get(k.id)!, { ...k, ...poses?.get(k.id) }, this.plan.parts[k.part]);
     this.trail(false); this.showTask(); this.draw();
   }
   /** Verbindungspunkte anderer Teile erscheinen erst in der Nähe des Zeigers */
@@ -382,8 +390,8 @@ export class Viewer {
     /** `held`: laufender Griff auf ein Teil oder einen Pfeil, Bogen oder eine Fläche. `only`: mit X, Y oder Z auf eine Achse beschränkt */
     let held: { grip: Handle | null; at: Vector3; pivot: Vector3; ray: Ray } | null = null, only: Axis | null = null, base: Item[] = [], poses: Map<string, Pose> | null = null, downAt = [0, 0], hitId: string | null = null, active = false, wasSelected = false, lastMove: PointerEvent | null = null, stuck = false, still = false;
     const aim = (e: PointerEvent | MouseEvent) => { const r = el.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, this.cam); };
-    /** Durch die Dachplane greift man hindurch, wenn dahinter etwas liegt */
-    const pick = () => { let roof: { id: string; at: Vector3 } | null = null; for (const h of ray.intersectObjects([...this.objs.values()].filter((o) => o.visible), true)) for (let o: Object3D | null = h.object; o; o = o.parent) if (o.userData.id) { const x = { id: o.userData.id as string, at: h.point }; if (o.userData.part.layer !== "dach") return x; roof ??= x; break; } return roof; };
+    /** Durch die Dachplane und durchsichtige Gehäuse greift man hindurch, wenn dahinter etwas liegt */
+    const pick = () => { let roof: { id: string; at: Vector3 } | null = null; for (const h of ray.intersectObjects([...this.objs.values()].filter((o) => o.visible), true)) for (let o: Object3D | null = h.object; o; o = o.parent) if (o.userData.id) { const x = { id: o.userData.id as string, at: h.point }; if (o.userData.part.layer !== "dach" && !o.userData.glass) return x; roof ??= x; break; } return roof; };
     /** Kleine Teile liegen ganz zwischen den Griffen: Wer das Teil selbst trifft, zieht das Teil und nicht den Bogen davor */
     const gripAt = () => { const g = this.gizmo.pick(ray); if (!g || g.kind === "move") return g; const h = pick(); if (!h || !this.sel.has(h.id)) return g; const { min, max } = extent(this.objs.get(h.id)!.userData.part), size = Math.max(...max.map((x, k) => x - min[k])); return size / this.px(h.at) < 130 ? null : g; };
     const controls = (on: boolean) => { this.c3.enabled = on && this.deep; if (this.c2) this.c2.enabled = on; };
@@ -403,14 +411,14 @@ export class Viewer {
       if (e.button !== 0 || e.ctrlKey) return;
       if (this.view === "live") { ringDrag(e); return; }
       aim(e); if (this.task) return;   // Klick zählt beim Loslassen, Ziehen dreht die Ansicht
-      const items = this.chosen(), grip = gripAt();
-      if (grip) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(items); held = { grip, at: this.gizmo.position.clone(), pivot: this.gizmo.position.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
+      const grip = gripAt();
+      if (grip) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(this.loaded()); held = { grip, at: this.gizmo.position.clone(), pivot: this.gizmo.position.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
       const h = pick();
       if (!h) return;
       hitId = h.id; wasSelected = this.sel.has(h.id); controls(false); el.setPointerCapture(e.pointerId);
       const group = whole([h.id], this.active());
       if (!wasSelected && !e.shiftKey) { this.sel = new Set(group); this.on.select(group); }
-      const ids = new Set([...this.sel, ...group]); base = this.active().filter((i) => ids.has(i.id)).map((i) => structuredClone(i));
+      const ids = new Set([...this.sel, ...group]); base = this.active().filter((i) => ids.has(i.id)); base = structuredClone([...base, ...cargo(ids, this.active(), this.plan.parts)]);
       stuck = base.some((i) => i.locked); held = { grip: null, at: h.at.clone(), pivot: this.pivot(base), ray: ray.ray.clone() }; this.dragging = true;
     });
     /** Stelle, an der ein Sehstrahl die Achse durch `at` am nächsten trifft */
@@ -420,7 +428,7 @@ export class Viewer {
       if (stuck) { this.on.hint(base.length > 1 ? "Gesperrte Teile in der Auswahl, sie bleibt stehen" : "Gesperrt. Entsperren mit Taste S oder Rechtsklick"); return; }
       active = true; aim(e); lastMove = e;
       const free = e.altKey, view3 = this.view === "3d", grip: Handle | null = only !== null ? { kind: "move", axis: only } : held.grip;
-      const own = !!held.grip && this.local && base.length === 1, dirOf = (k: Axis) => (own ? this.gizmo.dir(k) : new Vector3(...([0, 1, 2].map((j) => +(j === k)) as Vec3)));
+      const own = !!held.grip && this.local && this.chosen().length === 1, dirOf = (k: Axis) => (own ? this.gizmo.dir(k) : new Vector3(...([0, 1, 2].map((j) => +(j === k)) as Vec3)));
       const ids = new Set(base.map((i) => i.id)), fixed = this.active().filter((i) => !ids.has(i.id) && !this.hidden.has(this.plan.parts[i.part].layer));
       wipe(this.guide); let text = "", snap: ReturnType<typeof findSnap> = null; const d = new Vector3();
       if (grip?.kind === "turn") {
@@ -447,13 +455,14 @@ export class Viewer {
         const first = poses.get(base[0].id)!, went = first.pos.map((x, k) => x - base[0].pos[k]), now = held.pivot.clone().add(new Vector3(...went));
         this.track(grip?.kind ?? "plane", flat, snap ? new Vector3(...snap.at) : now, dir);
         const ways = went.map((x, k) => (Math.abs(x) >= 1 ? `${WAY[k]} ${signed(x)}` : "")).filter(Boolean).join(", ");
-        text = snap ? `Eingerastet an ${this.plan.parts[this.plan.items.find((i) => i.id === snap!.to)!.part].name}, Höhe ${metres(snap.at[1])}` : `${grip?.kind === "move" ? `Nur ${WAY[flat]}` : FLAT[flat] + (flat === 1 ? ` auf Höhe ${metres(now.y)}` : "")}${ways ? `: ${ways}` : ""}. X, Y, Z: nur eine Achse, Alt: frei`;
+        const seat = snap && slotOf({ ...moving[0], ...poses.get(moving[0].id)! }, fixed, this.plan.parts);
+        text = seat ? `Eingerastet ${seat.side}, HE ${number(seat, this.plan.parts[seat.case.part].bay!.he).toLocaleString("de")}` : snap ? `Eingerastet an ${this.plan.parts[this.plan.items.find((i) => i.id === snap!.to)!.part].name}, Höhe ${metres(snap.at[1])}` : `${grip?.kind === "move" ? `Nur ${WAY[flat]}` : FLAT[flat] + (flat === 1 ? ` auf Höhe ${metres(now.y)}` : "")}${ways ? `: ${ways}` : ""}. X, Y, Z: nur eine Achse, Alt: frei`;
         this.gizmo.position.copy(now);
       }
       for (const m of base) this.pose(this.objs.get(m.id)!, { ...m, ...poses.get(m.id)! }, this.plan.parts[m.part]);
       this.trail([...poses.values()].some((p) => p.joints));
       if (this.snap && grip?.kind !== "turn") { const sys = new Set(base.flatMap((m) => this.plan.parts[m.part].docks.map((k) => k.system))); this.dots(freeDocks(fixed, this.plan.parts).filter((f) => sys.has(f.dock.system) && this.plan.parts[base[0].part].origin !== "top").map((f) => f.at), 0xf2b13b); }
-      if (snap) { this.dots([new Vector3(...snap.at)], 0x4fcf83, 80); const to = this.objs.get(snap.to); if (to) this.outline(to, "snap", this.guide); }
+      if (snap) { this.dots([new Vector3(...snap.at)], 0x4fcf83, Math.min(80, this.px(new Vector3(...snap.at)) * 9)); const to = this.objs.get(snap.to); if (to) this.outline(to, "snap", this.guide); }
       this.on.hint(text); this.draw();
     };
     el.addEventListener("pointermove", (e) => {

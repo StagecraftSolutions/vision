@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { changedParts, emptyPlan, materials, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
 import { EXAMPLES, fromArticle } from "../src/core/parts.ts";
-import { entry, folders, search } from "../src/core/catalog.ts";
+import { entries, folders, search } from "../src/core/catalog.ts";
 import { examplePlan } from "../src/core/example.ts";
 import { attach, connected, findSnap, freeDocks } from "../src/core/snap.ts";
 
@@ -78,7 +78,7 @@ test("Rackgeräte bekommen ihre Maße aus Höheneinheiten oder Rackanteil", () =
 test("Katalog: Ordner mit Anzahl, Suche über Hersteller und Ordner", () => {
   const tree = [{ id: "rack", name: "Racks", children: [] }, { id: "audio", name: "Audio", icon: "audio", children: [{ id: "endstufen", name: "Endstufen" }, { id: "mikrofone", name: "Mikrofone" }] }];
   const art = (id: string, name: string, category: string, kind = "device19") => ({ id, name, category, kind, manufacturer: "Muster", rack: { mount: "rack", units: 1, depth: 300 } });
-  const list = [art("b", "Amp 10", "audio/endstufen"), art("a", "Amp 9", "audio/endstufen"), art("c", "Kabel", "kabel/kabel", "cable"), { ...art("d", "Case 2,50 m", "neu/ordner"), rack: null }].map(entry).filter((e) => e !== null);
+  const list = [art("b", "Amp 10", "audio/endstufen"), art("a", "Amp 9", "audio/endstufen"), art("c", "Kabel", "kabel/kabel", "cable"), { ...art("d", "Case 2,50 m", "neu/ordner"), rack: null }].flatMap(entries);
   const f = folders(tree, list);
   assert.deepEqual(f.map((x) => [x.id, x.count, x.kids.map((k) => k.id)]), [["audio", 2, ["audio/endstufen"]], ["neu", 1, ["neu/ordner"]]]);
   assert.deepEqual(search(list, "muster endstufen", null).map((e) => e.id), ["a", "b"]);

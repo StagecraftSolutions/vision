@@ -1,6 +1,6 @@
 // Katalog für die Teileauswahl: Ordner der Library, Suche und Zuordnung der Teile. Ohne Browser nutzbar.
 import type { Layer, Part } from "./plan.ts";
-import { fromArticle, placeable, type Article } from "./parts.ts";
+import { casesOf, fromArticle, placeable, type Article } from "./parts.ts";
 
 /** Ordner, wie die Library sie unter categories.json ausgibt */
 export interface Category { id: string; name: string; icon?: string; children?: Category[] }
@@ -20,11 +20,12 @@ const OWN: Partial<Record<Layer, [string, string[]]>> = {
   ton: ["rigging/hebezeuge", ["Rigging & Stative", "Kettenzüge"]], buehne: ["buehne/gelaender-treppen", ["Bühne & Podeste", "Geländer, Treppen & Stoff"]],
 };
 export const ownEntry = (p: Part): Entry => { const [folder, path] = OWN[p.layer] ?? ["sonstiges", ["Sonstiges"]]; return { id: p.id, name: p.name, folder, path, ...(p.weightKg ? { kg: p.weightKg } : {}), part: p }; };
-/** Eintrag zu einem Artikel, null für alles ohne eigenen Platz im Raum (Kabel, Stecker, Einbauteile, Füße) */
-export function entry(a: Article): Entry | null {
-  if (!placeable(a)) return null;
-  return { id: a.id, name: a.name, folder: a.category, path: a.categoryNames ?? a.category.split("/"), part: fromArticle(a),
-    ...(a.manufacturer ? { maker: a.manufacturer } : {}), ...(a.partNumber ? { no: a.partNumber } : {}), ...(a.weightKg ? { kg: a.weightKg } : {}) };
+/** Einträge zu einem Artikel, bei Gehäusen einer je Bauhöhe, leer für alles ohne eigenen Platz im Raum (Kabel, Stecker, Einbauteile, Füße) */
+export function entries(a: Article): Entry[] {
+  if (!placeable(a)) return [];
+  const base = { folder: a.category, path: a.categoryNames ?? a.category.split("/"), ...(a.manufacturer ? { maker: a.manufacturer } : {}) };
+  if (a.kind === "case") return casesOf(a).map(({ part, no }) => ({ ...base, id: part.id, name: part.name, part, ...(no ? { no } : {}) }));
+  return [{ ...base, id: a.id, name: a.name, part: fromArticle(a), ...(a.partNumber ? { no: a.partNumber } : {}), ...(a.weightKg ? { kg: a.weightKg } : {}) }];
 }
 
 /** Ordnerbaum in der Reihenfolge der Library, mit Anzahl. Leere Ordner bleiben weg, unbekannte kommen ans Ende */

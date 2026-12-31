@@ -24,6 +24,7 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
 - R dreht, D kopiert, Entf löscht, F zeigt alles, Pfeile schieben. Doppelklick wählt alles Verbundene.
 - Links wechselst du die Ebene: **Raum**, **Design**, **Baugruppen**, **Komponenten**. Eine Auswahl wird mit „Als Baugruppe
   speichern“ zur Baugruppe. Doppelklick auf eine Baugruppe oder eigene Komponente öffnet ihren Editor.
+- **Racks** entstehen unter „Baugruppen“, „Neues Rack“: Geräte rasten im HE-Raster ein, vorn und hinten, Kollisionen werden gemeldet.
 - **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost).
 
 ## Entwickeln

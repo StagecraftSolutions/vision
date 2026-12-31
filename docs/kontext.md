@@ -66,7 +66,7 @@ Festgelegt:
 - **[Rack-Manufaktur](https://github.com/StagecraftSolutions/Rackmanufactur):** eine Datei `public/index.html`,
   three.js, lädt alle Produktdaten aus der Library.
   Rackgeräte ohne eigenes 3D-Modell stehen als Gehäuse nach Maß mit ihrer Frontansicht im Plan. Den Zeichencode dafür
-  (`public/assets/rackview.js` und `.css`) unverändert aus `public/assets/` der Library kopieren, nicht hier ändern.
+  (`public/assets/rackview.js` und `.css`, für Gehäuse und Einbauteile `case3d.js` und `parts3d.js`) unverändert aus `public/assets/` der Library kopieren, nicht hier ändern.
 - **GDTF:** Die Anbindung an GDTF-Share entsteht in StageCraft; hier nicht neu bauen. Keine GDTF-Dateien ins Repo,
   kommerzielle Nutzung der Inhalte braucht eine Lizenz.
 - **Art-Net:** Ein Browser empfängt kein UDP; ein kleines Programm im selben Netz reicht die Daten weiter.

@@ -1,6 +1,6 @@
 // Verbindung zur Library: Artikel laden, für den Betrieb ohne Netz merken.
 import type { Part } from "../core/plan.ts";
-import { entry, ownEntry, type Category, type Entry } from "../core/catalog.ts";
+import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, type Article } from "../core/parts.ts";
 import { meta } from "./store.ts";
 
@@ -27,7 +27,7 @@ export class Library {
   state: "laden" | "aktuell" | "gemerkt" | "fehlt" = "laden";
 
   private use(d: Data) {
-    this.from = [...d.articles.map(entry).filter((e) => e !== null), ...EXAMPLES.map(ownEntry)]; this.mix();
+    this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
     this.tree = d.taxonomy ?? [];
     this.commit = d.commit; this.date = d.commitDate;
   }
@@ -54,6 +54,8 @@ export class Library {
       if (d) { this.use(d); this.state = "gemerkt"; } else this.state = "fehlt";
     }
   }
+  /** Maße für die Zeichnung von Schubladen und Wannen */
+  get drawUrl() { return `${this.base}rackmanufaktur/parts.json`; }
   modelUrl(file: string) { return `${this.base}media/${encodeURIComponent(file)}`; }
   viewUrl(id: string) { return `${this.base}views/${encodeURIComponent(id)}.json`; }
   get hasDecks() { return [...this.parts.values()].some((p) => p.origin === "top"); }

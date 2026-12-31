@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { arrange, arrayOf, guide, hits, holes, pin, setupOf, sideOf, tiltOf, type Setup } from "../src/core/array.ts";
+import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, tiltOf, type Setup } from "../src/core/array.ts";
 import { activeItems, readPlan } from "../src/core/plan.ts";
 import { mates } from "../src/core/snap.ts";
+import { multiply, settle } from "../src/core/twin.ts";
 import { air, band, dB, energy, loudest, position, type Line } from "../src/core/sound.ts";
 
 const plan = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(plan), one = items.find((i) => i.part === "dbtechnologies_vio_l208" && i.pos[0] > 0)!;
@@ -73,4 +74,17 @@ test("Aufbauanleitung nennt Loch, Winkel, Höhen und Schalter", () => {
   const { side } = set(now), g = guide(side, plan.parts[array.frame.part], now, { from: 5, to: 30, ear: 1.7 }, 1);
   assert.equal(g.rows.length, 6); assert.equal(g.coupling, "A"); assert.ok(g.steps.some((s) => s.includes(`Loch ${now.hole}`))); assert.deepEqual(g.rows.map((r) => r.pin), now.pins); assert.equal(g.parts[1].count, 6);
   assert.ok(g.steps.some((s) => s.includes("Element 5 bis 6"))); assert.equal(hits(side, 1.7).length, 6); assert.equal(position([[10, "2"], [null, "8"]], 11), "8");
+});
+
+test("Gespiegeltes Array bekommt Winkel und Elemente mit, Rückbau entfernt sie auch dort", () => {
+  const p = structuredClone(plan), left = arrayOf(items.find((i) => i.part === "dbtechnologies_vio_l208" && i.pos[0] < 0)!.id, items, plan.parts)!, off = new Set([left.frame, ...left.modules].map((i) => i.id)); p.items = p.items.filter((i) => !off.has(i.id));
+  const right = arrayOf(one.id, p.items, p.parts)!, r = multiply(p, [right.frame, ...right.modules].map((i) => i.id), { mirror: true, at: [0, 0, 0], by: [1, 0, 0] }); assert.ok("of" in r);
+  const other = () => arrayOf(p.items.find((i) => i.part === "dbtechnologies_vio_l208" && i.pos[0] < 0)!.id, p.items, p.parts)!;
+  assert.equal(other().modules.length, 6);
+  for (const to of [{ hole: 16, pins: [2, 1, 2, 3, 5, 7, 9] }, { hole: 7, pins: [0, 1, 4] }]) {
+    const before = structuredClone(p.items), a = arrayOf(one.id, p.items, p.parts)!; place(p.items, a, arrange(a, to, activeItems(p), p.parts)); settle(p, before, [one.id]);
+    const mine = arrayOf(one.id, p.items, p.parts)!, twin = other(); assert.equal(mine.modules.length, to.pins.length); assert.equal(twin.modules.length, to.pins.length); assert.deepEqual(setupOf(twin, p.parts), to);
+    assert.ok(Math.abs(tiltOf(mine.modules.at(-1)!) - tiltOf(twin.modules.at(-1)!)) < 0.11); assert.ok(Math.abs(mine.modules.at(-1)!.pos[0] + twin.modules.at(-1)!.pos[0]) < 1);
+    assert.equal(p.items.filter((i) => i.part === "dbtechnologies_vio_l208").length, 2 * to.pins.length);
+  }
 });

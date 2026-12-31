@@ -1,0 +1,39 @@
+# Line-Array
+
+Ein Line-Array ist eine Systemgruppe mit eigener Ansicht: Flugrahmen und die Elemente darunter. Man öffnet sie aus dem Raum, stellt sie ein und kehrt an dieselbe Stelle zurück.
+
+- Öffnen: Doppelklick auf Rahmen oder Element, Rechtsklick oder rechts „Line-Array bearbeiten“.
+- „Speichern und zurück“ oder Escape schließt. Jede Änderung liegt sofort im Plan, Rückgängig und gespiegelte Exemplare gehen mit. „Verwerfen“ stellt Loch und Winkel vom Öffnen wieder her.
+- Aufbau im Code: `src/core/array.ts` (Mechanik und Anleitung), `src/core/sound.ts` (Schall), `src/app/arrayview.ts` (Ansicht), `src/app/soundcone.ts` (Kegel im Raum).
+
+## Mechanik
+
+- Loch 1 ist vorn, wie im Handbuch. Der Schäkel sitzt im gewählten Loch, der Haken bleibt am Ort, das Array pendelt aus.
+- Je Übergang ein Winkel in den Rasten des Teils (DRK-208: 0 bis 4°, VIO L208: 0 bis 10°). Daneben steht die Neigung gegenüber der Waagerechten, negativ zeigt nach unten.
+- Hängt der Rahmen an keinem Haken, lässt sich seine Neigung direkt eingeben.
+- Traglast nach Loch aus der Library (`loads.curve.by: "joint"`). An zwei Motoren zeigt die Ansicht die Lasten in Loch 1 und im letzten Loch, dort gilt `loadKg`.
+- Geprüft am Rechenbeispiel im Handbuch VIO L208 Rev. 1.1, S. 46 (8 Elemente, Loch 23): Rahmen 14,0° statt 14,6°, Lasten auf 2 kg genau.
+
+Nicht gerechnet: Richtung des Lastadapters (FRONT/REAR), Wind, dynamische Lasten, Kabel. Der Schwerpunkt liegt angenommen in der Gehäusemitte.
+
+## Abstrahlung
+
+Quelle sind nur Datenblattwerte, Feld `sound` am Artikel der Library. GLL-Dateien werden nicht gelesen.
+
+- Jedes Element ist eine gleichphasige Linie. Alle Linien werden mit Phase addiert, dazu Luftdämpfung nach ISO 9613-1 (20 °C, 50 %).
+- Dämpfung nach hinten ist angenommen: 0 dB bei 100 Hz bis 25 dB ab 1 kHz.
+- Farben: 3 dB je Stufe, hell ist laut. 0 dB ist der lauteste Platz im Publikum, je Band für sich.
+- „Schnitt durch den Raum“ zeigt ein Band über Entfernung und Höhe, „Frequenz über Entfernung“ alle Terzen auf Ohrhöhe.
+- Publikum (von, bis, Ohrhöhe) steht als `listen` im Plan. Ohne Angabe: ab 1 m vor der Bühne bis zum Ende des Raums, mindestens bis 30 m.
+- „Richtwert Spitzenpegel“ rechnet mit dem Höchstwert laut Datenblatt, gemittelt von 1 bis 4 kHz.
+- „Abstrahlwinkel“ in der Leiste zeigt die Öffnungswinkel im 3D-Raum, bei Auswahl nur die der gewählten Lautsprecher.
+
+Nicht enthalten: Reflexionen, Abschattung, Subwoofer, Entzerrung und Presets, echte Richtdaten. Für den Aufbau gilt der dBTechnologies Composer.
+
+## Aufbauanleitung
+
+Sie entsteht aus der Einstellung: Teile, Loch, Winkel, Schalterstellungen, Zeichnung und Ablauf in Blöcken zu vier Elementen. Druck oder PDF über den Browser. Sie ist eine Planungshilfe und kein Nachweis der Standsicherheit.
+
+## Weitere Systeme
+
+Die Ansicht hängt nicht am Produkt. Nötig sind in der Library: Flugrahmen mit gerasterter Schiene (`motion` mit `step` und `label`) und einem `hang` daran, Elemente mit Verbindung `rig-…` und gerastertem Winkel, dazu `sound`. Ohne `sound` fehlt nur die Abstrahlung.

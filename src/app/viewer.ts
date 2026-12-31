@@ -21,6 +21,7 @@ import { Live } from "./live.ts";
 import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
 import { Intro } from "./intro.ts";
+import { soundCones } from "./soundcone.ts";
 import { LOOK } from "../core/light.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
 import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
@@ -68,6 +69,8 @@ export class Viewer {
   snap = true;
   grid = 100;
   beams = true;
+  /** Öffnungswinkel der Lautsprecher zeigen */
+  coverage = false; private cones: Object3D | null = null;
   /** Griffe folgen den Achsen des Teils statt denen des Raums */
   local = false;
   hidden = new Set<Layer>();
@@ -182,7 +185,8 @@ export class Viewer {
     this.style(); this.draw();
   }
   /** Neue Stellungen zeigen, während an einem Regler gezogen wird */
-  repose() { for (const i of this.plan.items) { const o = this.objs.get(i.id); if (o) this.pose(o, i, this.plan.parts[i.part]); } this.style(); this.draw(); }
+  repose() { for (const i of this.plan.items) { const o = this.objs.get(i.id); if (o) this.pose(o, i, this.plan.parts[i.part]); } this.sound(); this.style(); this.draw(); }
+  private sound() { this.cones?.removeFromParent(); this.cones?.traverse((o) => { (o as Mesh).geometry?.dispose(); }); this.cones = this.coverage && this.view !== "live" ? soundCones(this.active().filter((i) => !this.hidden.has(this.plan.parts[i.part].layer)), this.plan.parts, this.sel) : null; if (this.cones) this.scene.add(this.cones); }
   head(id: string): { pan: number; tilt: number } | undefined { return this.objs.get(id)?.userData.head; }
   /** Wo der Strahl einer Lampe auftrifft */
   target(i: Item): Vector3 | null {
@@ -221,7 +225,7 @@ export class Viewer {
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
-    this.feet(); this.refresh();
+    this.feet(); this.sound(); this.refresh();
   }
   /** Ein Modell ist da. Viele auf einmal werden zusammen beim nächsten Bild nachgezogen */
   private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
@@ -498,7 +502,7 @@ export class Viewer {
       const turned = [...poses.values()].some((p) => p.joints), heavy = this.weigh(this.active().map((i) => ({ ...i, ...poses!.get(i.id) })), true, turned);
       this.rings.visible = false; if (next) { this.rings.visible = true; this.rings.set([{ axis: next, reach: axis.kind === "slide" ? 0 : radius - this.px(axis.at) * 14 }]); this.rings.light(next); }
       this.gizmo.visible = false; this.trail(turned);
-      const others = poses.size - 1; this.on.hint(`${heavy}${axis.name}: ${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
+      const others = poses.size - 1; this.on.hint(`${heavy}${axis.name}: ${axis.control?.joints[0].label && axis.step ? `${axis.control.joints[0].label} ${Math.round(((next?.value ?? 0) - axis.min) / axis.step) + 1}` : `${Math.round((next?.value ?? 0) + axis.zero).toLocaleString("de").replace("-", "−")}${unit}`}${others > 0 ? `, ${others === 1 ? "ein Teil geht" : `${others} Teile gehen`} mit` : ""}. ${axis.kind === "slide" ? "Alt: ohne Raster" : axis.step ? "" : "Umschalt: 1°-Schritte, Alt: frei"}`); this.draw();
     };
     const move = (e: PointerEvent) => {
       if (!held || (!active && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4)) return;

@@ -3,7 +3,7 @@
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark } }
 * { box-sizing: border-box; margin: 0; padding: 0 }
 html, body { height: 100% }
-body { display: grid; grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr) 290px; background: var(--sc-bg); color: var(--sc-fg); font: 14px/1.45 var(--sc-family-sans) }
+body { position: relative; display: grid; grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr) 290px; background: var(--sc-bg); color: var(--sc-fg); font: 14px/1.45 var(--sc-family-sans) }
 header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 16px; background: var(--sc-panel); border-bottom: 1px solid var(--sc-line) }
 h1 { font-size: 22px; font-weight: 600 }
 h2 { font-size: 13px; font-weight: 600; margin: 16px 0 6px }
@@ -133,6 +133,29 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
   .pk-node, .pk-turn, .pk-open { min-height: 40px }
 }
 @media (prefers-reduced-motion: reduce) { .pk-turn svg { transition: none } }
+/* Line-Array: eigene Ansicht über dem Raum */
+#array { position: absolute; inset: 0; grid-row: 2; grid-column: 1 / -1; z-index: 3; min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 320px 330px minmax(0, 1fr); background: var(--sc-panel) } #array[hidden] { display: none }
+.arr-rig, .arr-sound { overflow: auto; padding: 4px 14px 16px } .arr-rig { border-right: 1px solid var(--sc-line) } .arr-rig > input[type=range] { width: 100% }
+.arr-draw { min-height: 0; padding: 8px; background: var(--vis-stage) } .arr-svg { display: block; width: 100% } .arr-draw .arr-svg { height: 100% } .arr-svg text { font: 12px var(--sc-family-sans); fill: var(--sc-muted); text-anchor: middle } .arr-svg .strong { fill: var(--sc-fg); font-weight: 600 }
+.arr-svg text.start, .arr-over text.start { text-anchor: start } .arr-svg text.end, .arr-over text.end { text-anchor: end }
+.arr-svg .beam { fill: var(--sc-sunken); stroke: var(--sc-line-strong) } .arr-svg .hole { fill: var(--sc-line-strong) } .arr-svg .pin { fill: var(--sc-accent) } .arr-svg .hit { fill: transparent; cursor: pointer } .arr-svg .shackle { fill: none; stroke: var(--sc-faint); stroke-width: 3 }
+.arr-svg.side text { fill: var(--vis-text) } .arr-svg.side .box, .arr-over .box { fill: var(--vis-plate); stroke: var(--vis-text) } .arr-svg.side .frame { stroke: var(--vis-plate); stroke-width: 9; stroke-linecap: round } .arr-svg.side .hole { fill: var(--vis-stage) } .arr-svg.side .pin { fill: var(--vis-pick) } .arr-svg.side .aim { stroke: var(--vis-line) } .arr-svg.side .plumb { stroke: var(--vis-guide); stroke-dasharray: 5 4 } .arr-svg.side .shackle { stroke: var(--vis-engraved) }
+.arr-svg.print text { fill: var(--sc-fg) } .arr-svg.print .box { fill: var(--sc-sunken); stroke: var(--sc-line-strong) } .arr-svg.print .frame { stroke: var(--sc-line-strong) } .arr-svg.print .hole { fill: var(--sc-panel) } .arr-svg.print .pin { fill: var(--sc-accent) } .arr-svg.print .aim { stroke: var(--sc-line-strong) } .arr-svg.print .shackle { stroke: var(--sc-faint) }
+.arr-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-top: 10px; font-size: 13px } .arr-facts dt { color: var(--sc-muted) } .arr-facts dd { text-align: right; font-variant-numeric: tabular-nums }
+.arr-list li { display: block } .arr-row { display: flex; justify-content: space-between; font-size: 13px } .arr-pins { display: flex; gap: 2px; margin-top: 3px } .arr-pins button { flex: 1; min-width: 0; padding: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums } .arr-pins button.on { background: var(--sc-accent-solid); border-color: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
+.arr-tilt { display: grid; gap: 4px; margin-top: 8px; font-size: 13px }
+.arr-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 10px; font-size: 13px } .arr-bar label { display: flex; gap: 6px; align-items: center } .arr-bar select { width: auto } .arr-bar input:not([type=range], [type=checkbox]) { width: 68px }
+.arr-map { position: relative; overflow: hidden } .arr-map canvas { position: absolute; top: 0; display: block } .arr-over { position: absolute; left: 0; top: 0 } .arr-over text { font: 12px var(--sc-family-sans); fill: var(--vis-text); paint-order: stroke; stroke: var(--vis-stage); stroke-width: 3px; stroke-linejoin: round } .arr-over .tick { stroke: none; fill: var(--sc-muted); text-anchor: middle }
+.arr-over .wall { stroke: var(--vis-text); stroke-width: 2 } .arr-over .stage-cut { fill: var(--vis-plate); opacity: 0.85 } .arr-over .cut { fill: none; stroke: var(--vis-line) } .arr-over .aim { stroke: var(--vis-text); opacity: 0.35 } .arr-over .cover { stroke: var(--vis-guide); stroke-width: 2; stroke-dasharray: 7 5 } .arr-over .ear { stroke: var(--vis-engraved); stroke-width: 2 } .arr-over .picked { fill: none; stroke: var(--vis-engraved) }
+.arr-tip { position: absolute; padding: 4px 8px; font-size: 12px; white-space: nowrap; color: var(--vis-text); background: var(--vis-stage); border-radius: var(--sc-radius-control); pointer-events: none }
+.arr-key, .arr-lines { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px } .arr-key span, .arr-lines span { display: inline-flex; gap: 4px; align-items: center } .arr-key i { width: 16px; height: 10px } .arr-lines i { width: 22px; border-top: 2px dashed var(--vis-guide) } .arr-lines i.aim { border-top: 1px solid var(--sc-faint) }
+.arr-peak { margin-top: 10px; font-size: 13px } .arr-table { margin-top: 8px; overflow-x: auto } .arr-table summary { cursor: pointer; font-size: 13px }
+.arr-table table, .arr-manual table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums } .arr-table th, .arr-table td, .arr-manual th, .arr-manual td { padding: 3px 6px; border-bottom: 1px solid var(--sc-line); text-align: right; white-space: nowrap } .arr-table th:first-child, .arr-manual th:first-child { text-align: left } .arr-table thead th, .arr-manual thead th { color: var(--sc-muted); font-weight: 400 }
+.arr-manual { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 0 20px } .arr-manual p { margin-top: 6px } dialog ol { padding-left: 22px } dialog ol li { display: list-item; padding: 4px 0 }
+@media print { body:has(dialog[open]) > :not(dialog) { display: none } dialog { position: absolute; inset: 0 0 auto; margin: 0; width: 100%; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; padding: 0 } dialog header button, .noprint { display: none } .arr-manual, dialog ol li, dialog .note { break-inside: avoid } }
+@media (max-width: 1180px) { #array { grid-template: auto auto / 300px minmax(0, 1fr); overflow: auto } .arr-draw { height: 460px } .arr-sound { grid-column: 1 / -1; overflow: visible } }
+@media (max-width: 900px) { #array { position: fixed; grid-template: auto / minmax(0, 1fr); align-content: start } .arr-rig { overflow: visible; border: 0 } .arr-pins button { padding: 8px 0 } }
+@media screen and (max-width: 700px) { .arr-manual { grid-template-columns: minmax(0, 1fr) } .arr-paper { max-width: 260px } }
 @media (max-width: 1360px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
 @media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } }
 /* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */

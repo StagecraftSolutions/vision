@@ -52,7 +52,6 @@ export function energy(lines: Line[], f: number, u: number, y: number): number {
 /** Mittelwert über ein Terzband, glättet Auslöschungen, die im Betrieb niemand hört */
 const TIMES = [2 ** (-1 / 9), 1, 2 ** (1 / 9)];
 export const band = (lines: Line[], f: number, u: number, y: number) => TIMES.reduce((s, t) => s + energy(lines, f * t, u, y), 0) / 3;
-/** Mehrere Bänder gemeinsam, jedes für sich auf `ref` bezogen (siehe `loudest`) */
 export const dB = (e: number) => 10 * Math.log10(Math.max(e, 1e-12));
 
 /** Lautester Platz im Publikum je Band. Darauf beziehen sich alle Farben */

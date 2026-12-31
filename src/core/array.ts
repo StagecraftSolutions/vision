@@ -78,6 +78,13 @@ export function arrange(a: LineArray, to: Setup, items: Item[], parts: Parts, ti
   for (const i of set) for (const [k, x] of Object.entries(i.joints ?? {})) if (!x) { const { [k]: _, ...rest } = i.joints!; if (Object.keys(rest).length) i.joints = rest; else delete i.joints; }
   return set;
 }
+/** Trägt das Ergebnis von `arrange` in den Plan ein: vorhandene Teile an Ort und Stelle, neue dazu, entfallene weg */
+export function place(items: Item[], a: LineArray, set: Item[]): void {
+  const now = new Map(set.map((i) => [i.id, i]));
+  for (const m of a.modules) if (!now.has(m.id)) { items.splice(items.findIndex((i) => i.id === m.id), 1); for (const i of items) if (i.links) { i.links = i.links.filter((l) => l.to !== m.id); if (!i.links.length) delete i.links; } }
+  for (const i of items) { const n = now.get(i.id); if (!n) continue; for (const k of ["joints", "links"] as const) if (!n[k]) delete i[k]; Object.assign(i, n); if (i.links) { const have = new Set(items.map((x) => x.id)); i.links = i.links.filter((l) => have.has(l.to) || now.has(l.to)); if (!i.links.length) delete i.links; } now.delete(i.id); }
+  items.push(...now.values());
+}
 const rise = (i: Pose) => Math.asin(Math.max(-1, Math.min(1, new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...i.rot)).y)));
 /** Neigung nach vorn unten in Grad, gegenüber der Waagerechten */
 export const tiltOf = (i: Pose) => near(-rise(i) * DEG);

@@ -26,7 +26,7 @@ Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Be
   Was daran hängt, geht mit. Die Traglast wechselt mit der Anschlagart.
 
 ## Line-Array
-- L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm.
+- L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm, Regler zählt die Löcher von vorn. Eigene Ansicht: [line-array.md](line-array.md).
 - Hängt ein Flugrahmen mit wählbarem Loch an genau einem Punkt, pendelt das Array aus, bis der Schwerpunkt unter dem Haken liegt.
   Der Schwerpunkt jedes Teils ist vereinfacht in seiner Mitte angenommen, Teile ohne Gewicht zählen nicht mit und werden genannt.
 - Alle anderen Lasten: [lasten.md](lasten.md). Über der Tragfähigkeit des Flugrahmens (`loadKg`, Herstellerangabe) warnt Vision. Die Anzeige ersetzt nicht den dBTechnologies Composer und

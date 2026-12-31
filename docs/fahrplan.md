@@ -39,7 +39,8 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Belastungstabellen der Traversen und weitere Lastdaten in der Library | #54, #55 |
 | Später: Fangseile; Podeste, Bodenlast und Kippen | #56, #57 |
 | Perspektive: LED-Wand an Traverse auf zwei Gabelliften, braucht Module und Flugrahmen in der Library | #58 |
-| Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
+| Erledigt: Line-Array in eigener Ansicht, Abstrahlung im Schnitt aus Datenblattwerten, Aufbauanleitung ([line-array.md](line-array.md)) | #42, #43, #44 |
+| Lautsprecherdaten (GLL) warten auf den Hersteller des Formats, danach genauere Prediction mit Subs | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |
 | Perspektive: Personen, Publikum und Instrumente | #59 |
 | Perspektive: Bäume, Fahrzeuge, Bier- und Weihnachtsmarktwagen | #60 |

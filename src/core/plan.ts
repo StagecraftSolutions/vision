@@ -1,6 +1,8 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import { validLight, validLook, type Light, type Look, type Optics } from "./light.ts";
+
 export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number];
 
@@ -44,6 +46,8 @@ export interface Part {
   model?: { file: string } | { shape: Shape; arms?: Vec3[] };
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
+  /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
+  optics?: Optics;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Beinachse ab Außenkante, nur Podeste */
@@ -63,6 +67,8 @@ export interface Item {
   aim?: Vec3;
   /** Lichtfarbe #rrggbb */
   color?: string;
+  /** Einstellung der Lampe: Dimmer, Kopfstellung, Zoom, Gobo … */
+  light?: Light;
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
   option?: { choice: string; value: number };
 }
@@ -80,6 +86,8 @@ export interface Plan {
   items: Item[];
   parts: Record<string, Part>;
   choices?: Choice[];
+  /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
+  look?: Look;
   /** Hinweise und Annahmen, immer sichtbar */
   notes?: string[];
 }
@@ -115,6 +123,7 @@ export function readPlan(text: string): Plan {
   for (const i of p.items) if (!isVec(i?.pos, 3) || !isVec(i.rot, 4) || !Object.hasOwn(p.parts, i.part)) throw new Error("Der Plan enthält ein Objekt ohne Teil oder Lage.");
   for (const x of Object.values(p.parts)) if (x.box && (!isVec(x.box.min, 3) || !isVec(x.box.max, 3))) throw new Error("Der Plan enthält ein unlesbares Teil.");
   for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;

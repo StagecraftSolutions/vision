@@ -2,21 +2,14 @@ import { Quaternion, Vector3 } from "three";
 import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
+import { LOOK } from "../core/light.ts";
 import { attach, moved, type Pose } from "../core/snap.ts";
+import { $, h, type Child } from "./dom.ts";
+import { lampList, lampPanel, lookBar, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Conflict, fileName, meta, Store } from "./store.ts";
 import { Viewer, type View } from "./viewer.ts";
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-type Child = Node | string | number | false | null | undefined;
-/** Element bauen; Texte landen immer als Text, nie als HTML */
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HTMLElementTagNameMap[K], "style">> & Record<string, unknown> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) if (k.includes("-")) e.setAttribute(k, String(v)); else (e as unknown as Record<string, unknown>)[k] = v;
-  e.append(...kids.filter((c): c is Node | string | number => c !== false && c != null).map((c) => (c instanceof Node ? c : String(c))));
-  return e;
-}
 
 const store = new Store(), lib = new Library();
 let plan: Plan = emptyPlan(), sel: string[] = [], find = "", deckHeight = 800, conflict: Plan | null = null, storageError = "";
@@ -26,13 +19,14 @@ const viewer = new Viewer($("stage"), (f) => lib.modelUrl(f), {
   select(ids) { sel = ids; show(); },
   move(poses) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); },
   hint(t) { $("hint").textContent = t; },
+  aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
 });
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look });
 let timer = 0, last = "";
 function edit(f: () => void) {
-  const before = state(); f();
+  const before = dragged || state(); dragged = ""; f();
   const used = new Set(plan.items.map((i) => i.part));
   plan.parts = Object.fromEntries(Object.entries(plan.parts).filter(([k]) => used.has(k)));
   if (state() === before) { show(); return; }
@@ -49,8 +43,12 @@ async function save(force = false) {
   void meta.set("current", p.id).catch(() => {}); savedText(); right();
 }
 function savedText() { $("saved").textContent = conflict || storageError ? "Nicht gespeichert" : store.ready ? `Gespeichert in ${store.dir!.name}` : "Im Browser gespeichert"; }
-function step(from: string[], to: string[]) { const s = from.pop(); if (!s) return; to.push(state()); Object.assign(plan, JSON.parse(s)); touch(); show(); }
-function openPlan(p: Plan) { plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; void meta.set("current", p.id).catch(() => {}); show(); viewer.fit(); savedText(); }
+/** Ziehen an einem Regler: jede Bewegung ist sofort im Bild, Rückgängig nimmt sie als einen Schritt zurück */
+let dragged = "";
+function drag(f: () => void) { dragged ||= state(); f(); viewer.relight(); }
+function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function openPlan(p: Plan) { plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; void meta.set("current", p.id).catch(() => {}); show(); viewer.start(); bar(); savedText(); }
 
 // ---------- Handgriffe ----------
 function add(part: Part) {
@@ -83,12 +81,22 @@ function duplicate() { const copy = chosen().map((i) => ({ ...structuredClone(i)
 const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"]];
 function tabs() {
   $("views").replaceChildren(...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v, onclick: () => setView(v) }, n)),
-    h("button", { disabled: true, title: "Kommt mit Etappe 3: Lampen und Patch" }, "Patch"), h("button", { disabled: true, title: "Kommt mit Etappe 4: Live-Visualisierung" }, "Live"));
+    h("button", { disabled: true, title: "Kommt mit Etappe 3: Lampen und Patch" }, "Patch"));
+  const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
 }
-function setView(v: View) { viewer.setView(v); tabs(); }
+let before: View = "3d";
+function setView(v: View) {
+  if (v === "live" && viewer.view !== "live") {
+    if (!Viewer.live(viewer)) { frame("Live-Ansicht", h("p", { className: "note" }, "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen. Nötig ist WebGL 2 mit Gleitkomma-Bildern.")); return; }
+    before = viewer.view;
+  }
+  if (dragged) commit(); viewer.setView(v); tabs(); bar(); show();
+}
+const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
 const whole = new Set<Layer>();
 function left() {
+  if (viewer.view === "live") { $("left").replaceChildren(...lampList(ctx).filter((c): c is Node => c instanceof Node)); return; }
   const box = $("left"), focus = document.activeElement?.id === "find", q = find.toLowerCase().split(/\s+/).filter(Boolean);
   const list = [...lib.parts.values()].filter((p) => q.every((w) => p.name.toLowerCase().includes(w)));
   const groups = (Object.keys(LAYERS) as Layer[]).map((l) => [l, list.filter((p) => p.layer === l).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }))] as const).filter((g) => g[1].length);
@@ -130,18 +138,17 @@ function right() {
   if (conflict) out.push(h("div", { className: "note" }, "Im Ordner liegt eine andere, neuere Fassung dieses Plans.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.sync(); openPlan(t); } }, "Fassung aus dem Ordner laden"), h("button", { onclick: () => void save(true) }, "Mit meiner überschreiben")));
   if (storageError) out.push(h("div", { className: "note" }, storageError));
   for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
+  if (viewer.view === "live") {
+    const l = lampPanel(ctx); out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
+    $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node)); return;
+  }
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     out.push(h("h2", {}, one ? p!.name : `${items.length} Teile ausgewählt`));
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
-    const lamps = items.filter((i) => plan.parts[i.part].beam), change = (f: (i: Item) => void) => edit(() => { for (const i of plan.items) if (lamps.includes(i)) f(i); });
-    if (lamps.length) {
-      const l = lamps[0], aim = l.aim ?? [l.pos[0], 0, l.pos[2]];
-      out.push(h("p", { className: "muted" }, "Leuchtet auf diesen Punkt, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((t, k) => num(t, aim[k], (v) => change((i) => { const a: Vec3 = i.aim ? [...i.aim] : [i.pos[0], 0, i.pos[2]]; a[k] = v; i.aim = a; }), 100))),
-        h("div", { className: "row" }, h("label", {}, "Lichtfarbe ", h("input", { type: "color", value: l.color ?? "#ffe2a6", onchange: (e: Event) => { const c = (e.target as HTMLInputElement).value; change((i) => { i.color = c; }); } })), h("button", { onclick: () => change((i) => { delete i.aim; }) }, "Nach unten")));
-    }
+    out.push(...lampPanel(ctx));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
     out.push(h("div", { className: "row" }, h("button", { title: "Taste R dreht passend zur Ansicht, mit Umschalt um 15°", onclick: () => rotate(new Vector3(0, 1, 0), 90) }, "Drehen"), !decks && h("button", { onclick: () => rotate(new Vector3(0, 0, 1), 90) }, "Aufstellen"), !decks && h("button", { onclick: () => rotate(new Vector3(1, 0, 0), 90) }, "Kippen"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), h("button", { title: "Entf", onclick: remove }, "Löschen")));
@@ -170,12 +177,13 @@ function show() {
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
 function bar() {
+  if (viewer.view === "live") { $("bar").replaceChildren(...lookBar(ctx, (t) => { $("hint").textContent = t; }).filter((c): c is Node => c instanceof Node)); return; }
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
-  $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: true, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
+  $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
     h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
-    h("label", {}, h("input", { type: "checkbox", checked: true, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
+    h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
 }
 
 // ---------- Fenster ----------
@@ -217,17 +225,20 @@ addEventListener("keydown", (e) => {
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }
   if (mod && k === "y") { e.preventDefault(); step(redo, undo); return; }
   if (mod || e.altKey) return;
+  if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
+  if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
   const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0] };
   if (v) setView(v[0]); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "escape") { sel = []; show(); } else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
-$("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap;
+$("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");
 $("name").onchange = () => { const v = $<HTMLInputElement>("name").value.trim(); edit(() => { plan.name = v || "Neuer Plan"; }); $<HTMLInputElement>("name").value = plan.name; };
 addEventListener("focus", () => { if (Date.now() - lib.checked > 600_000) void refresh(); });
 addEventListener("pagehide", () => void save());
 
 // ---------- Start ----------
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) LOOK.motion = false;
 tabs(); bar();
 try {
   await store.init(); if (store.ready) await store.sync();

@@ -32,6 +32,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .bar, #hint { z-index: 1 }
 .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 .bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
+.bar button:not(.main) { background: transparent } .bar button:hover:not(.main, :disabled) { background: var(--vis-stage) }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
@@ -41,6 +42,12 @@ li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; bo
 li b { font-weight: 600; font-variant-numeric: tabular-nums }
 h2 label { display: flex; gap: 6px; align-items: center; cursor: pointer }
 .choice { margin: 0 0 10px } .choice label { display: grid; gap: 4px; font-size: 13px } .choice select { width: 100% }
+.slide { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 0 8px; align-items: center; margin-bottom: 6px; font-size: 13px } .slide span { grid-column: 1 / -1 } .slide small { color: var(--sc-muted) } .slide input[type=range] { width: 100%; min-width: 0 }
+.chips { display: flex; flex-wrap: wrap; gap: 4px } .chips button { display: inline-flex; gap: 5px; align-items: center; min-width: 40px; padding: 4px 8px; font-size: 13px } .chips i { width: 10px; height: 10px; border: 1px solid var(--sc-line-strong); border-radius: var(--sc-radius-control) }
+.chips button.on { background: var(--sc-accent-soft); border-color: var(--sc-accent); color: var(--sc-accent) }
+.swatch { width: 26px; height: 26px; padding: 0 } .swatch.on, .gobos button.on { outline: 2px solid var(--sc-accent); outline-offset: 1px }
+.gobos { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 5px; margin: 4px 0 8px } .gobos button { padding: 0; line-height: 0; overflow: hidden; background: var(--vis-stage) } .gobos img { width: 100%; height: auto }
+input[type=color] { width: 44px; height: 26px; padding: 1px }
 .note { margin-top: 10px; padding: 8px 10px; font-size: 13px; background: var(--sc-warn-soft); color: var(--sc-warn); border-radius: var(--sc-radius-control) }
 .note.info { background: var(--sc-info-soft); color: var(--sc-info) }
 .note button { margin: 6px 6px 0 0 }
@@ -52,6 +59,7 @@ dialog li { align-items: center } dialog li > span:first-child { flex: 1 }
 .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 24px }
 .tag { padding: 1px 8px; font-size: 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken); color: var(--sc-muted) }
 .tag.da { background: var(--sc-ok-soft); color: var(--sc-ok) } .tag.jetzt { background: var(--sc-accent-soft); color: var(--sc-accent) }
+@media (max-width: 1360px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
 @media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #right { order: 2; border: 0 } #left { order: 3; border: 0; max-height: 60vh } .tabs { margin: 0 } }
 /* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */
 :root {

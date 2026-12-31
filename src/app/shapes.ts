@@ -3,6 +3,7 @@ import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, Cyl
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
+import { colour, optics, panTilt, settings } from "../core/light.ts";
 import { TRUSS } from "../core/parts.ts";
 
 const mat = (color: number, metalness = 0, roughness = 0.7) => new MeshStandardMaterial({ color, metalness, roughness });
@@ -53,7 +54,7 @@ function lamp(p: Part, kind: Shape): Group {
   }
   pan.position.y = y;
   g.add(new Mesh(mergeGeometries(fixed), BLACK)); pan.add(new Mesh(mergeGeometries(yoke), BLACK));
-  const lens = new Mesh(mergeGeometries(glass), LENS), beam = new Mesh(BEAM_SHAPE, BEAM); lens.name = "lens"; beam.name = "beam"; beam.position.y = -out - 4; beam.raycast = () => {};
+  const lens = new Mesh(mergeGeometries(glass), LENS), beam = new Mesh(BEAM_SHAPE, BEAM); lens.name = "lens"; lens.userData = { r: kind === "blinder" ? Math.min(w, h) * 0.44 : kind === "movinghead" ? Math.min(w * 0.36, d * 0.62) * 0.8 : w * 0.31, out: out + 6 }; beam.name = "beam"; beam.position.y = -out - 4; beam.raycast = () => {};
   tilt.add(new Mesh(mergeGeometries(head), BLACK), lens, beam);
   return g;
 }
@@ -88,25 +89,27 @@ export function shape(p: Part): Group {
   return g;
 }
 
-/** Dreht eine Lampe auf ihr Ziel und stellt Länge, Breite und Farbe des Kegels ein */
-export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color">, show: boolean) {
+/** Dreht eine Lampe auf ihr Ziel oder ihre Kopfstellung und stellt Länge, Breite, Farbe und Helligkeit des Kegels ein */
+export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot">, show: boolean) {
   const pan = o.getObjectByName("pan"), tilt = o.getObjectByName("tilt"), beam = o.getObjectByName("beam") as Mesh | undefined, lens = o.getObjectByName("lens") as Mesh | undefined;
-  if (!pan || !tilt || !beam || !lens) return;
+  if (!pan || !tilt || !beam || !lens || !optics(p)) return;
   o.updateMatrixWorld(true);
-  const from = pan.getWorldPosition(new Vector3()), d = item.aim ? new Vector3(...item.aim).sub(from) : new Vector3(0, -1, 0);
-  let len = item.aim ? d.length() : from.y;
-  d.normalize(); if (item.aim) d.applyQuaternion(o.quaternion.clone().invert());
-  pan.rotation.y = Math.hypot(d.x, d.z) < 1e-4 ? 0 : Math.atan2(d.x, d.z); tilt.rotation.x = -Math.acos(Math.max(-1, Math.min(1, -d.y)));
-  const wide = p.beam ?? 27;
+  const from = pan.getWorldPosition(new Vector3()), head = panTilt(item, p, from), s = settings(item, p), wide = s.zoom; o.userData.head = head;
+  pan.rotation.y = (head.pan * Math.PI) / 180; tilt.rotation.x = (-head.tilt * Math.PI) / 180; pan.updateMatrixWorld(true);
+  const down = new Vector3(0, -1, 0).transformDirection(tilt.matrixWorld);
+  let len = item.aim ? new Vector3(...item.aim).distanceTo(from) : down.y < -0.05 ? Math.min(from.y / -down.y, 20000) : 8000;
   len = Math.max(300, Math.min(len + beam.position.y, wide >= 50 ? 1600 : Infinity));   // Blinder: nur ein kurzer Schein, sonst verdeckt er die Bühne
-  const r = len * Math.tan((wide * Math.PI) / 360);
-  beam.scale.set(r, len, r); beam.visible = show; beam.material = light(item.color, Math.min(0.34, 2.4 / wide)); lens.material = light(item.color);
+  const r = len * Math.tan((wide * Math.PI) / 360), c = new Color().setRGB(...colour(item, p)), k = s.dim / 100;
+  beam.scale.set(r, len, r); beam.visible = show && k > 0; beam.material = light(c, Math.min(0.34, 2.4 / wide) * Math.max(k, 0.15)); lens.material = k ? light(c) : OFF;
 }
-const lights = new Map<string, MeshBasicMaterial>();
+const lights = new Map<string, MeshBasicMaterial>(), OFF = new MeshBasicMaterial({ color: 0x2a2e35 });
 /** Mit `strength` der Kegel, ohne die Linse. Enge Kegel sind heller als weite */
-function light(color = "#ffe2a6", strength = 0): MeshBasicMaterial {
-  const k = color + strength; let m = lights.get(k);
-  if (!m) { m = (strength ? BEAM : LENS).clone(); m.color.set(color); if (strength) m.opacity = strength; else m.color.lerp(new Color(0xffffff), 0.55); lights.set(k, m); }
+function light(color: Color, strength = 0): MeshBasicMaterial {
+  const k = color.getHexString() + strength.toFixed(2); let m = lights.get(k);
+  if (!m) {
+    if (lights.size > 400) lights.clear();   // beim Ziehen am Dimmer entstehen viele Stufen
+    m = (strength ? BEAM : LENS).clone(); m.color.copy(color); if (strength) m.opacity = strength; else m.color.lerp(new Color(0xffffff), 0.55); lights.set(k, m);
+  }
   return m;
 }
 

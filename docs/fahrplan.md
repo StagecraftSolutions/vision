@@ -9,11 +9,11 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 |---|---|---|---|
 | Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Vorlagen M und L | Bolzen und Verbinder der Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung | Klammern mit zwei Schellen einrasten (#20) | bewegliche Teile (`motion`) |
-| Licht | vereinfachte Lampen hängen, ausrichten, einfärben | | GDTF, Patch, MVR (#24 bis #26) |
+| Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten | Winkel im Line-Array einstellen | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
 | Racks und Geräte | Library-Geräte als Modell oder Kasten (#19) | | geplante Racks als fertige Objekte (#21) |
-| Live | | | Art-Net, Live-Ansicht (#27 bis #30) |
+| Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
 | Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
 | Library | laden, Änderungen übernehmen | | |
 

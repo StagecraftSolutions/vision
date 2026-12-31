@@ -88,15 +88,15 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   const high = Math.max(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), low = Math.min(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), midY = roof.parts.find((p) => Math.abs(p.pos[2] - c.mid) < 1 && p.article.startsWith("hofkon"))!.pos[1];
   for (let i = -4; i <= 4; i++) {
     const x = i * c.back, aura = i % 2 === 0;
-    put(aura ? "mac_aura" : "azor_s2", [x, low - CHORD, corner[2] + CHORD], aura ? { color: "#3d6bff", aim: [x * 0.9, DECK, 0] } : { color: "#e8f1ff", aim: [x * 1.15, DECK, Z * 0.45] });
+    put(aura ? "mac_aura" : "azor_s2", [x, low - CHORD, corner[2] + CHORD], aura ? { color: "#1f4dff", aim: [x * 0.9, DECK, 0], light: { zoom: 24 } } : { color: "#cfe4ff", aim: [x * 1.15, DECK, Z * 0.45], light: { dim: 70, zoom: 15, gobo: 2 } });
   }
   for (const s of both) for (const [kind, x] of c.midRow) {
-    const look: Record<string, Partial<Item>> = { wash: { color: "#ff4fa0", aim: [s * x * 0.85, DECK, -Z * 0.4] }, spot: { color: "#ffffff", aim: [s * x * 0.35, DECK, -Z * 0.2] }, blinder: { color: "#ffcf8f", aim: [s * x * 1.2, 1500, front + 6000] } };
+    const look: Record<string, Partial<Item>> = { wash: { color: "#ff2f8f", aim: [s * x * 0.85, DECK, -Z * 0.4], light: { dim: 80, zoom: 30 } }, spot: { color: "#ffffff", aim: [s * x * 0.35, DECK, -Z * 0.2], light: { dim: 60, zoom: 18, gobo: 3 } }, blinder: { color: "#ffffff", aim: [s * x * 1.2, 1500, front + 6000], light: { dim: 9 } } };
     put(kind, [s * x, midY - CHORD, c.mid + CHORD], look[kind]);
   }
   for (const s of both) {
-    for (const x of c.arri) put("arri_l7c", [s * x, high - CHORD, front - CHORD], { color: "#fff0d8", aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
-    for (const x of c.front) put("blinder", [s * x, high - CHORD, front + CHORD], { color: "#ffcf8f", aim: [s * x * 1.2, 1500, front + 6000] });
+    for (const x of c.arri) put("arri_l7c", [s * x, high - CHORD, front - CHORD], { color: "#ffffff", light: { dim: 45, kelvin: 3800 }, aim: [s * x * 0.7, DECK + 1200, -Z * 0.15] });
+    for (const x of c.front) put("blinder", [s * x, high - CHORD, front + CHORD], { color: "#ffffff", light: { dim: 9 }, aim: [s * x * 1.2, 1500, front + 6000] });
   }
 
   // Ton: Bässe immer, an den Auslegern entweder Line-Array oder Topteile

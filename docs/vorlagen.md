@@ -33,5 +33,6 @@ Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Ad
 | `item.option` | `{ choice, value }`: Das Objekt zählt nur in dieser Variante, auch in Materialliste und Einrasten |
 | `item.finish` | `schwarz` für Traversen, Aussteifungen und Geländer |
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
+| `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |
 | `notes` | Hinweise und Annahmen, immer sichtbar |
 | `part.box` | Ausdehnung um den Ursprung, wenn sie nicht aus `size` folgt |

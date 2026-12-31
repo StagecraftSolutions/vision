@@ -4,6 +4,7 @@ import { Quaternion, Vector3 } from "three";
 import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, type LineArray, type Setup, type Side } from "../core/array.ts";
 import { activeItems, extent, type Item, type Plan } from "../core/plan.ts";
 import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "../core/sound.ts";
+import { boxOf } from "../core/rooms.ts";
 import { h, type Child } from "./dom.ts";
 
 export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; dialog(title: string, ...kids: Child[]): void }
@@ -69,7 +70,7 @@ export class ArrayView {
     });
     const count = (d: number) => { const pins = [...this.setup.pins]; if (d > 0) pins.push(Math.min(pins.at(-1) ?? 0, pin(a, parts, 1)?.max ?? 0)); else pins.pop(); this.put({ ...this.setup, pins }); };
     return [
-      h("div", { className: "row" }, h("button", { className: "main", id: "array-back", title: "Escape", onclick: () => this.c.close() }, "Speichern und zurück"), h("button", { disabled: same, onclick: () => this.put(JSON.parse(this.before)) }, "Verwerfen")),
+      h("div", { className: "row" }, h("button", { className: "main", id: "array-back", title: "Escape", onclick: () => this.c.close() }, "Übernehmen und zurück"), h("button", { disabled: same, onclick: () => this.put(JSON.parse(this.before)) }, "Verwerfen")),
       h("h2", {}, `Line-Array, ${side.elements.length} × ${name}`),
       h("div", { id: "array-scale" }, this.scale()), range,
       !a.free && !a.hooks.length ? h("label", { className: "arr-tilt" }, "Neigung des Rahmens in Grad, nach unten positiv", h("input", { type: "number", step: "0.5", value: String(-side.frame.angle), "data-key": "tilt", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && Math.abs(v) <= 60) this.put(this.setup, v); } })) : null,
@@ -142,7 +143,8 @@ export class ArrayView {
       const hit: [number, number][] = []; for (let k = 0; k < 8; k++) for (const b of [1, 2, 4]) if (!(k & b)) { const v = c[k], w = c[k | b], d0 = v.dot(x), d1 = w.dot(x); if (d0 * d1 < 0) { const r = v.clone().lerp(w, d0 / (d0 - d1)); hit.push([r.dot(a) / 1000, r.y / 1000]); } }
       if (hit.length > 2) { const m = hit.reduce((t, q) => [t[0] + q[0] / hit.length, t[1] + q[1] / hit.length], [0, 0]); cut.push(hit.sort((q, r) => Math.atan2(q[1] - m[1], q[0] - m[0]) - Math.atan2(r[1] - m[1], r[0] - m[0]))); }
     }
-    let lo = -Infinity, hi = Infinity; for (const [o, d, half] of [[side.origin.x, a.x, p.room.width / 2], [side.origin.z, a.z, p.room.depth / 2]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > half) lo = Infinity; continue; } const t = [(-half - o) / d, (half - o) / d].sort((m, n) => m - n); lo = Math.max(lo, t[0]); hi = Math.min(hi, t[1]); }
+    const at = side.elements.length ? side.origin.clone().setY(side.low * 1000) : side.origin, room = (p.rooms ?? []).map(boxOf).filter((b) => b.containsPoint(at)).sort((m, n) => m.getSize(new Vector3()).length() - n.getSize(new Vector3()).length())[0];   // sonst die Gesamtfläche
+    let lo = -Infinity, hi = Infinity; for (const [o, d, from, to] of [[at.x, a.x, room?.min.x ?? -p.room.width / 2, room?.max.x ?? p.room.width / 2], [at.z, a.z, room?.min.z ?? -p.room.depth / 2, room?.max.z ?? p.room.depth / 2]]) { if (Math.abs(d) < 1e-6) { if (o < from || o > to) lo = Infinity; continue; } const t = [(from - o) / d, (to - o) / d].sort((m, n) => m - n); lo = Math.max(lo, t[0]); hi = Math.min(hi, t[1]); }
     return { stage, cut, room: lo < hi ? [lo / 1000, hi / 1000] as [number, number] : null };
   }
   private later() { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.maps(), 60); }

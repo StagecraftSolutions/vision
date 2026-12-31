@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { adjust, axesOf } from "../src/core/axes.ts";
+import { attach, worldDocks } from "../src/core/snap.ts";
 import { loads, stretches } from "../src/core/load.ts";
 import { activeItems, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
 
@@ -81,4 +82,11 @@ test("Kurbelstativ: Die Warnung hängt am Auszug", () => {
 test("Traglast je Loch: Es zählt die Stellung des Flugpunkts", () => {
   const frame = { ...P.motor, id: "rahmen", motion: [{ id: "loch", type: "slide", name: "Loch", origin: [0, 0, 0], axis: [0, 0, 1], min: 0, max: 250, zero: 0 }], loads: [{ at: ["unten"], use: "hang", kg: 680, curve: { by: "joint", joint: "loch", points: [[30, 430], [140, 680], [250, 260]] } }] } as unknown as Part;
   const at = (v: number) => of(loads([{ ...it("m", "rahmen", [0, 3000, 0]), joints: { loch: v } }, it("x", "last", [0, 2000, 0])], { ...P, rahmen: frame }), "m")!; assert.deepEqual([0, 31, 200].map((v) => [at(v).limit, at(v).state]), [[430, "fits"], [680, "fits"], [260, "over"]]);
+});
+test("Flugrahmen: an einem Haken zählt das Loch, an zwei Motoren die Angabe für zwei Aufhängungen", () => {
+  const { parts } = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), S = "greenpin_g4161_2000", down = parts[S].docks.find((d) => d.id === "bolzen")!.origin[1];
+  const at = (hole: number, docks: string[]) => { const f: Item = { id: "f", part: "dbtechnologies_drk_208", pos: [0, 5000, 0], rot: [0, 0, 0, 1], joints: { flugpunkt: -132 + (hole - 1) * 22 } }, box: Item = { id: "b", part: "dbtechnologies_vio_l208", pos: [0, 0, 0], rot: [0, 0, 0, 1] }; Object.assign(box, attach(box, f, [f], parts));
+    const set = [f, box, ...worldDocks([f], parts).filter((d) => docks.includes(d.dock.id)).map((d, k): Item => ({ id: `s${k}`, part: S, pos: [d.at.x, d.at.y - down, d.at.z], rot: [0, 0, 0, 1] }))]; return loads(set, parts).find((l) => l.ids[0] === "f")!; };
+  assert.deepEqual([1, 4, 5, 14, 15, 21, 22, 26].map((n) => at(n, ["mitte"]).limit), [430, 430, 680, 680, 450, 450, 260, 260]);
+  assert.equal(at(9, ["loch_1", "loch_26"]).limit, 260);
 });

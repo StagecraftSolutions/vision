@@ -107,7 +107,9 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
     }
     // Traglast je Anschluss: Was an den genannten Punkten zusammenkommt, zählt. Der schlechteste Wert steht für das Teil
     const kids = children.get(id)!, found: Load[] = [], seen = new Set<string>();
-    for (const x of p.loads) {
+    // Angaben für mehrere Aufhängungen ersetzen die für eine
+    const points = [...(holders.get(id)?.values() ?? [])].flat().filter((v, k, l) => l.findIndex((w) => w.distanceTo(v) < 20) === k).length, special = p.loads.filter((x) => x.held && points >= x.held), rated = p.loads.filter((x) => (x.held ? special.includes(x) : !special.some((y) => y.use === x.use && x.at.some((e) => y.at.includes(e)))));
+    for (const x of rated) {
       const mine = kids.filter((c) => [...ends.get(`${id}>${c}`)!].some((e) => x.at.includes(e))); if (!mine.length) continue; for (const c of mine) seen.add(c);
       const sum = add(mine.map((c) => share(c, id))), at = mine.flatMap((c) => holders.get(c)!.get(id)!).reduce((t, v) => t.add(v), new Vector3()).divideScalar(mine.reduce((n, c) => n + holders.get(c)!.get(id)!.length, 0));
       found.push(judge(x, p, i, { ...base, on: above(mine), kg: tidy(sum.kg), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at));

@@ -20,6 +20,8 @@ export interface Dock {
   axis: Vec3;
   /** legt die Drehlage um `axis` fest */
   up: Vec3;
+  /** Anschlagpunkt: Richtung von Bügel, Bolzen oder Ring. Zwei starre Glieder greifen nur quer ineinander */
+  along?: Vec3;
   /** Zahl der gleichmäßig verteilten Drehlagen, in denen es passt */
   turns: number;
   /** Stecker oder Buchse. Nur zwei Stecker passen nicht zusammen, Traversen ohne Angabe passen zu beidem */
@@ -70,7 +72,7 @@ export interface Kit { kind: string; he: number; dw?: string; shelf?: string }
 export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
 
 /** Traglast an Anschlüssen (Library docs/traglasten.md). `kg` null: kein Wert bekannt. `curve`: Last nach Höhe oder Ausladung, zwischen zwei Punkten ist nichts belegt */
-export interface Rated { at: string[]; use: "top" | "hang" | "any"; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] } | { by: "joint"; joint: string; points: [number, number][] }; note?: string }
+export interface Rated { at: string[]; use: "top" | "hang" | "any"; /** gilt, sobald das Teil selbst an so vielen Punkten hängt */ held?: number; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] } | { by: "joint"; joint: string; points: [number, number][] }; note?: string }
 
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {

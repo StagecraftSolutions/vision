@@ -12,7 +12,7 @@ import { loads, stretches, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
-import { attach, mates, moved, type Mate, type Pose } from "../core/snap.ts";
+import { attach, clashes, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
@@ -365,6 +365,13 @@ function loadPanel(list: Load[]): Child[] {
     fits ? h("details", {}, h("summary", {}, `${fits} unter der Herstellerangabe`), rows("fits")) : null, h("p", { className: "muted" }, PROOF)];
 }
 let loadsOpen = false;
+/** Kettenglieder, die gleich statt quer liegen: Hinweis und Abhilfe. Gedreht wird das Teil mit allem, was fest daran ist, nur wenn es dadurch besser wird */
+function crossed(one: Item): Child[] {
+  const act = activeItems(plan), bad = clashes(act, plan.parts).filter((m) => m.a.item === one.id || m.b.item === one.id); if (!bad.length) return [];
+  const turned = act.map((i) => (i.id === one.id ? { ...i, ...moved([i], Viewer.turn(new Vector3(0, 1, 0), 90), bad[0].at, bad[0].at).get(i.id)! } : i)), better = !one.locked && clashes(turned, plan.parts).filter((m) => m.a.item === one.id || m.b.item === one.id).length < bad.length && mates(turned, plan.parts).length >= mates(act, plan.parts).length;
+  const names = [...new Set(bad.map((m) => nameOf(m.a.item === one.id ? m.b.item : m.a.item)))].join(" und ");
+  return [h("div", { className: "note", id: "crossed" }, `Greift nicht in „${names}“: Beide liegen gleich, starre Glieder brauchen 90° zueinander. ${better ? "" : "Ein O-Ring oder ein zweiter Schäkel dazwischen löst das."}`, better && h("div", {}, h("button", { className: "main", onclick: () => edit(() => { Object.assign(one, turned.find((i) => i.id === one.id)!); }) }, "Um 90° drehen")))];
+}
 /** Woran das Teil sitzt, mit Schalter für fest oder lose */
 function joins(one: Item): Child[] {
   const list = matesOf(new Set([one.id])), seen = new Map<string, Mate[]>(); for (const m of list) { const k = m.a.item === one.id ? m.b.item : m.a.item; (seen.get(k) ?? seen.set(k, []).get(k)!).push(m); }
@@ -601,6 +608,7 @@ function right() {
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
     if (one) out.push(...loadOf(one, weigh));
     if (one && !fixed) out.push(...stance(one, p!));
+    if (one) out.push(...crossed(one));
     if (one && !plan.level?.startsWith("komp")) out.push(...joins(one));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));

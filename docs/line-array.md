@@ -3,15 +3,15 @@
 Ein Line-Array ist eine Systemgruppe mit eigener Ansicht: Flugrahmen und die Elemente darunter. Man öffnet sie aus dem Raum, stellt sie ein und kehrt an dieselbe Stelle zurück.
 
 - Öffnen: Doppelklick auf Rahmen oder Element, Rechtsklick oder rechts „Line-Array bearbeiten“.
-- „Speichern und zurück“ oder Escape schließt. Jede Änderung liegt sofort im Plan, Rückgängig und gespiegelte Exemplare gehen mit. „Verwerfen“ stellt Loch und Winkel vom Öffnen wieder her.
+- „Übernehmen und zurück“ oder Escape schließt. Jede Änderung liegt sofort im Plan, Rückgängig und gespiegelte Exemplare gehen mit. „Verwerfen“ stellt Loch und Winkel vom Öffnen wieder her.
 - Aufbau im Code: `src/core/array.ts` (Mechanik und Anleitung), `src/core/sound.ts` (Schall), `src/app/arrayview.ts` (Ansicht), `src/app/soundcone.ts` (Kegel im Raum).
 
 ## Mechanik
 
-- Loch 1 ist vorn, wie im Handbuch. Der Schäkel sitzt im gewählten Loch, der Haken bleibt am Ort, das Array pendelt aus.
+- Loch 1 ist vorn, wie im Handbuch. Der silberne Lastbügel sitzt im gewählten Loch und pendelt um seinen Bolzen: Drehpunkt ist das Loch, der Haken bleibt am Ort.
 - Je Übergang ein Winkel in den Rasten des Teils (DRK-208: 0 bis 4°, VIO L208: 0 bis 10°). Daneben steht die Neigung gegenüber der Waagerechten, negativ zeigt nach unten.
 - Hängt der Rahmen an keinem Haken, lässt sich seine Neigung direkt eingeben.
-- Traglast nach Loch aus der Library (`loads.curve.by: "joint"`). An zwei Motoren zeigt die Ansicht die Lasten in Loch 1 und im letzten Loch, dort gilt `loadKg`.
+- Traglast nach Loch aus der Library (`loads.curve.by: "joint"`). An zwei Motoren zeigt die Ansicht die Lasten in Loch 1 und im letzten Loch, dort gilt der Eintrag mit `held` 2 (DRK-208: 260 kg).
 - Geprüft am Rechenbeispiel im Handbuch VIO L208 Rev. 1.1, S. 46 (8 Elemente, Loch 23): Rahmen 14,0° statt 14,6°, Lasten auf 2 kg genau.
 
 Nicht gerechnet: Richtung des Lastadapters (FRONT/REAR), Wind, dynamische Lasten, Kabel. Der Schwerpunkt liegt angenommen in der Gehäusemitte.

@@ -26,6 +26,7 @@ Vision summiert auf, was an jedem Teil hängt oder auf ihm steht, und vergleicht
 ## Daten
 `weightKg`, `loadKg` (`specs.loadKg`), `loadNote` (`specs.loadNote`, `specs.loadBasis`) und die Traglast der gewählten Anschlagart (`hitches.loadKg`).
 Genauer ist `loads`, die Traglast je Anschluss (Library `docs/traglasten.md`). Sie geht vor `loadKg`:
+- Mehrere Aufhängungen (`held`): Hängt das Teil selbst an so vielen Punkten, ersetzt dieser Eintrag den ohne `held`. Beispiel Flugrahmen an zwei Motoren.
 - Nach Höhe oder Ausladung (`curve`): Zwischen zwei belegten Werten rechnet Vision nicht, sondern meldet es als offen. Weiter draußen als der
   letzte Wert gilt als Überlast.
 - Nach Stellung (`by: "joint"`), zum Beispiel je Loch am Flugrahmen: `points` sind `[bis, kg]` am Gelenk `joint`, gemessen wie am Regler. Zwischen den

@@ -2,7 +2,7 @@
 // Beschreibung: docs/line-array.md
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { link, swing } from "./axes.ts";
-import { controls, limit, setValue, valueOf, type Control } from "./joints.ts";
+import { controls, limit, setValue, under, valueOf, type Control } from "./joints.ts";
 import { extent, newId, type Item, type Joint, type Part, type Vec3 } from "./plan.ts";
 import { attach, mates, moved, worldDocks, type Mate, type Pose } from "./snap.ts";
 import { position, type Line, type Sound } from "./sound.ts";
@@ -12,7 +12,11 @@ const v = (a: Vec3) => new Vector3(...a), DEG = 180 / Math.PI, near = (n: number
 const RIG = /^rig-/;
 /** Drehpunkt eines Teils zum nächsten darunter */
 const splayOf = (p: Part): Joint | undefined => p.motion?.find((j) => j.type === "hinge" && p.docks.some((d) => d.part === j.id && RIG.test(d.system)));
-const slotOf = (p: Part): Control | undefined => controls(p).find((c) => c.type === "slide" && !!c.step && p.docks.some((d) => d.system === "hang" && d.part === c.id));
+const slotOf = (p: Part): Control | undefined => controls(p).find((c) => c.type === "slide" && !!c.step && p.docks.some((d) => onSlot(p, c, d)));
+/** Aufhängung im wählbaren Loch, auch über einen Lastbügel, der sich darin dreht */
+const onSlot = (p: Part, c: Control, d: { system: string; part?: string }) => d.system === "hang" && under(p, d.part, new Set([c.id]));
+/** Mitte des Lochs: Drehachse des Lastbügels, ohne ihn der Anschlagpunkt selbst */
+const holeOf = (p: Part, c: Control): Vec3 => { const d = p.docks.find((k) => onSlot(p, c, k))!; return d.part === c.id ? d.origin : p.motion!.find((j) => j.id === d.part)!.origin; };
 
 export interface LineArray {
   frame: Item; modules: Item[];
@@ -31,10 +35,10 @@ export function arrayOf(id: string, items: Item[], parts: Parts, all: Mate[] = m
     const next = rig.flatMap((m) => m.a.item === at.id ? [m.b.item] : m.b.item === at.id ? [m.a.item] : []).find((x) => x !== frame.id && !modules.some((i) => i.id === x)); if (!next) break;
     at = byId.get(next)!; modules.push(at);
   }
-  const slot = slotOf(parts[frame.part])!, own = (m: Mate) => m.a.item === frame.id ? m.a : m.b, at = (m: Mate) => own(m) === m.a ? m.b.item : m.a.item;
+  const fp = parts[frame.part], slot = slotOf(fp)!, inSlot = (e: { part?: string }) => under(fp, e.part, new Set([slot.id])), own = (m: Mate) => m.a.item === frame.id ? m.a : m.b, at = (m: Mate) => own(m) === m.a ? m.b.item : m.a.item;
   // Je Haken eine Verbindung. Am Rand liegen das wählbare und ein festes Loch übereinander, dann zählt das wählbare
-  const hooks = all.filter((m) => m.system === "hang" && (m.a.item === frame.id || m.b.item === frame.id)).sort((a, b) => +(own(b).part === slot.id) - +(own(a).part === slot.id)).filter((m, k, l) => l.findIndex((x) => at(x) === at(m)) === k);
-  return modules.length ? { frame, modules, hooks, free: hooks.length === 1 && own(hooks[0]).part === slot.id } : null;
+  const hooks = all.filter((m) => m.system === "hang" && (m.a.item === frame.id || m.b.item === frame.id)).sort((a, b) => +inSlot(own(b)) - +inSlot(own(a))).filter((m, k, l) => l.findIndex((x) => at(x) === at(m)) === k);
+  return modules.length ? { frame, modules, hooks, free: hooks.length === 1 && inSlot(own(hooks[0])) } : null;
 }
 
 export interface Setup {
@@ -105,7 +109,7 @@ export interface Side {
 export function sideOf(set: Item[], parts: Parts, to: Setup): Side {
   const [frame, ...modules] = set, fp = parts[frame.part], q = new Quaternion(...frame.rot), ahead = new Vector3(0, 0, 1).applyQuaternion(q).setY(0).normalize(), origin = v(frame.pos).setY(0);
   const flat = (p: Vector3): [number, number] => [p.clone().sub(origin).dot(ahead) / 1000, p.y / 1000], place = (i: Item) => new Matrix4().compose(v(i.pos), new Quaternion(...i.rot), new Vector3(1, 1, 1)), at = (i: Item, p: Vec3) => flat(v(p).applyMatrix4(place(i)));
-  const slot = slotOf(fp)!, n = Math.round((slot.max - slot.min) / slot.step!) + 1, eye = fp.docks.find((d) => d.system === "hang" && d.part === slot.id)!, dir = v(slot.joints[0].axis), holeAt = (k: number) => at(frame, v(eye.origin).addScaledVector(dir, slot.min + k * slot.step!).toArray() as Vec3), fe = extent(fp), mid = (fe.min[1] + fe.max[1]) / 2;
+  const slot = slotOf(fp)!, n = Math.round((slot.max - slot.min) / slot.step!) + 1, eye = holeOf(fp, slot), dir = v(slot.joints[0].axis), holeAt = (k: number) => at(frame, v(eye).addScaledVector(dir, slot.min + k * slot.step!).toArray() as Vec3), fe = extent(fp), mid = (fe.min[1] + fe.max[1]) / 2;
   let kg = 0, open = 0; const c: [number, number] = [0, 0];
   for (const i of set) { const p = parts[i.part], { min, max } = extent(p); if (!p.weightKg) { open++; continue; } const x = at(i, [0, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]); kg += p.weightKg; c[0] += x[0] * p.weightKg; c[1] += x[1] * p.weightKg; }
   if (kg) { c[0] /= kg; c[1] /= kg; }
@@ -116,9 +120,9 @@ export function sideOf(set: Item[], parts: Parts, to: Setup): Side {
   });
   const lines = modules.map((i): Line => { const p = parts[i.part], { max } = extent(p), [u, y] = at(i, [0, 0, max[2]]); return { u, y, dir: rise(i), h: (p.sound?.height ?? p.size[1]) / 1000 }; });
   const first = holeAt(0), last = holeAt(n - 1), rear = Math.min(1, Math.max(0, (first[0] - c[0]) / (first[0] - last[0] || 1))), ys = elements.flatMap((e) => e.shape.map((s) => s[1]));
-  const load = fp.loads?.find((l) => l.curve?.by === "joint"), shown = slot.min + (to.hole - 1) * slot.step! + slot.zero, curve = load?.curve?.points;
+  const load = fp.loads?.find((l) => !l.held && l.curve?.by === "joint"), pair = fp.loads?.find((l) => l.held === 2)?.kg ?? fp.loadKg, shown = slot.min + (to.hole - 1) * slot.step! + slot.zero, curve = load?.curve?.points;
   return { origin, ahead, frame: { angle: near(-tiltOf(frame)), bar: [at(frame, [0, mid, fe.max[2]]), at(frame, [0, mid, fe.min[2]])], holes: Array.from({ length: n }, (_, k) => holeAt(k)), hole: to.hole }, elements, lines, kg: near(kg), open, center: c, low: Math.min(...ys), high: Math.max(first[1], last[1]),
-    two: { front: near(kg * (1 - rear)), rear: near(kg * rear) }, ...(curve ? { limit: curve.find(([x]) => shown <= x + 0.01)?.[1] ?? 0 } : fp.loadKg ? { limit: fp.loadKg } : {}), ...(fp.loadKg ? { twoLimit: fp.loadKg } : {}) };
+    two: { front: near(kg * (1 - rear)), rear: near(kg * rear) }, ...(curve ? { limit: curve.find(([x]) => shown <= x + 0.01)?.[1] ?? 0 } : fp.loadKg ? { limit: fp.loadKg } : {}), ...(pair ? { twoLimit: pair } : {}) };
 }
 
 /** Wo die Achse jedes Elements auf Ohrhöhe trifft, in m ab dem Array. null: zielt nicht dorthin */

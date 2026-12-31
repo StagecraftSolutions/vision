@@ -13,8 +13,6 @@ export const SHACKLE = 50;
 const hang = (id: string, y: number, up: number): Dock => ({ id, system: "hang", origin: [0, y, 0], axis: [0, up, 0], up: [0, 0, 1], turns: 24 });
 
 export const GEAR: Part[] = [
-  make("azor_s2", "Cameo Azor S2", "licht", "movinghead", MADE, { ...hung(372, 601, 238), weightKg: 19.7, beam: 14 }),
-  make("mac_aura", "Martin MAC Aura", "licht", "movinghead", GUESS, { ...hung(302, 360, 302), beam: 26 }),
   make("wash", "LED-Washer, Modell offen", "licht", "movinghead", GUESS, { ...hung(330, 400, 260), beam: 32 }),
   make("spot", "LED-Spot, Modell offen", "licht", "movinghead", GUESS, { ...hung(370, 580, 240), beam: 12 }),
   make("blinder", "Blinder 4-fach, Modell offen", "licht", "blinder", GUESS, { ...hung(420, 420, 180), beam: 60 }),

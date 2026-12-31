@@ -37,7 +37,7 @@ test("Zwei Motoren teilen nach dem Schwerpunkt, bei drei bleibt es offen", () =>
 });
 test("Vorlage L: Das Array hängt am Flugrahmen, der Bügel ohne Angabe bleibt offen, nichts ist überlastet", () => {
   const plan = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(plan), l = loads(items, plan.parts), by = (part: string) => l.find((x) => items.find((i) => i.id === x.ids[0])!.part === part)!;
-  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
+  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 680, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
 });
 test("Traglast nach Höhe: zwischen den belegten Höhen bleibt es offen, bei vollem Auszug ist es Überlast", () => {
   const tall = { ...P.stativ, id: "hoch", loadKg: 3, motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[3000, 3]] } }] } as unknown as Part, parts = { ...P, hoch: tall };
@@ -77,4 +77,8 @@ test("Kurbelstativ: Die Warnung hängt am Auszug", () => {
   const tall = { ...P.stativ, id: "hoch", motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[2500, 3]] } }] } as unknown as Part;
   const parts = { ...P, hoch: tall }, items = [it("s", "hoch", [0, 0, 0]), it("a", "adapter", [0, 1000, 0]), it("b", "box", [0, 1050, 0])], list = stretches(axesOf("s", items, parts)[0], items, parts)!;
   assert.deepEqual(list.map((s) => s.alarm), ["warn", "over"]); assert.ok(Math.abs(list[0].to - 1500) <= 2);
+});
+test("Traglast je Loch: Es zählt die Stellung des Flugpunkts", () => {
+  const frame = { ...P.motor, id: "rahmen", motion: [{ id: "loch", type: "slide", name: "Loch", origin: [0, 0, 0], axis: [0, 0, 1], min: 0, max: 250, zero: 0 }], loads: [{ at: ["unten"], use: "hang", kg: 680, curve: { by: "joint", joint: "loch", points: [[30, 430], [140, 680], [250, 260]] } }] } as unknown as Part;
+  const at = (v: number) => of(loads([{ ...it("m", "rahmen", [0, 3000, 0]), joints: { loch: v } }, it("x", "last", [0, 2000, 0])], { ...P, rahmen: frame }), "m")!; assert.deepEqual([0, 31, 200].map((v) => [at(v).limit, at(v).state]), [[430, "fits"], [680, "fits"], [260, "over"]]);
 });

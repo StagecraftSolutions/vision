@@ -53,6 +53,8 @@ export function setupOf(a: LineArray, parts: Parts): Setup {
   const c = slotOf(parts[a.frame.part])!, at = (i: Item) => { const j = splayOf(parts[i.part]); return j ? i.joints?.[j.id] ?? 0 : 0; };
   return { hole: Math.round((valueOf(c, a.frame) - c.min) / c.step!) + 1, pins: [a.frame, ...a.modules.slice(0, -1)].map(at) };
 }
+/** Weiteres Element wie das unterste. Zu Vervielfältigung und Baugruppe gehört es erst, wenn es dort sitzt */
+const another = (i: Item): Item => { const { links, twin, asm, locked, joints, ...rest } = structuredClone(i); return { ...rest, id: newId() }; };
 const withSplay = (i: Item, p: Part, deg: number): Item => { const j = splayOf(p); return j ? { ...i, joints: { ...i.joints, [j.id]: limit({ ...j, endless: false }, deg) } } : i; };
 
 /**
@@ -66,8 +68,8 @@ export function arrange(a: LineArray, to: Setup, items: Item[], parts: Parts, ti
   else if (tilt !== undefined && !a.hooks.length) { const x = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...frame.rot)); frame = { ...frame, ...moved([frame], new Quaternion().setFromAxisAngle(x, (tilt - tiltOf(frame)) / DEG), v(frame.pos), v(frame.pos)).get(frame.id)! }; }
   const set: Item[] = [frame];
   for (let i = 0; i < to.pins.length; i++) {
-    const old = a.modules[i], base = old ?? { ...structuredClone(a.modules.at(-1)!), id: newId(), links: undefined }, last = set.at(-1)!;
-    const next = withSplay({ ...base, pos: [0, 0, 0], rot: last.rot }, parts[base.part], to.pins[i + 1] ?? 0); if (!next.links) delete next.links;
+    const old = a.modules[i], base = old ?? another(a.modules.at(-1)!), last = set.at(-1)!;
+    const next = withSplay({ ...base, pos: [0, 0, 0], rot: last.rot }, parts[base.part], to.pins[i + 1] ?? 0);
     const pose = attach(next, last, set, parts); if (!pose) break; set.push({ ...next, ...pose });
   }
   if (a.free) { const m = a.hooks[0], up = items.find((i) => i.id === (m.a.item === frame.id ? m.b.item : m.a.item))!, now = swing(frame.id, [up, ...set], parts); for (const i of set) Object.assign(i, now.get(i.id) ?? {}); }
@@ -107,7 +109,7 @@ export function sideOf(set: Item[], parts: Parts, to: Setup): Side {
   });
   const lines = modules.map((i): Line => { const p = parts[i.part], { max } = extent(p), [u, y] = at(i, [0, 0, max[2]]); return { u, y, dir: rise(i), h: (p.sound?.height ?? p.size[1]) / 1000 }; });
   const first = holeAt(0), last = holeAt(n - 1), rear = Math.min(1, Math.max(0, (first[0] - c[0]) / (first[0] - last[0] || 1))), ys = elements.flatMap((e) => e.shape.map((s) => s[1]));
-  const load = fp.loads?.find((l) => l.curve?.by === ("joint" as string)), shown = slot.min + (to.hole - 1) * slot.step! + slot.zero, curve = load?.curve?.points;
+  const load = fp.loads?.find((l) => l.curve?.by === "joint"), shown = slot.min + (to.hole - 1) * slot.step! + slot.zero, curve = load?.curve?.points;
   return { origin, ahead, frame: { angle: near(-tiltOf(frame)), bar: [at(frame, [0, mid, fe.max[2]]), at(frame, [0, mid, fe.min[2]])], holes: Array.from({ length: n }, (_, k) => holeAt(k)), hole: to.hole }, elements, lines, kg: near(kg), open, center: c, low: Math.min(...ys), high: Math.max(first[1], last[1]),
     two: { front: near(kg * (1 - rear)), rear: near(kg * rear) }, ...(curve ? { limit: curve.find(([x]) => shown <= x + 0.01)?.[1] ?? 0 } : fp.loadKg ? { limit: fp.loadKg } : {}), ...(fp.loadKg ? { twoLimit: fp.loadKg } : {}) };
 }

@@ -58,7 +58,7 @@ export function slim(plan: Plan): Plan {
 export function template(name: string, kind: Kind, from: Plan, items: Item[]): { doc: Plan; origin: Vector3 } {
   const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
-  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, ...i }) => ({ ...i, id: newId() }));
+  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, twin, ...i }) => ({ ...i, id: newId() }));
   relink(doc.items, new Map(items.map((i, k) => [i.id, doc.items[k].id])));
   doc.files = from.files; const out = slim(doc);
   return { doc: out, origin };
@@ -71,7 +71,7 @@ export function adopt(plan: Plan, items: Item[], doc: Plan): void {
 }
 /** Stand der Vorlage ins Design übernehmen. Teile, die das Design schon kennt, behalten ihren Stand */
 function remember(plan: Plan, doc: Plan) {
-  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, ...i }) => i) };
+  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, twin, ...i }) => i) };
   for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
   if (doc.files) plan.files = { ...doc.files, ...plan.files };
 }
@@ -83,7 +83,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   relink(made, new Map(made.map((i) => [i.asm!.src, i.id]))); plan.items.push(...made); return made;
 }
 
-const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, ...i }) => i)]);
+const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, twin, ...i }) => i)]);
 /** Verwendete Baugruppen, deren Vorlage neuer ist */
 export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
   return docs.flatMap((doc) => {
@@ -129,7 +129,7 @@ export function copies(items: Item[], by: Vec3): Item[] {
   const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
   const out = items.map((i) => {
     const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
-    delete c.locked; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    delete c.locked; delete c.twin; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
     return c;
   });
   relink(out, new Map(items.map((i, k) => [i.id, out[k].id]))); return out;

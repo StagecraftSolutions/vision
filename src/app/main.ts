@@ -9,9 +9,10 @@ import { addRoom, grow, inside, moveRoom, NONE, placed, pull, type Room } from "
 import { guide } from "../core/guide.ts";
 import { hitchOf, slides } from "../core/joints.ts";
 import { loads, stretches, type Load } from "../core/load.ts";
+import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
-import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
+import { attach, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
 import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
@@ -269,12 +270,6 @@ function turnOver(s: Slot) { if (held([s.item])) return; const had = railOf(s.ca
 /** Schiebt ein eingebautes Teil auf den nächsten freien Platz */
 function hop(s: Slot, up: boolean, by: number) { if (held([s.item])) return; const items = activeItems(plan), u = stepTo(s, up, by, items, plan.parts); if (u === null) say(up ? "Darüber ist kein Platz" : "Darunter ist kein Platz"); else edit(() => { moveTo(s, s.side, u, items, plan.parts); }); }
 function shift(d: Vec3) { const c = new Vector3(), items = movers(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
-/** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
-function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
-  const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
-  if (item.locked || activeItems(plan).some((i) => i.locked && poses.has(i.id))) { say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); return; }
-  Object.assign(item, change); for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
-}
 /** Stellt eine Bewegungsachse ein, bei einem hängenden Array samt Auspendeln */
 function drive(id: string, key: string, value: number) {
   const items = activeItems(plan), axis = axesOf(id, items, plan.parts).find((a) => a.key === key); if (!axis) return;
@@ -340,8 +335,9 @@ function joins(one: Item): Child[] {
 function stance(one: Item, part: Part): Child[] {
   const out: Child[] = [], hitch = hitchOf(part, one);
   if (hitch) {
-    const load = hitch.docks.find((d) => d.axis[1] < 0);
-    out.push(h("div", { className: "choice" }, h("label", {}, "Anschlagart", h("select", { id: "hitch", onchange: (e: Event) => { const id = (e.target as HTMLSelectElement).value; edit(() => restance(one, { hitch: id })); } }, ...part.hitches!.map((x) => h("option", { value: x.id, selected: x === hitch }, x.name))))),
+    const load = hitch.docks.find((d) => d.axis[1] < 0), spots = seats(one, activeItems(plan), plan.parts);
+    out.push(h("div", { className: "choice" }, h("label", {}, "Anschlagart", h("select", { id: "hitch", onchange: (e: Event) => { const id = (e.target as HTMLSelectElement).value; edit(() => { if (!hang(one, { hitch: id }, plan.items, activeItems(plan), plan.parts)) say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); }); } }, ...part.hitches!.map((x) => h("option", { value: x.id, selected: x === hitch }, x.name)))),
+      ...(spots.length > 1 ? [h("label", {}, "Sitzt an", h("select", { id: "seat", onchange: (e: Event) => { const s = spots[Number((e.target as HTMLSelectElement).value)]; edit(() => { if (!hang(one, { pos: s.pos }, plan.items, activeItems(plan), plan.parts)) say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); }); } }, ...(spots.some((s) => s.on) ? [] : [h("option", { value: "", selected: true, disabled: true }, "bitte wählen")]), ...spots.map((s, k) => h("option", { value: String(k), selected: s.on }, s.name))))] : [])),
       h("p", { className: "muted" }, `${load ? `Last ${(-load.origin[1]).toLocaleString("de")} mm unter ${hitch.clamps.length ? "der Rohrmitte" : "dem Haken"}` : ""}${hitch.loadKg ? `, Traglast laut Hersteller ${hitch.loadKg.toLocaleString("de")} kg` : ""}. Angehängtes geht beim Wechsel mit.`));
   }
   const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts);

@@ -20,6 +20,7 @@ import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
 import { Live } from "./live.ts";
 import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
+import { Intro } from "./intro.ts";
 import { LOOK } from "../core/light.ts";
 import { boxOf } from "../core/rooms.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
@@ -95,6 +96,10 @@ export class Viewer {
   private ambient = new AmbientLight(0xffffff, 1); private hemi = new HemisphereLight(0xffffff, 0x3a4152, 1); private sun = new DirectionalLight(0xffffff, 1.6);
   private live: Live | null = null; private overlay = new Scene(); private kept: { pos: Vector3; target: Vector3 } | null = null;
   private models = new Map<string, Promise<Object3D | null>>();
+  /** Teile, deren Modell oder Bild noch lädt */
+  private pending = new Map<Object3D, number>(); private stale = false;
+  /** Nur beim ersten Plan nach dem Laden der Seite, nicht bei „weniger Bewegung“ */
+  private intro: Intro | null = null;
   private queued = false;
   private host: HTMLElement; private src: Source; private on: ViewerEvents;
 
@@ -109,6 +114,7 @@ export class Viewer {
     this.drag();   // vor den Kamerasteuerungen anmelden: Ein Griff auf ein Teil bewegt das Teil, nicht die Kamera
     this.c3 = this.controls(this.persp);
     new ResizeObserver(() => this.resize()).observe(host);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.intro = new Intro(this.scene);
     this.light(80);
   }
   private controls(cam: PerspectiveCamera | OrthographicCamera) {
@@ -120,8 +126,15 @@ export class Viewer {
   /** 3D-Ansicht und Live-Ansicht teilen sich die Kamera */
   private get deep() { return this.view === "3d" || this.view === "live"; }
   private get cam() { return this.deep ? this.persp : this.ortho; }
-  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else { this.scaleGizmo(); this.scaleSigns(); this.renderer.render(this.scene, this.cam); } }); }
   private scaleSigns() { const k = this.deep ? 0.028 : (0.068 * this.ortho.top) / this.ortho.zoom; for (const s of this.room.children) if (s.userData.sign) s.scale.set(k * s.userData.sign, k, 1); }
+  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } }); }
+  /** Zeichnet das nächste Bild des Intros. false: keines (mehr) */
+  private playIntro(t: number): boolean {
+    if (!this.intro) return false;
+    if (this.view === "3d" && this.intro.render(this.renderer, this.persp, this.objs, (o) => this.pending.has(o), [this.marks, this.gizmo, this.rings], t)) { this.draw(); return true; }
+    this.endIntro(); return false;
+  }
+  private endIntro() { this.intro?.end(); this.intro = null; }
   private drawLive(t: number, fixed = 0) {
     const l = this.live!; l.look = this.plan.look ?? LOOK; this.keepAbove(); l.render(this.persp, t, fixed);
     if (!fixed) { this.overlay.add(this.marks); this.renderer.autoClear = false; this.renderer.render(this.overlay, this.persp); this.renderer.autoClear = true; if (l.busy) this.draw(); }
@@ -138,7 +151,7 @@ export class Viewer {
   }
 
   setView(v: View, fit = true) {
-    this.cancel();
+    this.cancel(); if (v !== "3d") this.endIntro();
     const from = this.view, live = v === "live";
     if (live && !this.live) this.live = new Live(this.renderer);
     // Jede der beiden räumlichen Ansichten behält ihre Kamera
@@ -221,7 +234,7 @@ export class Viewer {
     } finally { this.saving = false; this.draw(); }
   }
   /** Neuer Plan: beide Kameras neu ausrichten */
-  start() { this.kept = null; this.fit(); }
+  start() { this.kept = null; this.fit(); if (this.intro && !this.intro.begin(this.objs, this.persp, this.c3.target)) this.endIntro(); }
   center(): Vec3 { const t = (this.deep ? this.c3 : this.c2!).target; return [t.x, t.y, t.z]; }
 
   // ---------- Inhalt ----------
@@ -239,7 +252,10 @@ export class Viewer {
     }
     this.feet(); this.refresh();
   }
-  private refresh(o?: Group) { o?.updateMatrixWorld(true); if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
+  /** Ein Modell ist da. Viele auf einmal werden zusammen beim nächsten Bild nachgezogen */
+  private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
+  private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); }); }
+  private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
   private walls = "";
   private active() { const l = activeItems(this.plan); return this.inside ? l.filter((i) => this.inside!.ids.has(i.id)) : l; }
   /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */
@@ -275,11 +291,11 @@ export class Viewer {
   private build(part: Part, finish?: string, rail: number | null = null, glass = false, face?: Face): Group {
     const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
-    if (m && "file" in m) void this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.refresh(o); } });   // bis dahin und ohne Netz: Kasten nach Maß
-    if (m && "view" in m) void Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null)]).then(([t, back]) => { if (t) { body.clear(); body.add(device(part, t, back)); this.refresh(o); } });
+    if (m && "file" in m) this.awaits(o, this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.arrived(o); } }));   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "view" in m) this.awaits(o, Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null)]).then(([t, back]) => { if (t) { body.clear(); body.add(device(part, t, back)); this.arrived(o); } }));
     const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl()) : part.bay?.body ? drawnCase(part, rail, glass) : null;
-    const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; void dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors()).then((x) => { o.add(x); this.refresh(o); }, () => {}); }
-    void drawn?.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.refresh(o); } }); o.userData.drawn = drawn;
+    const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; this.awaits(o, dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors()).then((x) => { o.add(x); this.arrived(o); })); }
+    if (drawn) this.awaits(o, drawn.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.arrived(o); } })); o.userData.drawn = drawn;
     return o;
   }
   /** Fertiges Teil für ein Vorschaubild */

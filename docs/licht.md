@@ -23,7 +23,8 @@ Tilt 0 zeigt vom Haken weg, Pan 0 mit Tilt über 0 nach vorn. `gobo`, `gobo2` un
 ## Grenzen
 
 - Das Bild ist kein Ersatz für eine Lichtberechnung: Lichtstärken sind gestaucht, damit enge Spots einen Wash nicht völlig überstrahlen.
-- Licht, das von Flächen zurückgeworfen wird, ist nur als gleichmäßige Aufhellung enthalten.
+- Streulicht ist angenähert: Je Lampe wirft der Auftreffpunkt (Podest oder Boden) Licht nach oben zurück, dazu streut der Nebel um die Strahlmitte. Andere Teile werfen dabei keine Schatten.
+- Von den Library-Materialien zählen Farbe, Bild, Rauheit, Metall und Durchsicht. Oberflächenreliefs (Normal-Maps) fehlen.
 - Ein Blinder strahlt als eine Lampe, nicht als vier.
 
 ## Technik

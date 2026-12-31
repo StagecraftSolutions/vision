@@ -4,7 +4,7 @@
 //   3. je Lampe: Lichtkegel im Nebel, abgetastet entlang des Blickstrahls, ebenfalls mit Schatten
 //   4. Bilder aufsummieren (glättet Kanten und Rauschen, solange nichts verändert wird), Überstrahlung, Belichtung
 import {
-  AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
+  AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
   NearestFilter, NoBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer, type IUniform,
 } from "three";
 import { colour, GOBOS, LOOK, optics, settings, type Look } from "../core/light.ts";
@@ -13,6 +13,8 @@ import { goboTexture } from "./gobos.ts";
 
 /** Reichweite der Strahlen in mm */
 const LEN = 45000, ATLAS = 4096;
+/** So viele Lampen geben Streulicht ab */
+const MAX = 64;
 const V_FULL = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 const NOISE = /* glsl */ `
 float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -94,26 +96,33 @@ void main() {
   o = vec4(uColor * s / float(uSteps) * (a1 - a0) / (D * .001) * uHaze * 14., 1.);
 }`;
 const V_CONE = /* glsl */ `uniform mat4 uM; uniform float uTan; void main() { gl_Position = projectionMatrix * viewMatrix * uM * vec4(position.xy * uTan * 1.03, position.z, 1.); }`;
-const V_G = /* glsl */ `out vec3 vP, vN; void main() { mat4 m = modelMatrix;
+const V_G = /* glsl */ `out vec3 vP, vN; out vec2 vT; uniform mat3 uTex; void main() { vT = (uTex * vec3(uv, 1.)).xy; mat4 m = modelMatrix;
 #ifdef USE_INSTANCING
   m = m * instanceMatrix;
 #endif
   vec4 p = m * vec4(position, 1.); vP = p.xyz; vN = mat3(m) * normal; gl_Position = projectionMatrix * viewMatrix * p; }`;
-const F_G = /* glsl */ `precision highp float; in vec3 vP, vN; uniform vec3 uAlbedo; uniform vec4 uKind; layout(location = 0) out vec4 a; layout(location = 1) out vec4 n; ${NOISE}
+const F_G = /* glsl */ `precision highp float; in vec3 vP, vN; in vec2 vT; uniform vec3 uAlbedo; uniform vec4 uKind; uniform sampler2D tMap; uniform vec3 uAlpha; uniform float uFrame; layout(location = 0) out vec4 a; layout(location = 1) out vec4 n; ${NOISE}
 void main() {
+  vec4 t = uAlpha.x > .5 ? texture(tMap, vT) : vec4(1.); float al = t.a * uAlpha.z;
+  if (uAlpha.y > 0. && al < uAlpha.y) discard;   // Gitter
+  if (uAlpha.y < 0. && al < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .61803399 * mod(uFrame, 128.))) discard;   // durchsichtig: ein Teil der Punkte je Bild
   vec3 N = dot(vN, vN) < 1e-9 ? cross(dFdx(vP), dFdy(vP)) : vN; N = normalize(N); if (dot(N, cameraPosition - vP) < 0.) N = -N;
   vec3 p = vP * .001; float big = n3(p * 1.7), fine = n3(p * 23.), grain = n3(p * 140.), r = uKind.y, k = uKind.z;   // k: 0 glatt, 1 Podestbelag, 2 Boden
   float dirt = mix(1., .72 + .56 * mix(big, fine, .4), k > .5 ? 1. : .45);
   if (k > 1.5) { dirt *= .75 + .5 * grain; r += (big - .5) * .3; N = normalize(N + (vec3(fine, 0., grain) - vec3(.5, 0., .5)) * .1); }
   else if (k > .5) { r += (big - .5) * .22 + (fine - .5) * .12; N = normalize(N + (vec3(grain, 0., n3(p.zxy * 140.)) - vec3(.5, 0., .5)) * .06); }
-  a = vec4(uAlbedo * dirt, uKind.x); n = vec4(N, clamp(r, .15, 1.));
+  a = vec4(uAlbedo * t.rgb * dirt, uKind.x); n = vec4(N, clamp(r, .15, 1.));
 }`;
-const F_BASE = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tA, tN, tDepth; uniform mat4 uInv; uniform vec3 uCam, uBounce; uniform float uAmbient, uHaze;
+const F_BASE = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tA, tN, tDepth; uniform mat4 uInv; uniform vec3 uCam, uBounce; uniform float uAmbient, uHaze; uniform int uCount; uniform vec4 uHit[${MAX}]; uniform vec3 uMid[${MAX}], uFlux[${MAX}];
 void main() {
   float d = texture(tDepth, vUv).r; vec4 p = uInv * vec4(vec3(vUv, d) * 2. - 1., 1.); vec3 P = p.xyz / p.w, v = P - uCam; float t = length(v) * .001; v = normalize(v);
   vec3 day = vec3(.8, .9, 1.) * uAmbient, sky = (vec3(.0004, .0005, .001) + day * .35) * mix(1., .35, clamp(v.y * 2., 0., 1.)), c = sky;
   if (d < 1.) { vec4 a = texture(tA, vUv), n = texture(tN, vUv); float up = n.y * .5 + .5, key = max(dot(n.xyz, normalize(vec3(.35, .8, .6))), 0.);
-    c = a.rgb * (day * (mix(.35, .8, up) + key * .8) + uBounce * mix(.5, .25, up) * (1. - a.a * .6)); }
+    // Streulicht je Lampe: vom Auftreffpunkt zurückgeworfen (nur in den Halbraum darüber) und vom Nebel um die Strahlmitte
+    vec3 soft = vec3(0.), M = P * .001;
+    for (int i = 0; i < uCount; i++) { vec3 h = uHit[i].xyz - M, g = uMid[i] - M; float r2 = dot(h, h), q2 = dot(g, g); h /= sqrt(r2); g /= sqrt(q2);
+      soft += uFlux[i] * (uHit[i].w * max(-h.y, 0.) * max(dot(n.xyz, h), 0.) / max(r2, .6) + uHaze * 3. * (.5 + .5 * dot(n.xyz, g)) / max(q2, 2.)); }
+    c = a.rgb * (day * (mix(.35, .8, up) + key * .8) + soft * (1. - a.a * .5)); }
   float f = 1. - exp(-uHaze * min(t, 22.) * .8); o = vec4(mix(c, uBounce * .07 + sky, f), 1.);
 }`;
 const F_LENS = /* glsl */ `precision highp float; precision highp sampler2D; in vec3 vP; uniform sampler2D tDepth; uniform vec2 uRes; uniform mat4 uInv; uniform vec3 uCam, uColor, uDir; uniform float uTan; out vec4 o;
@@ -162,7 +171,7 @@ function fogNoise(n = 48): Data3DTexture {
 }
 
 type U = Record<string, IUniform>;
-interface Lamp { key: string; dirty: boolean; cam: PerspectiveCamera; u: U; surf: Mesh; fog: Mesh; lens: Mesh; base: Vector3; strobe: number; gobo: [number, number]; prism: [number, number]; dir: Vector3 }
+interface Lamp { key: string; dirty: boolean; cam: PerspectiveCamera; u: U; surf: Mesh; fog: Mesh; lens: Mesh; base: Vector3; strobe: number; gobo: [number, number]; prism: [number, number]; dir: Vector3; hit: Vector4; mid: Vector3 }
 const target = (type: typeof HalfFloatType = HalfFloatType, filter: typeof LinearFilter | typeof NearestFilter = LinearFilter, count = 1) => new WebGLRenderTarget(1, 1, { type, format: RGBAFormat, minFilter: filter, magFilter: filter, depthBuffer: false, count });
 
 export class Live {
@@ -186,7 +195,7 @@ export class Live {
     this.g.depthBuffer = true; this.g.depthTexture = new DepthTexture(1, 1, FloatType);
     this.atlas.depthTexture = new DepthTexture(ATLAS, ATLAS, FloatType); this.atlas.scissorTest = true;
     const gobo: DataArrayTexture = goboTexture();
-    this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: gobo }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uSteps: { value: 10 } };
+    this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: gobo }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
     const full = (fragmentShader: string, uniforms: U) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending }), v = (value: unknown) => ({ value });
     this.base = full(F_BASE, this.u);
     this.add = full(F_SUM, { tLight: v(this.rLight.texture), tFog: v(this.rFog.texture), tDepth: this.u.tDepth, tOld: v(null), uFogRes: v(new Vector2()), uNF: v(new Vector2()), uAlpha: v(1) });
@@ -198,28 +207,34 @@ export class Live {
     const floor = new Mesh(new PlaneGeometry(160000, 160000).rotateX(-Math.PI / 2), this.material(new Color(0x2b2c2e).convertSRGBToLinear(), 0, 0.72, 2)); floor.position.y = -2;
     this.gScene.matrixWorldAutoUpdate = true; this.gScene.add(this.solid, this.roof, floor);
   }
-  private material(c: Color, metal: number, rough: number, kind: number) {
-    const k = [c.getHexString(), metal, rough, kind].join(); let m = this.mats.get(k);
-    if (!m) { m = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_G, fragmentShader: F_G, side: DoubleSide, uniforms: { uAlbedo: { value: c.clone() }, uKind: { value: new Vector4(metal, rough, kind, 0) } }, blending: NoBlending }); this.mats.set(k, m); }
+  private material(c: Color, metal: number, rough: number, kind: number, from?: MeshStandardMaterial) {
+    const map = from?.map ?? null, see = from?.transparent ? -1 : from?.alphaTest ?? 0, k = [c.getHexString(), metal, rough, kind, map?.uuid, see, from?.opacity].join(); let m = this.mats.get(k);
+    if (!m) {
+      const uniforms = { uAlbedo: { value: c.clone() }, uKind: { value: new Vector4(metal, rough, kind, 0) }, tMap: { value: map }, uTex: { value: map ? map.matrix : new Matrix3() }, uAlpha: { value: new Vector3(map ? 1 : 0, see, from?.opacity ?? 1) }, uFrame: this.u.uFrame };
+      map?.updateMatrix(); m = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_G, fragmentShader: F_G, side: DoubleSide, uniforms, blending: NoBlending }); this.mats.set(k, m);
+    }
     return m;
   }
-  /** Oberfläche aus dem Namen des Library-Materials, sonst aus seinen Werten */
+  /** Oberfläche aus dem Library-Material: Farbe, Bild und Durchsicht. Einfache Materialien (Rauheit 0,7) bekommen ihre Eigenschaften nach dem Namen */
   private surface(m: MeshStandardMaterial): ShaderMaterial {
     if (m.name === "glas") return this.material(new Color(0.02, 0.02, 0.025), 0, 0.2, 0);
-    const n = m.name.toLowerCase(), c = m.color ?? new Color(0.5, 0.5, 0.5);
+    const n = m.name.toLowerCase(), c = m.color ?? new Color(0.5, 0.5, 0.5), rough = m.roughness ?? 0.7;
     if (/^(film|brown|belag)/.test(n)) return this.material(c.clone().addScalar(0.02), 0, 0.62, 1);   // benutzter Belag ist heller als neuer
+    if (/^(birch|beech)/.test(n)) return this.material(c.clone().multiplyScalar(0.45), 0, 0.85, 1);   // Holz am Boden ist gebraucht und nicht frisch gehobelt
     if (/^(alu|steel|zinc)/.test(n)) return this.material(c, 0.85, 0.42, 0);
-    return this.material(c, 0, n === "plane" ? 0.8 : 0.58, 0);
+    if (/^(silber|chrom|messing)/.test(n)) return this.material(c, 0.85, rough, 0, m);
+    return this.material(c, 0, n === "plane" ? 0.8 : rough !== 0.7 ? rough : 0.58, 0, m);
   }
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
   show(objs: Iterable<Group>, items: Map<string, Item>) {
     const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { item: Item; part: Part; lens: Mesh }[] = [];
-    this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0;
+    this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
       if (!o.visible) continue;
       const part = o.userData.part as Part, roof = part.layer === "dach"; o.updateMatrixWorld(true);
       if (roof) { this.roofY = Math.max(this.roofY, o.position.y); this.roofLow = Math.min(this.roofLow, o.position.y); }
+      if (part.origin === "top") this.decks.push({ y: o.position.y, w: part.size[0] / 2 + 2, d: part.size[2] / 2 + 2, inv: o.matrixWorld.clone().invert(), to: new Vector3() });
       o.traverse((x: Object3D) => {
         const m = x as Mesh; if (!m.isMesh || m.name === "beam" || Array.isArray(m.material)) return;
         const lens = m.name === "lens", mat = lens ? this.surface(GLASS) : roof ? this.surface(TARP) : this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + roof;
@@ -247,7 +262,7 @@ export class Live {
       const own: U = { uL: { value: new Matrix4() }, uM: { value: new Matrix4() }, uColor: { value: new Vector3() }, uTan: { value: 1 }, uCore: { value: 1 }, uSoft: { value: 0 }, uBlur: { value: 0 }, uNear: { value: 1 }, uHard: { value: 1 }, uTile: { value: new Vector4() }, uGobo: { value: new Vector4() }, uPrism: { value: new Vector4() }, uDir: { value: new Vector3() } };
       const cone = (fragmentShader: string, res: Vector2) => { const m = new Mesh(this.cone, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_CONE, fragmentShader, uniforms: { ...this.u, ...own, uRes: { value: res } }, side: BackSide, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending })); m.frustumCulled = false; return m; };
       const glow = new Mesh(lens.geometry, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_LENS, fragmentShader: F_LENS, uniforms: { ...this.u, ...own, uColor: { value: new Vector3() }, uRes: { value: this.size } }, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending, side: DoubleSide })); glow.matrixAutoUpdate = false; glow.frustumCulled = false;
-      l = { key: "", dirty: true, cam: new PerspectiveCamera(), u: own, surf: cone(F_SURF, this.size), fog: cone(F_FOG, this.fogSize), lens: glow, base: new Vector3(), strobe: 0, gobo: [0, 0], prism: [0, 0], dir: new Vector3() };
+      l = { key: "", dirty: true, cam: new PerspectiveCamera(), u: own, surf: cone(F_SURF, this.size), fog: cone(F_FOG, this.fogSize), lens: glow, base: new Vector3(), strobe: 0, gobo: [0, 0], prism: [0, 0], dir: new Vector3(), hit: new Vector4(), mid: new Vector3() };
       this.surf.add(l.surf); this.fog.add(l.fog); this.lensScene.add(glow); this.lamps.set(item.id, l);
     }
     const soft = op.edge === "weich", { r, out } = lens.userData as { r: number; out: number }, core = Math.tan((s.zoom / 2) * d2r) * (0.3 + 0.7 * (s.iris / 100)) * (1 + s.frost / 130);
@@ -256,6 +271,10 @@ export class Live {
     const head = lens.parent!, q = head.getWorldQuaternion(new Quaternion()), dir = new Vector3(0, -1, 0).applyQuaternion(q), apex = head.localToWorld(new Vector3(0, -out, 0)).addScaledVector(dir, -r / core);
     l.cam.position.copy(apex); l.cam.quaternion.copy(q).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)); l.cam.fov = (2 * Math.atan(tan)) / d2r; l.cam.near = near; l.cam.far = LEN; l.cam.updateProjectionMatrix(); l.cam.updateMatrixWorld(true);
     l.u.uM.value.copy(l.cam.matrixWorld); l.u.uL.value.copy(l.cam.matrixWorldInverse); l.dir.copy(dir); l.u.uDir.value.copy(dir); l.lens.matrix.copy(lens.matrixWorld); l.lens.matrixWorld.copy(lens.matrixWorld); l.lens.geometry = lens.geometry;
+    // Auftreffpunkt in m: Podest oder Boden. w = wie viel die Fläche zurückwirft
+    let far = dir.y < -0.02 ? -apex.y / dir.y : LEN, back = far < LEN ? 0.05 : 0;
+    for (const d of this.decks) { const t = (d.y - apex.y) / dir.y, x = d.to.copy(apex).addScaledVector(dir, t).applyMatrix4(d.inv); if (t > 0 && t < far && Math.abs(x.x) <= d.w && Math.abs(x.z) <= d.d) { far = t; back = 0.06; } }
+    far = Math.min(far, 20000); l.hit.set(apex.x + dir.x * far, apex.y + dir.y * far, apex.z + dir.z * far, 0).multiplyScalar(0.001).setW(back); l.mid.copy(apex).addScaledVector(dir, far / 2).multiplyScalar(0.001);
     const key = [...apex.toArray(), ...q.toArray(), tan, near].map((x) => x.toFixed(3)).join(); if (key !== l.key) { l.key = key; l.dirty = true; }
     // Lichtstärke = Lichtstrom je Raumwinkel. Leicht gestaucht, sonst überstrahlen enge Spots jeden Wash
     const omega = 2 * Math.PI * (1 - Math.cos(Math.atan(Math.tan((s.zoom / 2) * d2r) * (soft ? 0.8 : 1)))), power = 1.1 * (op.lm / omega / 1000) ** 0.72 * (s.dim / 100) ** 1.6 / (1 + s.frost / 90);
@@ -263,6 +282,7 @@ export class Live {
     l.u.uTan.value = tan; l.u.uCore.value = core; l.u.uNear.value = near; l.u.uHard.value = soft ? 0 : 1; l.u.uBlur.value = Math.min(1, (1 - s.focus / 100) + s.frost / 100); l.u.uSoft.value = Math.min(0.95, 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6);
     l.u.uGobo.value.set(s.gobo, s.gobo2 ? GOBOS.length + s.gobo2 : 0, 0, 0); l.u.uPrism.value.set(s.prism, 0, 0, 0); l.gobo = [s.goboTurn * d2r, s.goboSpin * d2r]; l.prism = [s.prismTurn * d2r, s.prismSpin * d2r];
   }
+  private decks: { y: number; w: number; d: number; inv: Matrix4; to: Vector3 }[] = [];
   private fogSize = new Vector2(1, 1);
   reset() { this.n = 0; }
   /** Dreht sich, blitzt oder zieht etwas? */
@@ -296,14 +316,16 @@ export class Live {
       this.gScene.overrideMaterial = this.depthOnly; r.autoClear = true; r.setRenderTarget(this.atlas); r.render(this.gScene, l.cam); this.gScene.overrideMaterial = null; l.dirty = false; this.n = Math.min(this.n, 2);
     }
     // Werte dieses Bilds
-    const bounce = this.u.uBounce.value as Vector3; bounce.set(0, 0, 0);
+    const bounce = this.u.uBounce.value as Vector3; bounce.set(0, 0, 0); let count = 0;
     for (const l of this.lamps.values()) {
       const on = !l.strobe || !this.look.motion || (this.time * l.strobe) % 1 < 0.35, c = l.u.uColor.value as Vector3; c.copy(l.base).multiplyScalar(on ? 1 : 0);
       l.surf.visible = l.fog.visible = l.lens.visible = c.lengthSq() > 1e-10; l.fog.visible &&= this.look.haze > 0;
       (l.lens.material as ShaderMaterial).uniforms.uColor.value.copy(c).multiplyScalar(1 / Math.max(c.length() ** 0.45, 1e-3)).multiplyScalar(0.14);
       l.u.uGobo.value.z = l.gobo[0] + l.gobo[1] * this.time; l.u.uPrism.value.y = l.prism[0] + l.prism[1] * this.time;
+      if (count < MAX && l.surf.visible) { this.u.uHit.value[count].copy(l.hit); this.u.uMid.value[count].copy(l.mid); this.u.uFlux.value[count++].copy(c).multiplyScalar((l.u.uCore.value as number) ** 2); }
       bounce.addScaledVector(c, (l.u.uTan.value as number) ** 2 * (l.dir.y < 0.2 ? 0.008 : 0.0025));
     }
+    this.u.uCount.value = count;
     const haze = this.look.haze / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096;
 
     // Kamera um Bruchteile eines Pixels versetzt, das glättet beim Aufsummieren die Kanten

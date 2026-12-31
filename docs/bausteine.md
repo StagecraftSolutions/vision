@@ -48,10 +48,10 @@ So hängt Vision zusammen, wenn es in StageCraft eingebaut ist:
 
 | In Vision | In StageCraft |
 |---|---|
-| Raum (3D-Plan) | hängt am Kunden oder wird als Datei geladen |
-| Komponente, auch selbst angelegte | hängt am Artikel (Equipment) |
+| Raum (3D-Plan) | eigenes Vision-Projekt, liegt in der Location, oder wird als Datei geladen |
+| Komponente, auch selbst angelegte | Artikel im Equipment; ist der Artikel mit der Library verknüpft, kommt das Modell direkt von dort |
 | Baugruppe | Set im Bestand mit seinen Mengen |
-| Design | Vision-Projekt, gestartet aus einem Projekt |
+| Design | Vision-Projekt, liegt im Projekt und wird aus ihm gestartet |
 
 1. Aus einem Projekt heraus ein Vision-Projekt starten: Kunde ist vorausgewählt, das Material des Projekts ist geladen.
 2. Der Editor öffnet im Vollbild, Änderungen werden gespeichert.

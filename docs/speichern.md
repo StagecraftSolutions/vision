@@ -17,6 +17,17 @@ Regeln in `src/core/filing.ts`, Ablage in `src/app/store.ts`, Bedienung in `src/
 
 Ob ein Download wirklich abgelegt wurde, erfährt die Seite nicht. Der Plan bleibt deshalb zusätzlich im Browser.
 
+## Ordner
+| Unterordner | Inhalt |
+|---|---|
+| `Projekte` | Designs. Eigene Unterordner, zum Beispiel je Kunde, werden mitgelesen |
+| `Komponenten`, `Baugruppen` | eigene Komponenten und Kombinationen, ebenso mit Unterordnern |
+| `Räume` | wird gelesen, wenn er da ist. Vision legt ihn nicht an, Räume stehen im Design |
+
+Pläne von früher direkt im gewählten Ordner werden weiter gefunden und bleiben beim Speichern, wo sie sind. Verschiebt man sie im Dateimanager
+nach `Projekte`, findet Vision sie dort. Liegt derselbe Plan mehrfach im Ordner, zählt die neueste Fassung.
+Projekte der Rack-Manufaktur kommen über „Rack-Manufaktur einlesen“ herein, auch ein ganzer Projektordner ([rack-manufaktur.md](rack-manufaktur.md)).
+
 ## Zwei Fassungen
 Beim Einlesen gewinnt eine geänderte Datei nur, wenn hier nichts Ungespeichertes liegt (`compare`). Sonst bleibt der Entwurf, und
 „Speichern“ fragt, welche Fassung gilt. „Datei öffnen“ legt in diesem Fall eine Kopie an.

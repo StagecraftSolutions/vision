@@ -4,7 +4,10 @@ import { classify, compare, stamp, type Filed } from "../core/filing.ts";
 import { readPlan, type Level, type Plan } from "../core/plan.ts";
 
 export interface Rec extends Filed { id: string; name: string; updated: string; plan: Plan }
-/** Designs liegen wie bisher direkt im Ordner, Komponenten und Baugruppen in eigenen Unterordnern (docs/bausteine.md) */
+/** Unterordner im gewählten Ordner. Designs von früher liegen direkt darin und bleiben dort, neue kommen nach „Projekte“ (docs/speichern.md) */
+const PROJECTS = "Projekte", ROOMS = "Räume", DEPTH = 4;
+/** Hier dürfen Designs liegen. macOS liefert Umlaute teils zerlegt, daher der Vergleich in NFC */
+const DESIGNS = [PROJECTS, ROOMS];
 const SUB: Record<Level, string> = { komponente: "Komponenten", baugruppe: "Baugruppen" };
 const LEVELS = [undefined, "komponente", "baugruppe"] as const;
 
@@ -74,8 +77,20 @@ export class Store {
     if (!level) return this.dir;
     try { return await this.dir!.getDirectoryHandle(SUB[level], { create }); } catch (e) { if (create || (e as Error).name !== "NotFoundError") throw e; return null; }
   }
-  private async readFile(at: FileSystemDirectoryHandle | null, name: string): Promise<Plan | null> {
-    try { return at && readPlan(await (await (await at.getFileHandle(name)).getFile()).text()); } catch { return null; }
+  /** `path` ist relativ zum Ordner der Ebene und darf Unterordner enthalten */
+  private async place(at: FileSystemDirectoryHandle, path: string, create = false): Promise<[FileSystemDirectoryHandle, string]> {
+    const way = path.split("/"), name = way.pop()!; for (const s of way) at = await at.getDirectoryHandle(s, { create }); return [at, name];
+  }
+  private async readFile(at: FileSystemDirectoryHandle | null, path: string): Promise<Plan | null> {
+    try { if (!at) return null; const [dir, name] = await this.place(at, path); return readPlan(await (await (await dir.getFileHandle(name)).getFile()).text()); } catch { return null; }
+  }
+  /** Alle JSON-Dateien samt Unterordnern. Direkt im gewählten Ordner zählen nur Dateien, „Projekte“ und „Räume“ */
+  private async walk(at: FileSystemDirectoryHandle, root: boolean, way = "", depth = 0): Promise<string[]> {
+    const out: string[] = []; for await (const [name, h] of at.entries()) {
+      if (h.kind === "file") { if (/\.json$/i.test(name)) out.push(way + name); }
+      else if (depth < DEPTH && !name.startsWith(".") && (!root || depth || DESIGNS.includes(name.normalize("NFC")))) out.push(...await this.walk(h as FileSystemDirectoryHandle, root, `${way}${name}/`, depth + 1));
+    }
+    return out;
   }
   /** Merkt den Stand im Browser. Ein Beispiel ohne eigene Änderungen braucht keinen Entwurf */
   async draft(plan: Plan) {
@@ -97,11 +112,11 @@ export class Store {
   private clash(there: Plan | null, plan: Plan) { const f = this.filed(plan.id); if (there && there.id === plan.id && there.updated !== f.base && stamp(there) !== stamp(plan)) throw new Conflict(there); }
   /** Schreibt in den Ordner. `force` überschreibt eine Fassung, die dieser Browser nicht kennt */
   async write(plan: Plan, force = false) {
-    const f = this.filed(plan.id), at = (await this.folder(plan.level, true))!, name = fileName(plan), old = f.file;
+    const f = this.filed(plan.id), at = (await this.folder(plan.level, true))!, old = f.file, name = (old ? old.slice(0, old.lastIndexOf("/") + 1) : plan.level ? "" : `${PROJECTS}/`) + fileName(plan);
     if (!force) this.clash(await this.readFile(at, old || name), plan);
-    const w = await (await at.getFileHandle(name, { create: true })).createWritable();
+    const [dir, base] = await this.place(at, name, true), w = await (await dir.getFileHandle(base, { create: true })).createWritable();
     await w.write(text(plan)); await w.close();
-    if (old && old !== name && (await this.readFile(at, old))?.id === plan.id) await at.removeEntry(old);
+    if (old && old !== name && (await this.readFile(at, old))?.id === plan.id) await dir.removeEntry(old.slice(old.lastIndexOf("/") + 1));
     await this.settle(plan, "ordner", { file: name });
   }
   /** Ohne Ordner: einzelne Datei, auf Handys über das Teilen-Menü, sonst als Download. Bricht die Person ab, kommt ein AbortError */
@@ -126,10 +141,10 @@ export class Store {
   async sync(fill: "" | "fill" | "all" = ""): Promise<Plan[]> {
     if (!this.dir || !this.ready) return [];
     const taken: Plan[] = [], seen = new Set<string>();
-    for (const level of LEVELS) { const at = await this.folder(level); if (at) for await (const [name, h] of at.entries()) {
-      if (h.kind !== "file" || !/\.json$/i.test(name)) continue;
-      const p = await this.readFile(at, name);
-      if (!p || p.level !== level) continue;
+    for (const level of LEVELS) { const at = await this.folder(level); if (!at) continue;
+      // Liegt derselbe Plan mehrfach im Ordner, zählt die neueste Fassung
+      const found = new Map<string, [string, Plan]>(); for (const name of await this.walk(at, !level)) { const p = await this.readFile(at, name); if (p && p.level === level && !(found.get(p.id)?.[1].updated! >= p.updated)) found.set(p.id, [name, p]); }
+      for (const [name, p] of found.values()) {
       const old = await this.get(p.id), f = this.filed(p.id), what = compare(p, old && { ...f, plan: old.plan }); seen.add(p.id);
       if (what === "nehmen") { await this.settle(p, "ordner", { file: name }); taken.push(p); }
       else if (what === "gleich") { if (f.dirty || f.file !== name || f.base !== p.updated) await this.settle(p, "ordner", { file: name }); }
@@ -140,7 +155,7 @@ export class Store {
   }
   async remove(id: string) {
     const r = await this.get(id);
-    if (r?.file && this.dir && this.ready) { const at = await this.folder(r.plan.level); if (at && (await this.readFile(at, r.file))?.id === id) await at.removeEntry(r.file); }
+    if (r?.file && this.dir && this.ready) { const at = await this.folder(r.plan.level); if (at && (await this.readFile(at, r.file))?.id === id) { const [dir, name] = await this.place(at, r.file); await dir.removeEntry(name); } }
     await rq<void>("plans", "readwrite", (s) => s.delete(id)); this.info.delete(id);
   }
 }

@@ -69,17 +69,17 @@ So hängt Vision zusammen, wenn es in StageCraft eingebaut ist:
 3. Weicht das Material danach vom Equipment im Projekt ab, gibt es im Projekt den Knopf „Bestand aktualisieren“. Er
    fragt, ob der Preis gleich bleiben oder angepasst werden soll. Ohne diesen Schritt ändert sich nichts am Preis (#31).
 
-## Ablageordner im Einzelbetrieb (Vorschlag)
+## Ablageordner im Einzelbetrieb
 
-Der gewählte Ordner bildet dieselbe Ordnung ab wie StageCraft. Heute liegen dort nur Pläne, direkt im Ordner; diese
-müssen weiter gefunden werden.
+Der gewählte Ordner bildet dieselbe Ordnung ab wie StageCraft. Aufbau: [speichern.md](speichern.md). Pläne von früher direkt im Ordner werden
+weiter gefunden.
 
 ```
 <gewählter Ordner>/
   Projekte/      Designs
   Komponenten/   Sonderequipment, selbst angelegt
   Baugruppen/    Racks, Traversenkonstrukte, Bühnen (in StageCraft: Sets)
-  Räume/         geladene Räume
+  Räume/         wird gelesen, wenn vorhanden
 ```
 
 ## Set am Artikel bearbeiten (StageCraft)

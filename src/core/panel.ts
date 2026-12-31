@@ -1,6 +1,7 @@
 // Was auf einer Rackblende sitzt: Stecker, gravierte Texte, Beschriftungsstreifen. Dazu Hilfslinien beim Verschieben. Ohne Browser nutzbar.
 // Lage immer in mm ab der linken oberen Ecke der Front bis zur Mitte des Elements, wie im Steckerfeld-Editor der Rack-Manufaktur.
 import type { Item, Part, Plan } from "./plan.ts";
+import type { End } from "./wiring.ts";
 import { FRONT, HE } from "./rack.ts";
 
 /** Bohrung oder Ausschnitt, x und y ab der Mitte des Steckers. c: großes Loch, h: Schraubenloch, r: rechteckig */
@@ -14,7 +15,7 @@ export interface Connector {
   n: string; s: string; mk?: string; art?: string; type: string; fit: string; fp?: { w: number; h: number; cut: Hole[] } | null; mount?: string;
   b3d?: { front?: { height?: number; flange?: number }; body?: { depth?: number; d?: number; w?: number; h?: number }; rear?: { depth?: number } } | null;
   /** Rückseite: Anschlussart (löten, schrauben …) oder Gegenstück zum Stecken */
-  sides?: { rear?: { term?: string; face?: string } | null } | null;
+  sides?: { front?: End | null; rear?: End | null } | null;
 }
 export interface Connectors { types: Record<string, { n: string; s: string; def: string }>; connectors: Record<string, Connector> }
 /** Flansch und Löcher eines Steckers */

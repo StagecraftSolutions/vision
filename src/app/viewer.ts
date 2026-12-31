@@ -1,5 +1,5 @@
 // Zeichenfläche: 3D und drei orthografische Ansichten, Auswählen und Ziehen.
-import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
@@ -74,6 +74,15 @@ export interface ViewerEvents {
 /** Woher Modelle und Frontansichten kommen */
 export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
 
+/** Verlegtes Kabel: Weg im Raum, Durchmesser und das Teil, an dem es beginnt */
+export interface Cable { id: string; item: string; way: Vec3[]; color: number; d: number }
+/** Runder Schlauch entlang eines Wegs, Ecken mit bis zu 25 mm Radius */
+function tube(way: Vec3[], r: number): TubeGeometry {
+  const p = way.map((x) => new Vector3(...x)), path = new CurvePath<Vector3>(); let from = p[0];
+  for (let k = 1; k < p.length - 1; k++) { const a = p[k - 1].clone().sub(p[k]), b = p[k + 1].clone().sub(p[k]), cut = Math.min(25, a.length() / 2, b.length() / 2), s = p[k].clone().addScaledVector(a.normalize(), cut), e = p[k].clone().addScaledVector(b.normalize(), cut); if (from.distanceTo(s) > 0.01) path.add(new LineCurve3(from, s)); if (cut > 0.01) path.add(new QuadraticBezierCurve3(s, p[k], e)); from = e; }
+  path.add(new LineCurve3(from, p[p.length - 1])); return new TubeGeometry(path, Math.max(24, Math.min(120, Math.round(path.getLength() / 8))), r, 7);
+}
+
 export class Viewer {
   view: View = "3d";
   snap = true;
@@ -127,7 +136,17 @@ export class Viewer {
   private get deep() { return this.view === "3d" || this.view === "live"; }
   private get cam() { return this.deep ? this.persp : this.ortho; }
   private scaleSigns() { const k = this.deep ? 0.028 : (0.068 * this.ortho.top) / this.ortho.zoom; for (const s of this.room.children) if (s.userData.sign) s.scale.set(k * s.userData.sign, k, 1); }
-  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } }); }
+  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } this.after?.(); }); }
+  /** Nach jedem Bild, für Zeichnungen über der Fläche */
+  after: (() => void) | null = null;
+  /** Teile stehen fest, Ziehen bewegt nur die Ansicht */
+  frozen = false;
+  /** Stelle im Bild in Bildpunkten, `mm` je Bildpunkt. null hinter der Kamera */
+  screen(at: Vec3): { x: number; y: number; mm: number } | null {
+    const p = new Vector3(...at), mm = this.px(p); p.project(this.cam); return Math.abs(p.z) > 1 ? null : { x: ((p.x + 1) / 2) * this.host.clientWidth, y: ((1 - p.y) / 2) * this.host.clientHeight, mm };
+  }
+  /** Zeigt eine Fläche mit dieser Richtung zum Betrachter? */
+  faces(at: Vec3, n: Vec3): boolean { const look = this.deep ? new Vector3(...at).sub(this.persp.position).normalize() : new Vector3(...DIR[this.view as keyof typeof DIR].look); return look.dot(new Vector3(...n)) < -0.08; }
   /** Zeichnet das nächste Bild des Intros. false: keines (mehr) */
   private playIntro(t: number): boolean {
     if (!this.intro) return false;
@@ -238,7 +257,8 @@ export class Viewer {
   center(): Vec3 { const t = (this.deep ? this.c3 : this.c2!).target; return [t.x, t.y, t.z]; }
 
   // ---------- Inhalt ----------
-  show(plan: Plan, sel: Iterable<string>) {
+  show(plan: Plan, sel: Iterable<string>, cables: Cable[] = this.cables) {
+    this.cables = cables;
     this.plan = plan; this.sel = new Set(sel);
     const walls = JSON.stringify([plan.room, plan.rooms, this.inside?.room]); if (walls !== this.walls) { this.walls = walls; this.buildRoom(); }
     const keep = new Set(plan.items.map((i) => i.id));
@@ -250,7 +270,19 @@ export class Viewer {
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
-    this.feet(); this.refresh();
+    this.feet(); this.wire(); this.refresh();
+  }
+  private cables: Cable[] = [];
+  /** Hängt jedes Kabel an das Teil, an dem es beginnt, damit es beim Bewegen des Racks mitgeht */
+  private wire() {
+    const by = new Map<string, Cable[]>(); for (const c of this.cables) (by.get(c.item) ?? by.set(c.item, []).get(c.item)!).push(c);
+    for (const [id, o] of this.objs) {
+      const list = by.get(id) ?? [], back = o.matrixWorld.clone().invert(), local = list.map((c) => ({ ...c, way: c.way.map((p) => new Vector3(...p).applyMatrix4(back).toArray().map((x) => Math.round(x * 10) / 10) as Vec3) })), key = JSON.stringify(local); if ((o.userData.cables ?? "[]") === key) continue;
+      o.userData.cables = key; const old = o.getObjectByName("cables"); if (old) { wipe(old as Group); old.removeFromParent(); } if (!list.length) continue;
+      const g = new Group(); g.name = "cables"; o.add(g);
+      for (const c of local) { const t = new Mesh(tube(c.way, c.d / 2), new MeshStandardMaterial({ color: c.color, roughness: 0.75 })); t.name = "cable"; t.userData.own = true; t.raycast = () => {}; g.add(t); }
+      o.updateMatrixWorld(true);
+    }
   }
   /** Ein Modell ist da. Viele auf einmal werden zusammen beim nächsten Bild nachgezogen */
   private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
@@ -329,7 +361,7 @@ export class Viewer {
     if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
     if (items.length === 1 && !this.plan.level?.startsWith("komp")) this.showRings(items[0].id);
     if (!items.length || items.some((i) => i.locked)) return;
-    this.gizmo.visible = true; this.gizmo.position.copy(this.pivot(items)); this.gizmo.quaternion.set(...(this.local && items.length === 1 ? items[0].rot : [0, 0, 0, 1] as Item["rot"]));
+    if (this.frozen) return; this.gizmo.visible = true; this.gizmo.position.copy(this.pivot(items)); this.gizmo.quaternion.set(...(this.local && items.length === 1 ? items[0].rot : [0, 0, 0, 1] as Item["rot"]));
   }
   private showRings(id: string) {
     const items = this.active(), axes = axesOf(id, items, this.plan.parts); if (!axes.length) return;
@@ -381,7 +413,7 @@ export class Viewer {
     for (const [k, m] of (many ? [THIN[look as Exclude<Look, "snap">]] : [CASING, LINES[look]]).entries()) { const l = new LineSegments2(EDGES, m); b.getSize(l.scale); b.getCenter(l.position); l.renderOrder = 3 + k; g.add(l); }
     if (look !== "snap" && fill && (alarm || !this.alarms.has(o.userData.id)) && this.view !== "live") {
       const back = o.matrixWorld.clone().invert();
-      o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens") return; const t = new Mesh(m.geometry, TINTS[look]); t.matrixAutoUpdate = false; t.matrix.multiplyMatrices(back, m.matrixWorld); t.renderOrder = 1; g.add(t); });
+      o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens" || m.name === "cable") return; const t = new Mesh(m.geometry, TINTS[look]); t.matrixAutoUpdate = false; t.matrix.multiplyMatrices(back, m.matrixWorld); t.renderOrder = 1; g.add(t); });
     }
     g.userData.of = o; g.position.copy(o.position); g.quaternion.copy(o.quaternion); into.add(g);
   }
@@ -509,7 +541,7 @@ export class Viewer {
       if (grab) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(this.active()); stuck = !!base.find((i) => i.id === grab.axis.item)?.locked; held = { grip: null, motion: grab, at: grab.axis.at.clone(), pivot: grab.axis.at.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
       const grip = gripAt(), items = grip ? this.fixedTo(this.sel) : [];
       if (grip) { stuck = items.some((i) => i.locked); controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(items); held = { grip, at: this.gizmo.position.clone(), pivot: this.gizmo.position.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
-      const h = pick();
+      const h = this.frozen ? null : pick();
       if (!h) return;
       hitId = h.id; wasSelected = this.sel.has(h.id); controls(false); el.setPointerCapture(e.pointerId);
       const group = whole([h.id], this.active());

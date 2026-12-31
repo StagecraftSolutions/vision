@@ -4,6 +4,7 @@
 import type { Imported } from "./rackfile.ts";
 import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
+import { validWires, type Wire } from "./wiring.ts";
 import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
@@ -143,6 +144,8 @@ export interface Item {
   face?: Face;
   /** Fest verbunden mit, steht nur an einem der beiden Teile */
   links?: Link[];
+  /** Kabel, die an diesem Teil beginnen (src/core/wiring.ts) */
+  wires?: Wire[];
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
   asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
@@ -224,6 +227,7 @@ export function readPlan(text: string): Plan {
   for (const x of Object.values(p.parts)) if (x.bay !== undefined && !validBay(x.bay)) throw new Error("Der Plan enthält ein unlesbares Rackgehäuse.");
   if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.face !== undefined && !validFace(i.face)) || Object.values(p.assemblies ?? {}).some((a) => a?.items?.some?.((i) => i?.face !== undefined && !validFace(i.face)))) throw new Error("Der Plan enthält ein unlesbares Steckerfeld.");
+  if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.wires !== undefined && !validWires(i.wires)))) throw new Error("Der Plan enthält eine unlesbare Verkabelung.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");

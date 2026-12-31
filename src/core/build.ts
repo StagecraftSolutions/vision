@@ -36,13 +36,14 @@ function carry(items: Item[], r: Quaternion, pivot: Vector3, to: Vector3): Item[
 const pick = <T>(all: Record<string, T> | undefined, keys: Iterable<string>) => Object.fromEntries([...new Set(keys)].flatMap((k) => (all && Object.hasOwn(all, k) ? [[k, all[k]]] : [])));
 const filesOf = (parts: Parts) => Object.values(parts).flatMap((p) => (p.model && "own" in p.model ? [p.model.own] : []));
 
-/** Schreibt feste Verbindungen auf neue Kennungen um. Verbindungen zu Objekten, die nicht dabei sind, entfallen */
+/** Schreibt feste Verbindungen und Kabel auf neue Kennungen um. Verbindungen zu Objekten, die nicht dabei sind, entfallen */
 function relink(items: Item[], to: Map<string, string>): void {
   for (const i of items) if (i.links) { i.links = i.links.flatMap((l) => (to.has(l.to) ? [{ ...l, to: to.get(l.to)! }] : [])); if (!i.links.length) delete i.links; }
+  for (const i of items) if (i.wires) { i.wires = i.wires.flatMap((w) => (to.has(w.to) ? [{ ...w, to: to.get(w.to)! }] : [])); if (!i.wires.length) delete i.wires; }
 }
 /** Räumt auf, was kein Objekt mehr braucht */
 export function prune(plan: Plan): void {
-  if (plan.items.some((i) => i.links)) relink(plan.items, new Map(plan.items.map((i) => [i.id, i.id])));
+  if (plan.items.some((i) => i.links || i.wires)) relink(plan.items, new Map(plan.items.map((i) => [i.id, i.id])));
   plan.parts = pick(plan.parts, [...plan.items, ...Object.values(pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []))).flatMap((a) => a.items)].map((i) => i.part));
   const asm = pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []));
   if (Object.keys(asm).length) plan.assemblies = asm; else delete plan.assemblies;

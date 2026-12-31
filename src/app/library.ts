@@ -4,6 +4,7 @@ import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts
 import { EXAMPLES, type Article } from "../core/parts.ts";
 import { rackKeys, type Key } from "../core/rackfile.ts";
 import type { Connectors } from "../core/panel.ts";
+import type { DeviceView, Io, Kit, Wiring } from "../core/wiring.ts";
 import { meta } from "./store.ts";
 
 const DEFAULT = "https://library.stagecraft.solutions/api/v1/";
@@ -25,6 +26,8 @@ export class Library {
   entries: Entry[] = EXAMPLES.map(ownEntry);
   /** Schlüssel der Rack-Manufaktur, um ihre Projekte zu lesen */
   keys = new Map<string, Key>();
+  /** Anschlüsse der Geräte */
+  private io = new Map<string, Io>(); private views = new Map<string, DeviceView | null>(); private wires: Promise<Wiring> | null = null;
   tree: Category[] = [];
   private from: Entry[] = EXAMPLES.map(ownEntry); private own: Part[] = [];
   commit = ""; date = ""; checked = 0;
@@ -32,7 +35,7 @@ export class Library {
 
   private use(d: Data) {
     this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
-    this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles);
+    this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles); this.io = new Map(d.articles.flatMap((a) => (a.io ? [[a.id, a.io]] : []))); this.views.clear();
     this.commit = d.commit; this.date = d.commitDate;
   }
   /** Eigene Komponenten stehen in der Teileauswahl neben denen der Library */
@@ -64,6 +67,22 @@ export class Library {
     const url = `${this.base}rackmanufaktur/connectors.json`, key = `stecker:${this.base}`;
     return (this.cons ??= fetch(url, { cache: "no-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const d = (await r.json()) as Connectors; if (!d?.connectors || !d.types) throw new Error("unlesbar"); await meta.set(key, d).catch(() => {}); return d; })
       .catch(async (e) => { const d = await meta.get<Connectors>(key).catch(() => undefined); if (d) return d; this.cons = null; throw e; }));
+  }
+  /** Steckgesichter, Kabel und Kabelstecker, wie `connectors` für den Betrieb ohne Netz gemerkt */
+  wiring(): Promise<Wiring> {
+    const key = `kabel:${this.base}`;
+    return (this.wires ??= fetch(`${this.base}rackmanufaktur/wiring.json`, { cache: "no-cache" }).then(async (r) => {
+      if (!r.ok) throw new Error(String(r.status)); const { faces, terminations, ioFaces, cables, plugs } = (await r.json()) as Wiring; if (!faces || !ioFaces || !cables || !plugs) throw new Error("unlesbar");
+      const d: Wiring = { faces, terminations: terminations ?? {}, ioFaces, cables, plugs }; await meta.set(key, d).catch(() => {}); return d;
+    }).catch(async (e) => { const d = await meta.get<Wiring>(key).catch(() => undefined); if (d) return d; this.wires = null; throw e; }));
+  }
+  /** Alles für die Verkabelung dieser Teile. Ohne maßstäbliche Ansicht verteilen sich die Anschlüsse gleichmäßig */
+  async kit(parts: Iterable<Part>): Promise<Kit> {
+    const [wiring, cons] = await Promise.all([this.wiring(), this.connectors(), ...[...parts].map(async (p) => {
+      if (this.views.has(p.id) || !this.io.has(p.id) || !p.model || !("view" in p.model)) return;
+      const v = await fetch(this.viewUrl(p.model.view)).then((r) => (r.ok ? r.json() : null)).then((x) => (x?.view ?? null) as DeviceView | null, () => undefined); if (v !== undefined) this.views.set(p.id, v);
+    })]);
+    return { wiring, cons, io: (id) => this.io.get(id), view: (id) => this.views.get(id) };
   }
   /** Maße für die Zeichnung von Schubladen und Wannen */
   get drawUrl() { return `${this.base}rackmanufaktur/parts.json`; }

@@ -67,6 +67,8 @@ export function align(plan: Plan, of: string, lead: number, ns?: number[]): void
     }
   }
   plan.items = plan.items.filter((i) => !drop.has(i.id)); plan.items.push(...born);
+  // Kabel laufen innerhalb eines Exemplars
+  for (const to of made.values()) { const here = new Set(to.values()); for (const i of plan.items) if (here.has(i.id) && i.wires) { i.wires = i.wires.flatMap((w) => (to.has(w.to) ? [{ ...w, to: to.get(w.to)! }] : [])); if (!i.wires.length) delete i.wires; } }
   // Feste Verbindungen: dort, wo beim Vorbild eine sitzt, auch zu Teilen außerhalb, wenn an der Stelle eins ist
   const mine = new Set(from.map((i) => i.id)), copies = new Set([...made.values()].flatMap((m) => [...m.values()])), firm = plan.items.some((i) => i.links);
   if (!firm) return;

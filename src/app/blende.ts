@@ -78,7 +78,7 @@ function addTexts(flat: Flat, over: Cutout[]) {
   change({ ...m, texts: [...(m.texts ?? []), ...made] }); flat.choose(made.map((t) => t.id));
 }
 
-const save = (name: string, data: BlobPart, type: string) => { const a = h("a", { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+export const save = (name: string, data: BlobPart, type: string) => { const a = h("a", { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 async function drill(m: Blende, name: string, what: "pdf" | "dxf" | "gravur", say: (t: string) => void) {
   const texts = (m.texts ?? []).filter((t) => t.s.trim()), ok = !texts.length || (await ready(texts)), cuts: Cut[] = ok ? texts.map((text) => ({ text, shape: engraver.of(text)! })) : [], file = name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Rackblende";
   if (!ok) { say("Die Schrift lässt sich nicht laden, deshalb fehlt der Text in der Datei"); if (what === "gravur") return; }

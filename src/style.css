@@ -1,5 +1,5 @@
 /* Farben, Schrift und Ecken kommen aus StageCraft (Block LOOK am Ende). Eigen sind nur die Farben der Zeichenfläche (--vis-*). */
-:root { --vis-stage: #0f131b; --vis-text: #e8eaeb; --vis-glass: rgb(15 19 27 / 0.72); --vis-plate: #5d6673; --vis-hole: #14181f; --vis-ink: #101216; --vis-paper: #e9ecef; --vis-engraved: #f1f3f5; --vis-line: rgb(232 234 235 / 0.28); --vis-pick: #7cc4ff; --vis-guide: #4fcf83; --vis-wrong: #ff7a6b; color-scheme: light }
+:root { --vis-stage: #0f131b; --vis-text: #e8eaeb; --vis-glass: rgb(15 19 27 / 0.72); --vis-plate: #5d6673; --vis-hole: #14181f; --vis-ink: #101216; --vis-paper: #e9ecef; --vis-engraved: #f1f3f5; --vis-line: rgb(232 234 235 / 0.28); --vis-pick: #7cc4ff; --vis-guide: #4fcf83; --vis-wrong: #ff7a6b; --vis-maybe: #f2b13b; color-scheme: light }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark } }
 * { box-sizing: border-box; margin: 0; padding: 0 }
 html, body { height: 100% }
@@ -79,6 +79,14 @@ button.note { justify-content: flex-start; border: 0; text-align: left }
 #flat .edge { stroke: var(--vis-line); stroke-dasharray: 5 4 } #flat .grid { stroke: var(--vis-line); opacity: 0.35 } #flat .grid.main { opacity: 0.8 } #flat .cut { stroke: var(--vis-pick) }
 #flat .grab { fill: transparent; cursor: move } #flat .picked { stroke: var(--vis-pick); stroke-width: 2 } #flat .wrong { stroke: var(--vis-wrong); stroke-width: 2; stroke-dasharray: 4 3 } #flat .band { stroke: var(--vis-pick); stroke-dasharray: 4 3 }
 #flat .guide { stroke: var(--vis-guide); stroke-width: 1.5 } #flat .guide.mitte, #flat .guide.spiegel { stroke-dasharray: 7 4 }
+#cabling { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none } #cabling polyline { fill: none; stroke-linejoin: round; stroke-linecap: round }
+#cabling .casing { stroke: var(--vis-stage); stroke-width: 6; opacity: 0.7 } #cabling .line { stroke-width: 3 } #cabling .line.bad { stroke-dasharray: 5 5 } #cabling .hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer }
+#cabling .dim { opacity: 0.35 } #cabling .back { opacity: 0.25 } #cabling .on { opacity: 1 } #cabling .on .casing { stroke: var(--vis-pick); stroke-width: 7; opacity: 1 }
+#cabling text { fill: var(--vis-text); stroke: var(--vis-stage); stroke-width: 4; paint-order: stroke; font-size: 12px; font-weight: 600; text-anchor: middle } #cabling text.on { fill: var(--vis-pick) }
+#cabling .port { fill: var(--vis-stage); stroke: var(--vis-text); stroke-width: 1.5; pointer-events: all; cursor: pointer; touch-action: none } #cabling .port:hover { stroke-width: 3 } #cabling .port.hidden { stroke-dasharray: 2 2; fill-opacity: 0.35 } #cabling .port.on { fill: var(--vis-pick); stroke: var(--vis-text) }
+#cabling .port.ok { fill: var(--vis-guide) } #cabling .port.make, #cabling .port.warn { fill: var(--vis-maybe) } #cabling .port.bad { opacity: 0.25; cursor: default } #cabling .band { stroke: var(--vis-pick); stroke-width: 2; stroke-dasharray: 6 4 }
+.ports summary { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; cursor: pointer; font-size: 13px } .ports summary span { display: grid } .ports summary small { flex: none } .ports .part span { min-width: 0; overflow-wrap: anywhere } .ports .part small { max-width: 50%; text-align: right }
+.cable { justify-content: flex-start; align-items: baseline } .cable span { display: grid; min-width: 0; overflow-wrap: anywhere } .cable .swatch { align-self: center } .swatch { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border-radius: 50% }
 #flat text { fill: var(--vis-text); text-anchor: middle; font-family: var(--sc-family-sans); pointer-events: none } #flat .size { fill: var(--vis-guide) }
 .signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 4px } .signs button { display: grid; justify-items: center; gap: 2px; padding: 4px 2px; min-width: 0 } .signs small { font-size: 12px; color: var(--sc-muted); overflow-wrap: anywhere }
 .sign { display: grid; place-items: center; width: 40px; height: 40px } .sign img { max-width: 40px; max-height: 40px }

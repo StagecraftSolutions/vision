@@ -4,6 +4,7 @@ import { bounds } from "./build.ts";
 import { holesOf } from "./make.ts";
 import { footprint, gridOf, type Connectors, type Plug } from "./panel.ts";
 import type { Item, Part, Plan } from "./plan.ts";
+import { m as metres, endName, pinout, wireName, type Row } from "./wiring.ts";
 import { cases, loose, number, onTray, railOf, rackProblems, slots, type Slot } from "./rack.ts";
 
 export interface Step { title: string; text?: string; list?: string[]; /** erfordert Bohren, Löten oder eine Fachkraft */ care?: true }
@@ -14,8 +15,8 @@ const n = (x: number, d = 1) => x.toLocaleString("de", { maximumFractionDigits: 
 const TERM: Record<string, string> = { solder: "Löten", screw: "Schrauben", faston: "Flachstecker (Faston)", stud: "Gewindebolzen mit Kabelschuh", spring: "Federklemme" };
 /** Stecker, die Netzspannung führen */
 const MAINS = /^(true1|pcon|schuko|iec|cee|powerlock|cpot)/;
-/** Hier steht nur, was aus dem Rack folgt. Kabel kommen mit der Verkabelung dazu */
-export function guide(plan: Plan, items: Item[], cons?: Connectors | null): Guide | null {
+/** Hier steht nur, was aus dem Rack folgt. `cables` sind die Kabel mit ihren Anschlüssen (wiring.ts) */
+export function guide(plan: Plan, items: Item[], cons?: Connectors | null, cables: Row[] = []): Guide | null {
   const parts = plan.parts, c = cases(items, parts)[0]; if (!c) return null;
   const box = parts[c.part], b = box.bay!, rail = railOf(c, b), all = slots(c, items, parts), up = [...all].sort((x, y) => x.u - y.u || (x.side === y.side ? 0 : x.side === "vorn" ? -1 : 1));
   const span = (s: Slot) => { const at = number(s, b.he); return `HE ${n(at, 2)}${s.he > 1 ? ` bis ${n(at + s.he - 1, 2)}` : ""}, ${s.side}`; }, mark = (l?: string) => (l ? ` „${l}“` : "");
@@ -58,6 +59,11 @@ export function guide(plan: Plan, items: Item[], cons?: Connectors | null): Guid
 
   const body: Step[] = [{ title: `${box.name} vorbereiten`, text: [rail === null ? "Ohne hintere Schiene." : `Hintere Schiene${b.rear === "optional" ? " einbauen und" : ""} auf ${n(rail)} mm ab der vorderen Schiene einstellen.`, b.free ? "Die Schienen sind stufenlos: Einbauteile nach der Ansicht ausrichten, Gleitmuttern bereitlegen." : "Käfigmuttern an den Höhen der Einbauteile setzen, je nach Schiene."].join(" ") }];
   const mount = (side: Slot["side"]): Step[] => { const l = up.filter((s) => s.side === side); return l.length ? [{ title: side === "vorn" ? "Vorn einbauen" : "Hinten einbauen", text: `Von unten nach oben.${side === "hinten" ? " Die Front zeigt nach hinten." : ""}`, list: l.map((s) => `${span(s).replace(`, ${side}`, "")}: ${s.part.name}${s.part.weightKg ? `, ${n(s.part.weightKg)} kg` : ""}`) }] : []; };
+  // Kabel: erst anfertigen, dann in der Reihenfolge der Nummern verlegen
+  const title = (r: Row) => `Kabel ${r.wire.nr}${mark(r.wire.label)}`, own = cables.filter((r) => !r.wire.cable && r.a && r.b), lost = cables.filter((r) => !r.a || !r.b || r.check?.fit === "bad"), runs: Step[] = [];
+  if (own.length) runs.push({ title: "Kabel konfektionieren", care: true, text: "Übliche Belegung, vor dem Anschließen mit den Unterlagen der Geräte abgleichen. Netzleitungen nur durch eine Elektrofachkraft.", list: own.map((r) => `${title(r)}: ${r.wire.name ?? "Leitung"}, ${metres(r.wire.len)}${r.plugs.length ? `, mit ${r.plugs.join(" und ")}` : ""}${pinout(r).length ? `. ${pinout(r).join(". ")}` : ""}`) });
+  if (cables.length) runs.push({ title: "Kabel verlegen und beschriften", text: "Beide Enden mit der Nummer beschriften. Netz- und Signalkabel an getrennten Seiten führen, Kabel zugentlasten.", list: cables.map((r) => `${title(r)}: ${endName(r.a)}, bis ${endName(r.b)}. ${wireName(r.wire)}, ${metres(r.wire.len)}`) });
+
   const heavy = up.filter((s) => (s.part.weightKg ?? 0) >= 10 && s.u >= b.he / 2);
   const check: Step[] = [
     ...(mains.length ? [{ title: "Elektrische Prüfung durch eine Elektrofachkraft", care: true as const, text: "Vor der ersten Inbetriebnahme prüfen und dokumentieren lassen: Schutzleiter, Isolation, Polarität oder Drehfeld, Zugentlastung.", list: mains }] : []),
@@ -66,7 +72,7 @@ export function guide(plan: Plan, items: Item[], cons?: Connectors | null): Guid
   const inside = items.filter((i) => i.id !== c.id), kg = [box, ...inside.map((i) => parts[i.part])], open = kg.filter((p: Part) => !p.weightKg).length, sum = kg.reduce((x, p) => x + (p.weightKg ?? 0), 0);
   return {
     facts: [`${n(b.he)} HE, ${box.size.map((x) => n(x, 0)).join(" × ")} mm außen`, `Nutzbare Tiefe ${n(b.use)} mm${rail === null ? "" : `, hintere Schiene bei ${n(rail)} mm`}`, sum ? `Gewicht ${n(sum)} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}` : "Gewicht nicht angegeben"],
-    problems: rackProblems(c, items, parts).map((p) => p.text),
-    phases: [{ name: "Blenden vorbereiten", steps: panels }, { name: "Gehäuse vorbereiten", steps: body }, { name: "Wannen bestücken", steps: trays }, { name: "Einbauen", steps: [...mount("vorn"), ...mount("hinten")] }, { name: "Beschriften", steps: signs }, { name: "Prüfen", steps: check }].filter((p) => p.steps.length),
+    problems: [...rackProblems(c, items, parts).map((p) => p.text), ...lost.map((r) => `${title(r)}: ${r.check?.text ?? "Ein Anschluss fehlt"}.`)],
+    phases: [{ name: "Blenden vorbereiten", steps: panels }, { name: "Gehäuse vorbereiten", steps: body }, { name: "Wannen bestücken", steps: trays }, { name: "Einbauen", steps: [...mount("vorn"), ...mount("hinten")] }, { name: "Verkabeln", steps: runs }, { name: "Beschriften", steps: signs }, { name: "Prüfen", steps: check }].filter((p) => p.steps.length),
   };
 }

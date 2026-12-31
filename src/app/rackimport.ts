@@ -2,11 +2,12 @@
 import { caseText, fromRack, keyOf, rackProjects, stateOf, titleOf, type RackProject } from "../core/rackfile.ts";
 import type { Connectors } from "../core/panel.ts";
 import type { Part, Plan } from "../core/plan.ts";
+import type { Wiring } from "../core/wiring.ts";
 import type { Key } from "../core/rackfile.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface ImportCtx { parts: Map<string, Part>; keys: Map<string, Key>; connectors(): Promise<Connectors>; docs(): Plan[]; show(...kids: Child[]): void; take(docs: Plan[]): Promise<void> }
-const LABEL = { neu: "neu", da: "schon übernommen", neuer: "neuere Fassung", mehr: "jetzt mit Steckern und Texten", beides: "neuere Fassung, in Vision geändert" };
+export interface ImportCtx { parts: Map<string, Part>; keys: Map<string, Key>; connectors(): Promise<Connectors>; wiring(): Promise<Wiring>; docs(): Plan[]; show(...kids: Child[]): void; take(docs: Plan[]): Promise<void> }
+const LABEL = { neu: "neu", da: "schon übernommen", neuer: "neuere Fassung", mehr: "jetzt mit Steckern, Texten und Kabeln", beides: "neuere Fassung, in Vision geändert" };
 
 /** Alle JSON-Dateien eines Ordners und seiner Unterordner */
 async function walk(dir: FileSystemDirectoryHandle, deep = 3): Promise<File[]> {
@@ -34,7 +35,7 @@ export function rackImport(ctx: ImportCtx, first?: File[]): void {
       // Dasselbe Projekt in mehreren Dateien: die neueste Fassung zählt
       for (const p of all) { const k = keyOf(p), old = found.get(k); if (!old || String(p.updated ?? "") > String(old.updated ?? "")) found.set(k, p); }
     }
-    const cons = await ctx.connectors().catch(() => null), docs = ctx.docs(), broken: string[] = [], rows = [...found.values()].flatMap((p) => { try { return [{ p, doc: fromRack(p, ctx.parts, ctx.keys, cons), ...now(p, docs) }]; } catch { broken.push(titleOf(p)); return []; } }).sort((a, b) => a.doc.name.localeCompare(b.doc.name, "de", { numeric: true }));
+    const cons = await ctx.connectors().catch(() => null), cables = (await ctx.wiring().catch(() => null))?.cables, docs = ctx.docs(), broken: string[] = [], rows = [...found.values()].flatMap((p) => { try { return [{ p, doc: fromRack(p, ctx.parts, ctx.keys, cons, cables), ...now(p, docs) }]; } catch { broken.push(titleOf(p)); return []; } }).sort((a, b) => a.doc.name.localeCompare(b.doc.name, "de", { numeric: true }));
     if (!rows.length && !broken.length) { start(list.length ? "Darin ist kein Projekt der Rack-Manufaktur." : "Darin liegen keine Projektdateien."); return; }
     const on = new Set(rows.filter((r) => r.state !== "da")), go = h("button", { className: "main", id: "rm-go" }), tell = () => { go.textContent = on.size === 1 ? "1 Rack übernehmen" : `${on.size} Racks übernehmen`; go.disabled = !on.size; };
     go.onclick = async () => { go.disabled = true; try { await ctx.take([...on].map((r) => (r.state === "neuer" || r.state === "mehr" ? { ...r.doc, id: r.old!.id } : r.state === "neu" ? r.doc : { ...r.doc, name: `${r.doc.name} (aus Rack-Manufaktur)` }))); } catch (e) { start(`Übernehmen ist fehlgeschlagen: ${(e as Error).message}`); } };

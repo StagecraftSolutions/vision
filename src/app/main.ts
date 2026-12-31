@@ -20,7 +20,9 @@ import { rackImport } from "./rackimport.ts";
 import { fromRack, rackProjects, titleOf, type RackProject } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
-import { flatBar, palette, picked, sheetForm, stripForm } from "./blende.ts";
+import { flatBar, palette, picked, save as saveAs, sheetForm, stripForm } from "./blende.ts";
+import { Cabling } from "./cabling.ts";
+import { cableList, renumber, rows as cableRows, wiresOf } from "../core/wiring.ts";
 import { $, h, type Child } from "./dom.ts";
 import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
@@ -43,14 +45,18 @@ let inRoom = "";
 
 const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
 const viewer = new Viewer($("stage"), source, {
-  open(id) { return openItem(plan.items.find((i) => i.id === id)); },
-  select(ids) { sel = plan.level === "komponente" ? [] : plan.level ? whole(ids, activeItems(plan)) : racked(whole(ids, activeItems(plan))); show(); },
+  open(id) { return cabling.on || openItem(plan.items.find((i) => i.id === id)); },
+  select(ids) { if (cabling.on) { cabling.clear(); show(); return; } sel = plan.level === "komponente" ? [] : plan.level ? whole(ids, activeItems(plan)) : racked(whole(ids, activeItems(plan))); show(); },
   move(poses, snapped) { apply(poses); if (snapped) offer(poses.keys()); },
   hint(t) { $("hint").textContent = t; },
   room(id) { openRoom(id); },
-  menu,
+  menu(x, y) { if (!cabling.on) menu(x, y); },
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
 });
+
+// ---------- Verkabeln ----------
+const cabling = new Cabling($("stage"), { plan: () => plan, items: () => activeItems(plan), edit, show: () => show(), say, viewer, hint(t) { $("hint").textContent = t; }, load: (parts) => lib.kit(parts), save: (name, text) => saveAs(name, text, "text/csv") });
+function startWiring() { sel = []; flatItem = ""; cabling.on = true; if (viewer.view === "hinten") show(); else setView("hinten"); }
 
 // ---------- Rackblenden in 2D ----------
 /** Eigene Blenden öffnen in 2D. `flatItem` ist das Steckerfeld oder der Beschriftungsstreifen, der im Rack gerade in 2D offen ist */
@@ -136,7 +142,7 @@ function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(befo
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { if (!inside) trail = []; inRoom = ""; plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -211,16 +217,16 @@ const shelfOn = {
 /** Projekte der Rack-Manufaktur als Baugruppen übernehmen */
 function loadRacks(files?: File[]) {
   const title = "Aus der Rack-Manufaktur"; if (!lib.keys.size) { frame(title, h("p", { className: "note" }, "Die Library ist nicht erreichbar. Ohne sie fehlen Gehäuse und Geräte, bitte später noch einmal versuchen.")); return; }
-  rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
+  rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), wiring: () => lib.wiring(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
     for (const d of list) await store.save(d);
     area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
   } }, files);
 }
 /** Fertige Racks zum Übernehmen, aus Geräten der Library (public/vorlagen/racks.json, Format der Rack-Manufaktur) */
 async function exampleRacks() {
-  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null);
+  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null), cables = (await lib.wiring().catch(() => null))?.cables;
   if (!list.length || !lib.keys.size || !cons) { frame(title, h("p", { className: "note" }, "Die Beispiele brauchen die Geräte der Library, und die ist nicht erreichbar. Bitte später noch einmal versuchen.")); return; }
-  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
+  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons, cables), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
   frame(title, h("p", { className: "muted" }, "Jedes Beispiel wird eine eigene Baugruppe, die du danach frei ändern kannst."), h("ul", { id: "rack-examples" }, ...list.map(({ info, rack }) => h("li", {}, h("span", {}, h("b", {}, titleOf(rack)), h("br"), h("small", { className: "muted" }, info)), h("button", { onclick: () => void take(rack) }, "Übernehmen")))));
 }
 /** Gehäuse aus der Library und eigene */
@@ -392,7 +398,7 @@ function remove() {
 function duplicate() {
   const s = mounted(), next = s && nextSlot(s.part, s.case, activeItems(plan), plan.parts, s.side);
   if (next && !cargo([s.item.id], activeItems(plan), plan.parts).length) { const c = { ...copies([s.item], [0, 0, 0])[0], ...next }; edit(() => { plan.items.push(c); sel = [c.id]; }); return; }
-  const copy = copies(loaded(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); });
+  const copy = copies(loaded(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); if (plan.level) renumber(plan.items, newId); sel = copy.map((i) => i.id); });
 }
 /** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
 function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
@@ -480,6 +486,7 @@ const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hi
 const RACK_AREAS = [["rack", "rack", "Rackteile"], ["audio", "audio", "Audio"], ["funk", "funk", "Funk"], ["netzwerk", "netzwerk", "Netzwerk"], ["strom", "strom", "Strom"], ["video", "video", "Video"]] as const;
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() {
+  if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...lampList(ctx).filter((c): c is Node => c instanceof Node)); return; }
   if (trail.length || plan.level) {
     const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
@@ -536,7 +543,7 @@ function updates(): HTMLElement[] | null {
     ...c.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${x.fields.join(", ")}${x.fields.includes("Maße") ? ` (${x.old.size.join(" × ")} → ${x.now.size.join(" × ")} mm)` : ""}`, c.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
     h("button", { className: "main", onclick: () => take(c.map((x) => x.now)) }, c.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
-async function refresh() { lib.state = "laden"; left(); await lib.load(); left(); picker.refresh(); renewExample(); }
+async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
 /** Ein Beispiel ohne eigene Änderungen folgt der Library von selbst */
 function renewExample() {
   const f = store.filed(plan.id); if (!f.example || f.dirty || dragged || undo.length || redo.length) return;
@@ -549,9 +556,9 @@ function num(label: string, value: number, set: (v: number) => void, step = 10) 
   return h("label", {}, label, h("input", { type: "number", value: String(mm(value)), step: String(step), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) set(v); else show(); } }));
 }
 /** Füllt die rechte Spalte. Ein Feld mit `data-key` behält dabei den Fokus */
-function fill(out: Child[]) {
-  const key = (document.activeElement as HTMLElement | null)?.dataset.key; $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
-  const again = key && [...$("right").querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); }
+function fill(out: Child[], into: "left" | "right" = "right") {
+  const key = (document.activeElement as HTMLElement | null)?.dataset.key; $(into).replaceChildren(...out.filter((c): c is Node => c instanceof Node));
+  const again = key && [...$(into).querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); }
 }
 function right() {
   const items = chosen(), out: Child[] = [];
@@ -562,13 +569,14 @@ function right() {
     const l = lampPanel(ctx); out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
     $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node)); return;
   }
+  if (cabling.on) { fill([...out, ...cabling.right()]); return; }
   if (plan.level === "komponente") {
     out.push(...maker(plan, { make: (make) => remake(() => ({ make })), part: (p) => remake(() => ({ p })), kind: (k) => edit(() => { plan.kind = k; }) }));
     if (flat.sheet) { const own = picked(flat); out.unshift(...own); out.push(...sheetForm(flat, plan.name, say)); }
     fill(out); return;
   }
   const asm = only(items), slot = mounted(), act = inRoom ? inside(plan, inRoom) : activeItems(plan);
-  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide() };
+  const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", id: "asm-open", onclick: () => openAssembly(asm.of) }, a.kind === "rack" ? "Rack bearbeiten" : "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
   const weigh = loads(act, plan.parts);
   if (items.length) {
@@ -621,6 +629,7 @@ function right() {
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
   const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
+  const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   fill(out);
@@ -632,7 +641,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  viewer.show(plan, sel); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); left(); right();
+  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, cables); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
@@ -642,6 +651,7 @@ function bar() {
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
+  if (cabling.on) { $("bar").replaceChildren(h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen")); return; }
   $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
     h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
     h("label", { title: "Ob Teile nach dem Einrasten fest verbunden werden" }, "Verbinden", h("select", { id: "link", onchange: (e: Event) => { ask = (e.target as HTMLSelectElement).value as Ask; try { localStorage.setItem("vision.link", ask); } catch { /* gilt bis zum Neuladen */ } } }, ...["fragen", "immer", "nie"].map((t) => h("option", { value: t, selected: t === ask }, t)))),
@@ -654,9 +664,9 @@ const dialog = $<HTMLDialogElement>("dialog");
 const frame = (title: string, ...kids: Child[]) => { dialog.replaceChildren(h("header", {}, h("h1", {}, title), h("button", { onclick: () => dialog.close() }, "Schließen")), ...kids.filter((c): c is Node => c instanceof Node)); if (!dialog.open) dialog.showModal(); };
 /** Bauanleitung des offenen Racks. Gedruckt wird nur dieses Fenster */
 async function showGuide() {
-  const cons = await lib.connectors().catch(() => null), g = guide(plan, activeItems(plan), cons); if (!g) return;
+  const cons = await lib.connectors().catch(() => null), act = activeItems(plan), kit = wiresOf(act).length ? await lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null, runs = kit ? cableRows(act, plan.parts, kit) : [], g = guide(plan, act, cons, runs); if (!g) return;
   const image = (side: "vorn" | "hinten", name: string) => h("figure", {}, h("img", { src: viewer.shot(side, 900), alt: `Rack von ${side}` }), h("figcaption", {}, name));
-  const mats = materials(plan), plugs = plugList(activeItems(plan), plan.parts), rows = [...mats.flatMap((m) => m.rows.map((r) => [r.part.name, r.count] as const)), ...plugs.map((p) => [p.name, p.count] as const)];
+  const mats = materials(plan), plugs = plugList(activeItems(plan), plan.parts), rows: (readonly [string, string | number])[] = [...mats.flatMap((m) => m.rows.map((r) => [r.part.name, r.count] as const)), ...plugs.map((p) => [p.name, p.count] as const), ...cableList(act, runs).map((x) => [x.name, x.count] as const)];
   const box = cases(activeItems(plan), plan.parts)[0], bay = plan.parts[box.part].bay!; if (bay.rear === "optional" && railOf(box, bay) !== null) rows.push(["Rackschienenpaar hinten", 1]);
   frame(`Bauanleitung ${plan.name}`, h("p", { className: "muted" }, `${g.facts.join(". ")}. Stand ${new Date(plan.updated).toLocaleDateString("de")}.`), h("div", { className: "row" }, h("button", { className: "main", id: "guide-print", onclick: () => print() }, "Drucken oder als PDF sichern")),
     cons ? null : h("p", { className: "note" }, "Die Library ist nicht erreichbar, deshalb fehlen Angaben zu den Steckern."), ...g.problems.map((t) => h("p", { className: "note" }, t)),
@@ -735,9 +745,12 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && flatItem && !typing) { e.preventDefault(); flatItem = ""; show(); return; }
   if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
+    if (cabling.on) { if (!cabling.clear()) cabling.on = false; $("hint").textContent = ""; show(); return; }
     if (!viewer.cancel() && sel.length) { sel = []; show(); } return;
   }
   if (viewer.busy && !(e.ctrlKey || e.metaKey)) return;
+  // Beim Verkabeln bleiben nur Ansichten, Zoom, Rückgängig und Löschen
+  if (cabling.on && !typing && !(e.ctrlKey || e.metaKey) && !VIEWS[+e.key - 1] && !["f", "l"].includes(e.key.toLowerCase())) { if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); cabling.remove(); } return; }
   if (typing) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, s = e.shiftKey ? 100 : 10;
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }

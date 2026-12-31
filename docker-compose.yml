@@ -4,3 +4,17 @@ services:
     ports:
       - "${VISION_PORT:-8760}:80"
     restart: unless-stopped
+  # StageCraft-Plugin (plugin/README.md), nur mit --profile plugin
+  vision-plugin:
+    profiles: [plugin]
+    build:
+      context: .
+      dockerfile: plugin/Dockerfile
+    ports:
+      - "${VISION_PLUGIN_PORT:-8761}:8761"
+    environment:
+      STAGECRAFT_URL: ${STAGECRAFT_URL:-}
+    volumes: [vision-plugin-daten:/daten]
+    restart: unless-stopped
+volumes:
+  vision-plugin-daten:

@@ -89,3 +89,11 @@ müssen sich auch deren vorhandene Rack-Projektordner unverändert laden lassen 
 Das ersetzt den früheren Vorschlag „kein StageCraft-Plugin“. Der Nachteil bleibt: Ein Plugin ist ein eigener Dienst,
 den man einrichten und aktuell halten muss. Offen ist, wie der Editor dabei aus StageCraft heraus im Vollbild öffnet
 und zurückschreibt.
+
+## Sets als wiederverwendbare Bausteine (31.12.2026)
+
+1. Eine in Vision gebaute Baugruppe, zum Beispiel eine Bühne, liegt in StageCraft als Set.
+2. Öffnet man das Set, erscheint es in Vision. Nach Änderungen fragt Vision auch nach der Bestandsänderung im Set.
+3. Der neue Stand wird in StageCraft gespeichert. Vorschlag: wählbar, ob er das Set ersetzt oder als neues Set
+   angelegt wird.
+4. In einem neuen Design lädt man das Set (die Bühne) und baut von dort weiter.

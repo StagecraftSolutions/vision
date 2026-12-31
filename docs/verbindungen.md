@@ -22,6 +22,8 @@ Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Be
 
 - Stativ, Zapfen und Gewinde stecken nur ineinander (`m` in `f`). Ein Adapter ist ein eigenes Teil mit zwei Punkten.
 - Gabellift: Eine Traverse landet mittig auf den Gabeln, dazwischen liegt ein Flugpunkt für Hängendes. „Auflage auf der Gabel“ schiebt beides nach vorn und hinten.
+- Schlinge (Steelflex): Zur Anschlagart wählt man unter „Sitzt an“ den Gurt: oben oder unten, vorn oder hinten, über zwei Gurte oben oder unten (`src/core/sling.ts`).
+  Was daran hängt, geht mit. Die Traglast wechselt mit der Anschlagart.
 
 ## Line-Array
 - L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm.

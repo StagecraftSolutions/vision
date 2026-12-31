@@ -1,0 +1,42 @@
+# Rack-Manufaktur in Vision
+
+Stand 31.12.2026. Vision übernimmt Schritt für Schritt den Funktionsumfang der
+[Rack-Manufaktur](https://github.com/StagecraftSolutions/Rackmanufactur). Bis alles da ist, bleibt sie unverändert in
+Betrieb. Danach zeigt ihre Adresse auf Vision (`?ebene=komponente&art=rack`), und sie wird abgeschaltet. Beides erst nach
+ausdrücklicher Freigabe.
+
+## Was wohin gehört
+
+| Rack-Manufaktur | Vision |
+|---|---|
+| Rackteile, Geräte, Stecker, Gewichte aus der Library | dieselben Library-Daten, sie bleiben dort und werden nicht kopiert |
+| Eigenes Steckerfeld (`cpanel`) | Komponente „Rackblende“ |
+| Rack mit Gehäuse und Einbauten | Baugruppe der Art „Rack“ |
+| Projektordner | bleibt lesbar, wird zu Baugruppen (#21, #46) |
+
+## Schritte
+
+| | Schritt | Stand |
+|---|---|---|
+| 1 | Ebenen Raum, Design, Baugruppe, Komponente, jede mit eigenem Editor. Baugruppen speichern, einsetzen, per Knopf aktualisieren (#34). Rackblende mit Ausschnitten, Kasten, GLB-Datei (#35) | da |
+| 2 | Rack bauen: Gehäuse aus der Library, Einbau im HE-Raster vorn und hinten, Kollisionen in der Tiefe, Blenden, Böden, Schubladen | als Nächstes |
+| 3 | Rack-Projekte aus Datei und Ordner laden (#21, #46), ohne die Originale zu ändern | |
+| 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF | |
+| 5 | Verkabelung im Rack | |
+| 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage | |
+| 7 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus. Dann Weiterleitung und Abschaltung | nur nach Freigabe |
+
+Die Kabelplanung für die ganze Veranstaltung ist davon getrennt (#51).
+
+## Format
+
+- Design, Baugruppe und Komponente nutzen dasselbe Format (`Plan`, `src/core/plan.ts`). `level` nennt die Ebene, ohne Angabe
+  ist es ein Design. Eine Komponente ist ein Dokument mit genau einem Teil, ihre Angaben stehen in `Part.make`.
+- Eine gesetzte Baugruppe bleibt im Design eine flache Liste. Jedes Objekt trägt `asm: { id, of, src }`: Exemplar, Vorlage und
+  Teil der Vorlage. Den verwendeten Stand hält `Plan.assemblies` fest, deshalb öffnet ein Design auch ohne die Datei der Baugruppe.
+- Beim Aktualisieren gilt die Vorlage. Was am Exemplar im Design anders eingestellt ist (Licht, Farbe, Oberfläche), bleibt.
+- Baugruppen in Baugruppen gibt es noch nicht, beim Speichern gehen innere darin auf.
+- Ausschnitte messen wie das eigene Steckerfeld der Rack-Manufaktur: mm ab der linken oberen Ecke der Front bis zur Mitte.
+- Eigene 3D-Dateien (GLB, Maße in Metern, bis 8 MB) liegen als base64 in `Plan.files`. Dateien mit Verweisen nach außen lehnt
+  Vision ab.
+- Im gewählten Ordner liegen Komponenten und Baugruppen in `Komponenten/` und `Baugruppen/`, Designs wie bisher direkt darin.

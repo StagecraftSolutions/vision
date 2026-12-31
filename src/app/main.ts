@@ -1,11 +1,15 @@
 import { Quaternion, Vector3 } from "three";
-import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { activeItems, changedParts, emptyPlan, extent, KINDS, LAYERS, materials, newId, readPlan, type Item, type Kind, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { adopt, bounds, copies, insert, only, outdated, prune, renew, restore, slim, template as assembly, update, whole } from "../core/build.ts";
+import { build, component, partOf, type Make } from "../core/make.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { hitchOf } from "../core/joints.ts";
 import { attach, follow, moved, type Pose } from "../core/snap.ts";
+import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
 import { $, h, type Child } from "./dom.ts";
+import { fromBase64, readModel } from "./own.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
@@ -16,49 +20,119 @@ import { Viewer, type View } from "./viewer.ts";
 const store = new Store(), lib = new Library();
 let plan: Plan = emptyPlan(), sel: string[] = [], deckHeight = 800, conflict: Plan | null = null, storageError = "";
 let undo: string[] = [], redo: string[] = [];
+/** Eigene Komponenten und Baugruppen; was gerade im eigenen Editor offen ist, liegt über dem Design in `trail` */
+let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[] }[] = [];
 
-const viewer = new Viewer($("stage"), lib, {
-  select(ids) { sel = ids; show(); },
-  move(poses) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); },
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
+const viewer = new Viewer($("stage"), source, {
+  open(id) { return openItem(plan.items.find((i) => i.id === id)); },
+  select(ids) { sel = plan.level === "komponente" ? [] : whole(ids, activeItems(plan)); show(); },
+  move(poses) { apply(poses); },
   hint(t) { $("hint").textContent = t; },
+  menu,
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
 });
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind });
 let timer = 0, last = "";
 function edit(f: () => void) {
   const before = dragged || state(); dragged = ""; f();
-  const used = new Set(plan.items.map((i) => i.part));
-  plan.parts = Object.fromEntries(Object.entries(plan.parts).filter(([k]) => used.has(k)));
+  prune(plan);
   if (state() === before) { show(); return; }
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; touch(); show();
 }
 function touch() { plan.updated = new Date().toISOString(); $("saved").textContent = "Speichert …"; clearTimeout(timer); timer = window.setTimeout(() => void save(), 500); }
 async function save(force = false) {
   clearTimeout(timer);
-  const now = state();
+  const now = state(), told = !!conflict + storageError;
   if (now === last && !force) return;
-  const p = structuredClone(plan);
+  const p = structuredClone(slim(plan));
   try { await store.save(p, force); last = now; conflict = null; storageError = ""; }
   catch (e) { if (e instanceof Conflict) conflict = e.theirs; else { storageError = store.dir && store.ready ? "Der Ordner ist nicht erreichbar. Bitte unter „Pläne“ neu verbinden." : "Speichern im Browser ist nicht möglich. Bitte den Plan unter „Pläne“ herunterladen."; if (store.ready) { store.ready = false; await store.save(p).then(() => { last = now; }, () => {}); } } }
-  void meta.set("current", p.id).catch(() => {}); savedText(); right();
+  if (p.level) await reload(); else void meta.set("current", p.id).catch(() => {});
+  // Nur bei einer neuen Meldung neu zeichnen, sonst verschwindet, was gerade getippt wird
+  savedText(); if (!!conflict + storageError !== told) right();
 }
 function savedText() { $("saved").textContent = conflict || storageError ? "Nicht gespeichert" : store.ready ? `Gespeichert in ${store.dir!.name}` : "Im Browser gespeichert"; }
 /** Ziehen an einem Regler: jede Bewegung ist sofort im Bild, Rückgängig nimmt sie als einen Schritt zurück */
 let dragged = "";
 function drag(f: () => void) { dragged ||= state(); f(); viewer.relight(); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
-function openPlan(p: Plan) { plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; void meta.set("current", p.id).catch(() => {}); show(); viewer.start(); bar(); savedText(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; delete plan.assemblies; delete plan.kind; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function openPlan(p: Plan, inside = false) { if (!inside) trail = []; plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; if (!p.level) void meta.set("current", p.id).catch(() => {}); if (p.level && viewer.view === "live") { viewer.setView("3d"); tabs(); } show(); viewer.start(); bar(); savedText(); }
+
+// ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
+async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
+/** Öffnet den Editor über dem, was gerade offen ist */
+async function enter(doc: Plan, fresh = false) {
+  if (dragged) commit(); await save(); trail.push({ plan, undo, redo }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
+}
+async function leave() {
+  if (dragged) commit(); await save();
+  if (conflict) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return; }
+  // Ohne Speicher bleibt die Änderung wenigstens bis zum Neuladen erhalten
+  if (storageError) { docs = [...docs.filter((d) => d.id !== plan.id), structuredClone(slim(plan))]; lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); } else await reload();
+  const up = trail.pop(), rec = up ? await store.get(up.plan.id).catch(() => undefined) : (await store.all().catch(() => []))[0];
+  const newer = rec && (!up || rec.updated > up.plan.updated);
+  openPlan(newer ? rec.plan : up?.plan ?? emptyPlan(), true);
+  if (up && !newer) { undo = up.undo; redo = up.redo; show(); }
+}
+function openAssembly(of: string) { const d = docs.find((x) => x.id === of && x.level === "baugruppe"); void enter(d && d.updated >= plan.assemblies![of].updated ? d : restore(plan, of)); }
+function openComponent(p: Part) {
+  const d = docs.find((x) => x.level === "komponente" && partOf(x).id === p.id); if (d) { void enter(d); return; }
+  // Datei der Komponente fehlt hier: aus dem Stand im Plan wiederherstellen
+  const c = component(p.name, p.make!.kind === "blende" ? "rack" : "sonstiges", p.layer, p.make!); c.id = p.id.replace(/^eigen_/, ""); c.parts = { [p.id]: structuredClone(p) }; c.items[0].part = p.id; c.files = plan.files; void enter(slim(c), true);
+}
+function openItem(i?: Item): boolean {
+  if (!i || plan.level === "komponente") return false;
+  if (i.asm) openAssembly(i.asm.of); else if (plan.parts[i.part].make) openComponent(plan.parts[i.part]); else return false;
+  return true;
+}
+/** Eigene Komponenten bringen ihre 3D-Datei mit */
+function bring(p: Part) { const f = docs.find((d) => d.level === "komponente" && partOf(d).id === p.id)?.files; if (f) plan.files = { ...plan.files, ...f }; }
+function put(doc: Plan) {
+  if (doc.level === "komponente") { add([{ part: partOf(doc), count: 1 }]); return; }
+  const known = !!plan.assemblies?.[doc.id]; let made: Item[] = [];
+  edit(() => { made = insert(plan, doc, [0, 0, 0]); const now = new Set(made.map((i) => i.id)), rest = activeItems(plan).filter((i) => !now.has(i.id)), b = bounds(made, plan.parts), all = bounds(rest, plan.parts), c = viewer.center();
+    const at = rest.length ? [all.max.x + 500 - b.min.x, 0, (all.min.z + all.max.z) / 2] : [c[0], 0, c[2]];
+    for (const i of made) { i.pos = i.pos.map((x, k) => x + Math.round(at[k])) as Vec3; if (i.aim) i.aim = i.aim.map((x, k) => x + Math.round(at[k])) as Vec3; } sel = made.map((i) => i.id); });
+  viewer.fit(); if (known && outdated(plan, [doc]).length) say("Eingesetzt im Stand der anderen Exemplare, siehe Hinweis links");
+}
+const fail = (title: string, e: unknown) => frame(title, h("p", { className: "note" }, (e as Error).message));
+const shelfOn = {
+  docs: () => docs, filter: () => filter, setFilter(k: Kind | "") { filter = k; left(); },
+  edit: (d: Plan) => void enter(d), insert: put,
+  async copy(d: Plan) { const c = renew(d); c.name += " (Kopie)"; if (c.level === "komponente") partOf(c).name = c.name; c.updated = new Date().toISOString(); try { await store.save(c); await reload(); } catch (e) { fail("Kopieren", e); } },
+  async remove(d: Plan) { try { await store.remove(d.id); await reload(); } catch (e) { fail("Löschen", e); } },
+  assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
+  panel: () => void enter(component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }), true),
+  box: () => void enter(component("Neuer Kasten", filter || "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 400] }), true),
+  async model(f: File) { try { const { make, data } = await readModel(f), c = component(f.name.replace(/\.glb$/i, ""), filter || "sonstiges", "sonstiges", make); c.files = { [make.file]: data }; await enter(c, true); } catch (e) { fail("3D-Datei", e); } },
+};
+/** Fragt nach Name und Art und macht aus der Auswahl eine Baugruppe */
+function saveAssembly() {
+  const items = chosen(), inner = items.some((i) => i.asm), name = h("input", { id: "asm-name", value: "", placeholder: "z. B. Licht-Rack oder Front-Truss", "aria-label": "Name der Baugruppe" }), kind = h("select", { id: "asm-kind" }, ...kinds("sonstiges"));
+  const go = async () => {
+    const title = name.value.trim(); if (!title) { name.focus(); return; }
+    const { doc } = assembly(title, kind.value as Kind, plan, items);
+    try { await store.save(doc); } catch (e) { fail("Baugruppe speichern", e); return; }
+    edit(() => adopt(plan, items, doc)); sel = whole(items.map((i) => i.id), plan.items); await reload(); dialog.close(); show(); say(`Baugruppe „${title}“ gespeichert`);
+  };
+  frame("Als Baugruppe speichern", h("p", { className: "muted" }, `${items.length} Teile werden eine Baugruppe und lassen sich danach als Ganzes setzen und bearbeiten.${inner ? " Enthaltene Baugruppen gehen darin auf." : ""}`),
+    h("div", { className: "choice" }, h("label", {}, "Name", name)), h("div", { className: "choice" }, h("label", {}, "Art", kind)), h("div", { className: "row" }, h("button", { className: "main", onclick: () => void go() }, "Speichern")));
+  name.onkeydown = (e) => { if (e.key === "Enter") void go(); }; name.focus();
+}
+function remake(f: (p: Part) => { p?: Partial<Part>; make?: Make }) { edit(() => { const old = partOf(plan), c = f(old); plan.parts[old.id] = build({ ...old, ...c.p }, c.make ?? old.make!); }); }
 
 // ---------- Handgriffe ----------
 /** Setzt Teile in den Plan: an das ausgewählte Teil oder das zuletzt gesetzte, sonst frei daneben */
 function add(list: { part: Part; count: number }[]) {
+  if (plan.level === "komponente") return;
   const at = sel.length === 1 ? sel[0] : "", made: string[] = [];
   edit(() => {
     for (const { part, count } of list) {
-      plan.parts[part.id] ??= structuredClone(part);
+      if (!plan.parts[part.id]) { plan.parts[part.id] = structuredClone(part); bring(part); }
       for (let n = 0; n < count; n++) { const item = place(part, [made.at(-1), at]); plan.items.push(item); made.push(item.id); }
     }
     sel = made;
@@ -80,16 +154,22 @@ let said = 0;
 /** Kurze Meldung über der Zeichenfläche */
 function say(t: string) { $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
 const chosen = () => activeItems(plan).filter((i) => sel.includes(i.id));
-function apply(poses: Map<string, Pose>) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
+/** Gesperrtes bleibt stehen. Ergebnis: ob die Änderung unterbleiben muss */
+function held(items: Item[]): boolean {
+  const n = items.filter((i) => i.locked).length; if (!n) return false;
+  say(items.length === 1 ? "Gesperrt. Entsperren mit Taste S oder Rechtsklick" : `${n} von ${items.length} Teilen ${n === 1 ? "ist" : "sind"} gesperrt, die Auswahl bleibt stehen`); show(); return true;
+}
+function apply(poses: Map<string, Pose>) { if (plan.level === "komponente") { show(); return; } if (held(plan.items.filter((i) => poses.has(i.id)))) return; edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
 function rotate(axis: Vector3, deg: number) {
   const items = chosen(); if (!items.length) return;
-  const c = items.reduce((s, i) => s.add(new Vector3(...i.pos)), new Vector3()).divideScalar(items.length);
+  const c = viewer.pivot(items);
   apply(moved(items, Viewer.turn(axis, deg), c, c));
 }
 function shift(d: Vec3) { const c = new Vector3(), items = chosen(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
 /** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
 function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
   const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
+  if (item.locked || activeItems(plan).some((i) => i.locked && poses.has(i.id))) { say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); return; }
   Object.assign(item, change); for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
 }
 function stance(one: Item, part: Part): Child[] {
@@ -105,8 +185,50 @@ function stance(one: Item, part: Part): Child[] {
   }
   return out;
 }
-function remove() { edit(() => { plan.items = plan.items.filter((i) => !sel.includes(i.id)); sel = []; }); }
-function duplicate() { const copy = chosen().map((i) => ({ ...structuredClone(i), id: newId(), pos: [i.pos[0] + 500, i.pos[1], i.pos[2] + 500] as Vec3 })); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
+function remove() {
+  const items = chosen(), kept = items.filter((i) => i.locked), gone = new Set(items.filter((i) => !i.locked).map((i) => i.id));
+  if (gone.size) edit(() => { plan.items = plan.items.filter((i) => !gone.has(i.id)); sel = kept.map((i) => i.id); });
+  if (kept.length) say(kept.length === 1 ? "Ein gesperrtes Teil bleibt stehen" : `${kept.length} gesperrte Teile bleiben stehen`);
+}
+function duplicate() { const copy = copies(chosen(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
+/** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
+function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
+function ungroup() { const ids = new Set(chosen().filter((i) => i.group).map((i) => i.group)); if (ids.size) edit(() => { for (const i of plan.items) if (ids.has(i.group)) delete i.group; }); }
+/** Sperrt die Auswahl, oder gibt sie frei, wenn alles davon gesperrt ist */
+function lock() {
+  const items = chosen(), ids = new Set(items.map((i) => i.id)), on = !items.every((i) => i.locked); if (!items.length) return;
+  edit(() => { for (const i of plan.items) if (ids.has(i.id)) { if (on) i.locked = true; else delete i.locked; } });
+  say(on ? "Gesperrt: kein Verschieben, Drehen oder Löschen" : "Entsperrt");
+}
+function pointToPoint() { if (!held(chosen())) viewer.pointToPoint(); }
+
+// ---------- Menü der rechten Maustaste ----------
+const menuBox = $("menu");
+function closeMenu() { menuBox.hidden = true; }
+function menu(x: number, y: number) {
+  if (plan.level === "komponente") return;
+  const items = chosen(), groups = new Set(items.map((i) => i.group)), one = items.length === 1, locked = items.length > 0 && items.every((i) => i.locked);
+  const entry = (name: string, key: string, run: () => void, off = false) => h("button", { role: "menuitem", disabled: off, onclick: () => { closeMenu(); run(); } }, h("span", {}, name), h("small", {}, key));
+  const under = viewer.under;
+  menuBox.replaceChildren(...(items.length ? [
+    entry("Gruppieren", "G", group, items.length < 2 || (groups.size === 1 && !groups.has(undefined))),
+    entry("Gruppe auflösen", "Umschalt G", ungroup, !items.some((i) => i.group)),
+    ...(plan.level ? [] : [only(items) ? entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of)) : entry("Als Baugruppe speichern", "", saveAssembly, items.length < 2)]),
+    ...(under && items.length > 1 && items.some((i) => i.id === under && i.group) ? [entry("Nur dieses Teil auswählen", "", () => { sel = [under]; show(); })] : []),
+    h("hr"), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Von Punkt zu Punkt verschieben", "P", pointToPoint, items.some((i) => i.locked)),
+    h("hr"), entry("Kopieren", "D", duplicate), entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove, locked),
+  ] : [entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; }), !plan.items.some((i) => i.locked))]));
+  menuBox.hidden = false; const b = menuBox.getBoundingClientRect();
+  menuBox.style.left = `${Math.max(4, Math.min(x, innerWidth - b.width - 4))}px`; menuBox.style.top = `${Math.max(4, Math.min(y, innerHeight - b.height - 4))}px`;
+  menuBox.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+}
+menuBox.addEventListener("keydown", (e) => {
+  const all = [...menuBox.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], at = all.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus(); else if (e.key !== "Tab" && e.key !== "Enter" && e.key !== " ") closeMenu();
+  if (e.key === "Escape" || e.key.startsWith("Arrow")) e.preventDefault(); e.stopPropagation();
+});
+addEventListener("pointerdown", (e) => { if (!menuBox.contains(e.target as Node)) closeMenu(); }, true); addEventListener("blur", closeMenu);
+function selectAll() { sel = activeItems(plan).filter((i) => !viewer.hidden.has(plan.parts[i.part].layer)).map((i) => i.id); show(); }
 
 // ---------- Oberfläche ----------
 const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"]];
@@ -133,52 +255,82 @@ const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hi
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() {
   if (viewer.view === "live") { $("left").replaceChildren(...lampList(ctx).filter((c): c is Node => c instanceof Node)); return; }
+  if (trail.length || plan.level) {
+    const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, up ? `Zurück zu „${up.name}“` : "Zurück zum Design");
+    const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
+    if (plan.level === "komponente") { $("left").replaceChildren(...head); return; }
+    $("left").replaceChildren(...head, h("div", { className: "choice" }, h("label", {}, "Art", h("select", { id: "doc-kind", onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value as Kind; edit(() => { plan.kind = k; }); } }, ...kinds(plan.kind ?? "sonstiges")))), ...partsList()); return;
+  }
+  const nav = h("nav", { className: "levels", "aria-label": "Ebene" }, ...LEVELS.map(([a, n]) => h("button", { className: a === area ? "on" : "", "aria-pressed": a === area, "data-area": a, onclick: () => { area = a; if (a === "raum") sel = []; show(); } }, n)));
+  $("left").replaceChildren(nav, ...(area === "design" ? partsList() : area === "raum" ? roomPanel() : shelf(area, shelfOn).filter((c): c is Node => c instanceof Node)));
+}
+const roomFields = () => h("div", { className: "grid3" }, ...([["Breite m", "width"], ["Tiefe m", "depth"], ["Höhe m", "height"]] as const).map(([l, k]) => num(l, plan.room[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { plan.room[k] = v * 1000; }); else show(); }, 0.5)));
+const roomPanel = () => [h("h2", {}, "Raum"), h("p", { className: "muted" }, "Der Raum ist die Grundlage des Designs und zählt nicht zum Material."), roomFields(), h("p", { className: "muted" }, "3D-Modelle von Locations mit Traversen und Flugpunkten folgen (Fahrplan).")];
+function partsList(): HTMLElement[] {
   const text = { laden: "Library wird geladen …", aktuell: `Library-Stand ${lib.commit}${lib.date ? ` vom ${new Date(lib.date).toLocaleDateString("de")}` : ""}`, gemerkt: `Library nicht erreichbar, gemerkter Stand ${lib.commit}`, fehlt: "Library nicht erreichbar. Beispielteile gehen trotzdem." }[lib.state];
   const used = materials(plan).flatMap((g) => g.rows).reduce((m, r) => m.set(r.part.id, { part: r.part, count: (m.get(r.part.id)?.count ?? 0) + r.count }), new Map<string, { part: Part; count: number }>());
-  $("left").replaceChildren(h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
+  return [h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
     h("div", { className: "areas" }, ...AREAS.map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
     ...(updates() ?? []),
     h("h2", {}, "Schon im Plan"), used.size ? h("p", { className: "muted" }, "Klick setzt noch eins dazu, an das ausgewählte Teil, wenn es passt.") : h("p", { className: "muted" }, "Noch nichts. Fang mit Podesten oder Traversen an."),
     ...[...used.values()].map(({ part, count }) => h("button", { className: "part", title: "Noch eins in den Plan setzen", onclick: () => add([{ part, count: 1 }]) }, h("span", {}, part.name), h("small", {}, count))),
-    h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen")));
+    h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen"))];
 }
 /** Hinweis, wenn verwendete Teile in der Library geändert wurden */
 function updates(): HTMLElement[] | null {
-  const c = changedParts(plan, lib.parts);
-  if (!c.length) return null;
-  const take = (ps: Part[]) => edit(() => { for (const p of ps) plan.parts[p.id] = structuredClone(p); });
-  return [h("div", { className: "note", id: "updates" }, `${c.length === 1 ? "Ein Teil wurde" : `${c.length} Teile wurden`} in der Library aktualisiert.`,
+  const c = changedParts(plan, lib.parts), a = plan.level ? [] : outdated(plan, docs);
+  const take = (ps: Part[]) => edit(() => { for (const p of ps) { plan.parts[p.id] = structuredClone(p); bring(p); } });
+  const asm = a.map(({ doc, count }) => h("div", { className: "note", "data-asm": doc.id }, "Die Baugruppe ", h("b", {}, doc.name), ` wurde geändert. ${count === 1 ? "Ein Exemplar im Design hat" : `${count} Exemplare im Design haben`} noch den alten Stand.`, h("div", {}, h("button", { className: "main", onclick: () => edit(() => update(plan, doc)) }, "Aktualisieren"))));
+  if (!c.length) return asm;
+  return [...asm, h("div", { className: "note", id: "updates" }, `${c.length === 1 ? "Ein Teil wurde" : `${c.length} Teile wurden`} ${c.every((x) => x.now.source === "eigen") ? "" : "in der Library "}aktualisiert.`,
     ...c.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${x.fields.join(", ")}${x.fields.includes("Maße") ? ` (${x.old.size.join(" × ")} → ${x.now.size.join(" × ")} mm)` : ""}`, c.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
     h("button", { className: "main", onclick: () => take(c.map((x) => x.now)) }, c.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
 async function refresh() { lib.state = "laden"; left(); await lib.load(); left(); picker.refresh(); }
 
+let degrees = 90;
 const mm = (v: number) => Math.round(v * 10) / 10;
 function num(label: string, value: number, set: (v: number) => void, step = 10) {
   return h("label", {}, label, h("input", { type: "number", value: String(mm(value)), step: String(step), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) set(v); else show(); } }));
 }
 function right() {
   const items = chosen(), out: Child[] = [];
-  if (conflict) out.push(h("div", { className: "note" }, "Im Ordner liegt eine andere, neuere Fassung dieses Plans.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.sync(); openPlan(t); } }, "Fassung aus dem Ordner laden"), h("button", { onclick: () => void save(true) }, "Mit meiner überschreiben")));
+  if (conflict) out.push(h("div", { className: "note" }, "Im Ordner liegt eine andere, neuere Fassung dieses Plans.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.sync(); await reload(); openPlan(t, trail.length > 0); } }, "Fassung aus dem Ordner laden"), h("button", { onclick: () => void save(true) }, "Mit meiner überschreiben")));
   if (storageError) out.push(h("div", { className: "note" }, storageError));
   for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
   if (viewer.view === "live") {
     const l = lampPanel(ctx); out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
     $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node)); return;
   }
+  if (plan.level === "komponente") {
+    out.push(...maker(plan, { make: (make) => remake(() => ({ make })), part: (p) => remake(() => ({ p })), kind: (k) => edit(() => { plan.kind = k; }) }));
+    const key = (document.activeElement as HTMLElement | null)?.dataset.key; $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
+    const again = key && [...$("right").querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); } return;
+  }
+  const asm = only(items);
+  if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openAssembly(asm.of) }, "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
-    out.push(h("h2", {}, one ? p!.name : `${items.length} Teile ausgewählt`));
+    const fixed = items.some((i) => i.locked), groups = new Set(items.map((i) => i.group)), together = items.length > 1 && groups.size === 1 && !groups.has(undefined);
+    out.push(h("h2", {}, one ? p!.name : together ? `Gruppe mit ${items.length} Teilen` : `${items.length} Teile ausgewählt`));
+    if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
-    if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
+    if (fixed) { /* keine Lage zum Ändern */ }
+    else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
-    if (one) out.push(...stance(one, p!));
-    out.push(...lampPanel(ctx));
+    if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
+    if (one && !fixed) out.push(...stance(one, p!));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
-    out.push(h("div", { className: "row" }, h("button", { title: "Taste R dreht passend zur Ansicht, mit Umschalt um 15°", onclick: () => rotate(new Vector3(0, 1, 0), 90) }, "Drehen"), !decks && h("button", { onclick: () => rotate(new Vector3(0, 0, 1), 90) }, "Aufstellen"), !decks && h("button", { onclick: () => rotate(new Vector3(1, 0, 0), 90) }, "Kippen"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), h("button", { title: "Entf", onclick: remove }, "Löschen")));
-  } else out.push(h("h2", {}, "Raum"), h("div", { className: "grid3" }, ...([["Breite m", "width"], ["Tiefe m", "depth"], ["Höhe m", "height"]] as const).map(([l, k]) => num(l, plan.room[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { plan.room[k] = v * 1000; }); else show(); }, 0.5))),
-    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene, Umschalt wählt dazu."));
+    if (!fixed) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
+      ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
+    out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+    out.push(...lampPanel(ctx));
+    if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
+    if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
+  } else out.push(...(plan.level || area === "raum" ? [] : [h("h2", {}, "Raum"), roomFields()]),
+    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene oder öffnet Baugruppen und eigene Komponenten, Umschalt wählt dazu. Rechtsklick öffnet das Menü, Escape hebt die Auswahl auf."));
   const mats = materials(plan);
   const stand = feet(activeItems(plan), plan.parts), heights = new Map<number, number>();
   for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
@@ -207,6 +359,7 @@ function bar() {
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
   $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
+    h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
     h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
     h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
 }
@@ -233,35 +386,43 @@ async function plans(message = "") {
   const all = await store.all().catch(() => []);
   const run = (f: () => Promise<unknown>) => async () => { try { await f(); await plans(); } catch (e) { if ((e as Error).name !== "AbortError") await plans(e instanceof Conflict ? "Im Ordner liegt eine neuere Fassung, siehe rechts." : (e as Error).message); } savedText(); };
   const fromTemplate = (f: string) => async () => { try { await template(f); dialog.close(); } catch (e) { await plans((e as Error).message); } };
-  const sync = async () => { const t = (await store.sync()).find((p) => p.id === plan.id); if (t) openPlan(t); storageError = ""; };
+  const sync = async () => { const t = (await store.sync()).find((p) => p.id === plan.id); await reload(); if (t) openPlan(t, trail.length > 0); storageError = ""; };
   const folder = !store.canPick ? h("p", { className: "note info" }, "Ein lokaler Ordner geht in Chrome und Edge über https oder localhost. Hier bleiben die Pläne im Browser, als Datei geht es über Herunterladen und Öffnen.")
     : h("div", {}, h("p", {}, store.dir ? store.ready ? `Alle Pläne liegen als Dateien im Ordner „${store.dir.name}“.` : `Der Ordner „${store.dir.name}“ muss nach dem Neustart wieder verbunden werden.` : "Wähle einen Ordner, dann liegt jeder Plan dort als eigene Datei."),
       h("div", { className: "row" }, store.dir && !store.ready && h("button", { className: "main", onclick: run(async () => { if (await store.connect(true)) await sync(); }) }, "Verbinden"), h("button", { className: store.dir ? "" : "main", onclick: run(async () => { await store.pick(); await sync(); }) }, store.dir ? "Anderen Ordner wählen" : "Ordner wählen"), store.ready && h("button", { onclick: run(sync) }, "Neu einlesen"), store.dir && h("button", { onclick: run(() => store.unlink()) }, "Trennen")));
-  const file = h("input", { type: "file", accept: ".json", hidden: true, onchange: run(async () => { const f = file.files?.[0]; if (f) { const p = readPlan(await f.text()); if (await store.get(p.id)) { p.id = newId(); p.name += " (geöffnet)"; } openPlan(p); touch(); last = ""; await save(); } }) });
+  const file = h("input", { type: "file", accept: ".json", hidden: true, onchange: run(async () => { const f = file.files?.[0]; if (f) { const p = readPlan(await f.text()); const q = (await store.get(p.id)) ? { ...renew(p), name: `${p.name} (geöffnet)` } : p; if (q.level === "komponente") partOf(q).name = q.name; openPlan(q); touch(); last = ""; await save(); } }) });
   frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     h("ul", {}, ...all.map((r) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
       h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all())[0]?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen")))),
     h("h2", {}, "Vorlagen"), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t)), h("button", { onclick: () => { openPlan(examplePlan()); last = ""; touch(); dialog.close(); } }, "Einfaches Beispiel")),
     h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", onclick: () => { openPlan(emptyPlan()); last = ""; touch(); dialog.close(); } }, "Neuer Plan"),  h("button", { onclick: () => file.click() }, "Datei öffnen"),
-      h("button", { onclick: () => { const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" })), download: fileName(plan) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } }, "Herunterladen"), file));
+      h("button", { onclick: () => { const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(slim(plan), null, 1)], { type: "application/json" })), download: fileName(plan) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } }, "Herunterladen"), file));
 }
 
 // ---------- Tasten ----------
 addEventListener("keydown", (e) => {
-  if (document.querySelector("dialog[open]") || (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
+    e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
+    if (!viewer.cancel() && sel.length) { sel = []; show(); } return;
+  }
+  if (viewer.busy && !(e.ctrlKey || e.metaKey)) return;
+  if ((e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, s = e.shiftKey ? 100 : 10;
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }
   if (mod && k === "y") { e.preventDefault(); step(redo, undo); return; }
+  if (mod && k === "a" && viewer.view !== "live") { e.preventDefault(); selectAll(); return; }
   if (mod || e.altKey) return;
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
-  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0] };
-  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "escape") { sel = []; show(); } else if (go[k] && sel.length) shift(go[k]); else return;
+  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
+  if (plan.level === "komponente" && !v && k !== "f") return;
+  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");
-$("name").onchange = () => { const v = $<HTMLInputElement>("name").value.trim(); edit(() => { plan.name = v || "Neuer Plan"; }); $<HTMLInputElement>("name").value = plan.name; };
+$("name").onchange = () => { const v = $<HTMLInputElement>("name").value.trim(); edit(() => { plan.name = v || (plan.level === "baugruppe" ? "Neue Baugruppe" : plan.level ? "Neue Komponente" : "Neuer Plan"); if (plan.level === "komponente") partOf(plan).name = plan.name; }); $<HTMLInputElement>("name").value = plan.name; };
 addEventListener("focus", () => { if (Date.now() - lib.checked > 600_000) void refresh(); });
 addEventListener("pagehide", () => void save());
 
@@ -270,9 +431,12 @@ if (matchMedia("(prefers-reduced-motion: reduce)").matches) LOOK.motion = false;
 tabs(); bar();
 try {
   await store.init(); if (store.ready) await store.sync();
+  await reload();
   const cur = await meta.get<string>("current"), rec = (cur && (await store.get(cur))) || (await store.all())[0];
   // Ohne eigenen Plan beginnt Vision mit der großen Bühne. Das frühere Startbeispiel zählt nicht als eigener Plan, solange es unverändert ist; es bleibt in der Liste
   if (rec && !untouched(rec.plan)) openPlan(rec.plan);
   else { try { await template(START); } catch { openPlan(rec?.plan ?? examplePlan()); last = ""; } await save(); }
 } catch { openPlan(examplePlan()); storageError = "Speichern im Browser ist nicht möglich. Bitte den Plan unter „Pläne“ herunterladen."; savedText(); right(); }
 await refresh();
+// Direkt in eine Ebene: ?ebene=komponente&art=rack. Dorthin soll später die Adresse der Rack-Manufaktur zeigen
+{ const q = new URLSearchParams(location.search), e = LEVELS.find(([a]) => a === q.get("ebene")), k = q.get("art"); if (e) { area = e[0]; if (k && Object.hasOwn(KINDS, k)) filter = k as Kind; left(); } }

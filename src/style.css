@@ -37,6 +37,10 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.turn { display: flex; gap: 6px; margin-top: 4px } .turn input:not([type=range], [type=checkbox]) { width: 64px } .turn button { flex: 1; padding: 5px 8px; font-size: 13px }
+#menu { position: fixed; z-index: 5; min-width: 250px; padding: 4px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #menu[hidden] { display: none }
+#menu button { display: flex; justify-content: space-between; align-items: center; gap: 24px; width: 100%; padding: 6px 10px; border: 0; text-align: left } #menu small { color: var(--sc-faint); font-size: 12px } #menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--sc-line) }
+#hint { width: max-content; max-width: calc(100% - 24px); text-align: center }
 ul { list-style: none }
 li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--sc-line) }
 li b { font-weight: 600; font-variant-numeric: tabular-nums }
@@ -59,6 +63,11 @@ dialog li { align-items: center } dialog li > span:first-child { flex: 1 }
 .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 24px }
 .tag { padding: 1px 8px; font-size: 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken); color: var(--sc-muted) }
 .tag.da { background: var(--sc-ok-soft); color: var(--sc-ok) } .tag.jetzt { background: var(--sc-accent-soft); color: var(--sc-accent) }
+/* Ebenen: Raum, Design, Baugruppen, Komponenten */
+.levels { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 10px; padding: 2px; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
+.levels button { border: 0; padding: 5px 6px; font-size: 13px; font-weight: 500; color: var(--sc-muted) } .levels button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }
+.own { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--sc-line) } .own b { font-weight: 600 } .own .row { margin-top: 2px } .own .row button { padding: 3px 8px; font-size: 13px }
+.own .head { display: flex; justify-content: space-between; align-items: center } .own .head button { padding: 2px 8px; font-size: 12px } .shelf-kind { margin-top: 12px }
 .wide { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 10px; font-weight: 500 }
 .areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px } .areas button { display: flex; gap: 8px; align-items: center; font-size: 13px } .areas svg { flex: none; color: var(--sc-faint) }
 #left h2 + .muted { margin-bottom: 8px }

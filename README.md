@@ -22,6 +22,8 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
 - In den Ansichten **Oben**, **Vorn** und **Seite** (Tasten 1 bis 4) rasten gezogene Teile an freien Verbindungspunkten ein.
   Alt setzt das aus.
 - R dreht, D kopiert, Entf löscht, F zeigt alles, Pfeile schieben. Doppelklick wählt alles Verbundene.
+- Links wechselst du die Ebene: **Raum**, **Design**, **Baugruppen**, **Komponenten**. Eine Auswahl wird mit „Als Baugruppe
+  speichern“ zur Baugruppe. Doppelklick auf eine Baugruppe oder eigene Komponente öffnet ihren Editor.
 - **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost).
 
 ## Entwickeln

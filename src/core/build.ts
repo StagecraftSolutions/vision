@@ -1,0 +1,132 @@
+// Zusammenhalt von Teilen: Gruppen und Baugruppen. Gruppen halten Teile nur im Plan zusammen.
+// Baugruppen: aus einer Auswahl anlegen, in ein Design setzen, per Knopf auf den Stand der Vorlage bringen.
+// Im Design bleiben ihre Teile einzelne Objekte. Materialliste, Einrasten und Licht müssen dafür nichts Neues können.
+import { Box3, Quaternion, Vector3 } from "three";
+import { emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
+import { moved } from "./snap.ts";
+
+const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
+type Parts = Record<string, Part>;
+
+/** Was gemeinsam ausgewählt, bewegt und kopiert wird: Gruppen und gesetzte Baugruppen */
+const ties = (i: Item) => [...(i.group ? [`g${i.group}`] : []), ...(i.asm ? [`a${i.asm.id}`] : [])];
+/** Erweitert eine Auswahl auf alles, was zusammengehört. Eine Gruppe kann Baugruppen enthalten */
+export function whole(ids: Iterable<string>, items: Item[]): string[] {
+  const on = new Set(ids), all = new Set<string>();
+  for (let n = -1; n !== all.size;) { n = all.size; for (const i of items) if (on.has(i.id) || ties(i).some((t) => all.has(t))) { on.add(i.id); for (const t of ties(i)) all.add(t); } }
+  return [...on];
+}
+/** Die eine Baugruppe, zu der alle Teile gehören, sonst null */
+export function only(items: Item[]): { id: string; of: string } | null {
+  const a = items[0]?.asm;
+  return a && items.every((i) => i.asm?.id === a.id) ? a : null;
+}
+
+/** Ausdehnung im Raum */
+export function bounds(items: Item[], parts: Parts): Box3 {
+  const b = new Box3();
+  for (const i of items) { const e = extent(parts[i.part]), q = new Quaternion(...i.rot); for (let k = 0; k < 8; k++) b.expandByPoint(new Vector3(k & 1 ? e.max[0] : e.min[0], k & 2 ? e.max[1] : e.min[1], k & 4 ? e.max[2] : e.min[2]).applyQuaternion(q).add(v(i.pos))); }
+  return b;
+}
+/** Dreht und schiebt Teile samt den Zielpunkten ihrer Lampen */
+function carry(items: Item[], r: Quaternion, pivot: Vector3, to: Vector3): Item[] {
+  const p = moved(items, r, pivot, to);
+  return items.map((i) => ({ ...structuredClone(i), ...p.get(i.id)!, ...(i.aim ? { aim: v(i.aim).sub(pivot).applyQuaternion(r).add(to).toArray().map(Math.round) as Vec3 } : {}) }));
+}
+const pick = <T>(all: Record<string, T> | undefined, keys: Iterable<string>) => Object.fromEntries([...new Set(keys)].flatMap((k) => (all && Object.hasOwn(all, k) ? [[k, all[k]]] : [])));
+const filesOf = (parts: Parts) => Object.values(parts).flatMap((p) => (p.model && "own" in p.model ? [p.model.own] : []));
+
+/** Räumt auf, was kein Objekt mehr braucht */
+export function prune(plan: Plan): void {
+  plan.parts = pick(plan.parts, [...plan.items, ...Object.values(pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []))).flatMap((a) => a.items)].map((i) => i.part));
+  const asm = pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []));
+  if (Object.keys(asm).length) plan.assemblies = asm; else delete plan.assemblies;
+}
+/** Ohne nicht mehr verwendete 3D-Dateien, für Ablage und Export */
+export function slim(plan: Plan): Plan {
+  const files = pick(plan.files, filesOf(plan.parts)), out = { ...plan };
+  if (Object.keys(files).length) out.files = files; else delete out.files;
+  return out;
+}
+
+/** Neue Vorlage aus Teilen eines Designs. Ursprung: Mitte der Grundfläche. Enthaltene Baugruppen gehen darin auf, Varianten fallen weg */
+export function template(name: string, kind: Kind, from: Plan, items: Item[]): { doc: Plan; origin: Vector3 } {
+  const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
+  const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
+  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, ...i }) => ({ ...i, id: newId() }));
+  doc.files = from.files; const out = slim(doc);
+  return { doc: out, origin };
+}
+/** Macht aus den Teilen, aus denen `doc` gerade entstanden ist, das erste Exemplar */
+export function adopt(plan: Plan, items: Item[], doc: Plan): void {
+  const id = newId();
+  remember(plan, doc);
+  items.forEach((i, k) => { i.asm = { id, of: doc.id, src: doc.items[k].id }; });
+}
+/** Stand der Vorlage ins Design übernehmen. Teile, die das Design schon kennt, behalten ihren Stand */
+function remember(plan: Plan, doc: Plan) {
+  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, ...i }) => i) };
+  for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
+  if (doc.files) plan.files = { ...doc.files, ...plan.files };
+}
+/** Setzt eine Baugruppe mit ihrem Ursprung nach `at`. Ergebnis: die neuen Objekte */
+export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
+  // Ein neues Exemplar nimmt den Stand, den das Design schon kennt. So bleiben alle Exemplare gleich
+  if (!plan.assemblies?.[doc.id]) remember(plan, doc);
+  const id = newId(), made = carry(plan.assemblies![doc.id].items, new Quaternion(), ZERO(), v(at)).map((i) => ({ ...i, id: newId(), asm: { id, of: doc.id, src: i.id } }));
+  plan.items.push(...made); return made;
+}
+
+const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, ...i }) => i)]);
+/** Verwendete Baugruppen, deren Vorlage neuer ist */
+export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
+  return docs.flatMap((doc) => {
+    const a = plan.assemblies?.[doc.id];
+    if (!a || doc.updated <= a.updated || !doc.items.length || body(a.name, a.kind, a.items) === body(doc.name, doc.kind, doc.items)) return [];
+    return [{ doc, count: new Set(plan.items.flatMap((i) => (i.asm?.of === doc.id ? [i.asm.id] : []))).size }];
+  });
+}
+/** Was am einzelnen Exemplar im Design eingestellt sein kann */
+const OWN = ["finish", "aim", "color", "light", "joints", "hitch"] as const;
+/** Bringt alle Exemplare auf den Stand der Vorlage. Lage im Design und dort Eingestelltes (Licht, Farbe …) bleiben */
+export function update(plan: Plan, doc: Plan): void {
+  const old = plan.assemblies?.[doc.id]; if (!old) return;
+  delete plan.assemblies![doc.id]; remember(plan, doc);
+  const now = plan.assemblies![doc.id].items, sets = new Map<string, Item[]>(), was = new Map(old.items.map((i) => [i.id, i]));
+  for (const i of plan.items) if (i.asm?.of === doc.id) (sets.get(i.asm.id) ?? sets.set(i.asm.id, []).get(i.asm.id)!).push(i);
+  for (const [id, set] of sets) {
+    // Lage des Exemplars aus den Teilen, die noch zueinander passen. Einzelne können über ein Gelenk verstellt sein (Stativ ausgefahren)
+    const place = (a: Item) => { const b = was.get(a.asm!.src)!, r = new Quaternion(...a.rot).multiply(new Quaternion(...b.rot).invert()); return { a, b, r, zero: v(b.pos).negate().applyQuaternion(r).add(v(a.pos)) }; };
+    const seen = set.filter((i) => was.has(i.asm!.src)).map(place); if (!seen.length) continue;
+    const agree = (x: (typeof seen)[0]) => seen.filter((y) => x.zero.distanceTo(y.zero) < 5 && Math.abs(x.r.dot(y.r)) > 0.9999).length;
+    const { a, b, r } = seen.reduce((m, x) => (agree(x) > agree(m) ? x : m)), at = (list: Item[]) => carry(list, r, v(b.pos), v(a.pos));
+    const before = new Map(at(old.items).map((i) => [i.id, i])), have = new Map(set.map((i) => [i.asm!.src, i])), same = set.every((i) => JSON.stringify(i.option) === JSON.stringify(a.option));
+    const next = at(now).map((n) => {
+      const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, near = mine ?? a, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}), ...(near.group ? { group: near.group } : {}), ...(near.locked ? { locked: true as const } : {}) };
+      if (mine && base) for (const k of OWN) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
+      return item;
+    });
+    const first = plan.items.indexOf(set[0]), gone = new Set(set);
+    plan.items = [...plan.items.slice(0, first), ...next, ...plan.items.slice(first).filter((i) => !gone.has(i))];
+  }
+}
+/** Vorlage aus dem Stand im Design, wenn die Datei der Baugruppe hier fehlt */
+export function restore(plan: Plan, of: string): Plan {
+  const a = plan.assemblies![of];
+  return slim({ ...emptyPlan(a.name), id: of, updated: a.updated, level: "baugruppe", kind: a.kind, items: structuredClone(a.items), parts: structuredClone(pick(plan.parts, a.items.map((i) => i.part))), files: plan.files });
+}
+/** Kopien in neuen Gruppen und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
+export function copies(items: Item[], by: Vec3): Item[] {
+  const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
+  return items.map((i) => {
+    const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
+    delete c.locked; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    return c;
+  });
+}
+/** Datei unter neuer Kennung öffnen, wenn es sie hier schon gibt */
+export function renew(doc: Plan): Plan {
+  const id = newId(); let out: Plan = { ...structuredClone(doc), id };
+  if (out.level === "komponente") { const old = out.items[0].part, now = `eigen_${id}`; out = { ...out, items: [{ ...out.items[0], part: now }], parts: { [now]: { ...out.parts[old], id: now } } }; }
+  return out;
+}

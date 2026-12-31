@@ -74,3 +74,10 @@ for (const s of ["m", "l"]) test(`Vorlage ${s.toUpperCase()}: Das Array hängt a
     assert.equal(g.ids.size, n + 1); assert.ok(Math.abs(g.tilt - h.tilt) > 1); assert.ok(g.at.distanceTo(h.at) < 1, "der Haken bleibt, wo er ist");
   }
 });
+test("Lastbügel mit eigenem Gelenk: Er bleibt senkrecht, das Array pendelt um das Loch, der Haken bleibt", () => {
+  const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p), drk = p.parts.dbtechnologies_drk_208, slot = drk.motion!.find((j) => j.type === "slide")!, eye = drk.docks.find((d) => d.id === "mitte")!;
+  drk.motion!.push({ id: "buegel", name: "Lastbügel", type: "hinge", parent: slot.id, origin: slot.origin, axis: [1, 0, 0], min: -60, max: 60 }); eye.part = "buegel";
+  const f = items.find((i) => i.part === drk.id)!, h = hungBy(f.id, items, p.parts)!; assert.ok(h, "wird trotz Gelenk gefunden");
+  const axis = axesOf(f.id, items, p.parts).find((a) => a.item === f.id && a.kind === "slide")!, after = apply(items, adjust(axis, axis.value + 88, items, p.parts)) as Item[], g = hungBy(f.id, after, p.parts)!, now = after.find((i) => i.id === f.id)!;
+  assert.equal(g.ids.size, h.ids.size); assert.ok(g.at.distanceTo(h.at) < 1, "der Haken bleibt"); assert.ok(Math.abs(g.tilt) > 2); assert.ok(Math.abs(Math.abs(now.joints!.buegel) - Math.abs(g.tilt)) < 0.2, `Bügel ${now.joints!.buegel}°, Rahmen ${g.tilt}°`); assert.ok(Math.hypot(g.center.x - g.at.x, g.center.z - g.at.z) < 1, "Schwerpunkt unter dem Haken");
+});

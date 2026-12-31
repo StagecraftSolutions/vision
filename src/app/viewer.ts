@@ -202,7 +202,7 @@ export class Viewer {
   private build(part: Part, finish?: string): Group {
     const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
     return o;
   }

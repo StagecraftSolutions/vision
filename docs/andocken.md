@@ -26,7 +26,14 @@ Koordinaten wie in `docs/bewegung.md` der Library: mm, x nach rechts, y nach obe
   hintereinander, gewinnt das nächste. In 3D zählt der echte Abstand.
 - Ein einzelnes Teil dreht sich passend, höchstens um gut 90°. Eine Gruppe behält ihre Drehung.
 - Besetzte Punkte zählen nicht. Podeste rasten nie ineinander.
-- Klammerteile der Library (`clamps`) rasten mit ihrer ersten Schelle ein.
+- Eine Klammer am Teil: Die Lage der Klammer sitzt auf dem Rohr, die Drehung bleibt. Doppelschellen drehen sich zum Rohr und
+  bevorzugen Stellen, an denen beide Schellen greifen.
+- **Eckaussteifungen** haben je Ende einen Half Coupler auf einem Gelenk. Sie spannen sich zwischen zwei Rohre einer Ebene,
+  die Winkel der Gelenke rechnet Vision (`item.joints`). Lagen mit gleichen Schenkeln haben Vorrang. Passt kein zweites Rohr,
+  greift ein Ende allein.
+- **Schlingen** (`hitches`, zum Beispiel Steelflex) haben mehrere Anschlagarten mit eigenen Rohren und Lastpunkten. Gewählt wird rechts,
+  gespeichert in `item.hitch`. Was an der Schlinge hängt, geht beim Wechsel mit, ebenso beim Neigen eines Schwenkbügels.
+- `motion` gilt bisher für Teile mit Klammern, Schieben und Drehen. Kugelgelenke, Schwanenhälse und Ketten folgen.
 - Lampen haben `clamp` statt `dock`: Sie hängen an der gewünschten Stelle am Rohr und behalten ihre Drehung.
 
-Code: `src/core/snap.ts`, Prüfungen: `tests/core.test.ts`.
+Code: `src/core/snap.ts`, `src/core/joints.ts`, Prüfungen: `tests/core.test.ts`.

@@ -8,7 +8,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Bereich | Schon da | Als Nächstes | Später |
 |---|---|---|---|
 | Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Vorlagen M und L | Bolzen und Verbinder der Geländer, Treppen, Diagonalen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
-| Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung | Klammern mit zwei Schellen einrasten (#20) | bewegliche Teile (`motion`) |
+| Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten | Winkel im Line-Array einstellen | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |

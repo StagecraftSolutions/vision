@@ -16,7 +16,7 @@ const pics = new Map<string, string>();
 const pic = (name: string | null) => { const k = name ?? ""; let u = pics.get(k); if (!u) pics.set(k, (u = drawGobo(name, 48).toDataURL())); return u; };
 
 /** Regler mit Zahlenfeld. Doppelklick auf den Regler setzt zurück */
-function slider(c: Ctx, label: string, unit: string, value: number, [min, max, step]: [number, number, number], reset: number, set: (v: number) => void) {
+export function slider(c: Ctx, label: string, unit: string, value: number, [min, max, step]: [number, number, number], reset: number, set: (v: number) => void) {
   const put = (v: number) => { range.value = String(v); box.value = String(Math.round(+range.value * 100) / 100); c.drag(() => set(+range.value)); };
   const range = h("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value), "aria-label": label, title: "Doppelklick setzt zurück", oninput: () => put(+range.value), onchange: () => c.commit(), ondblclick: () => { put(reset); c.commit(); } });
   const box = h("input", { type: "number", min: String(min), max: String(max), step: String(step), value: String(Math.round(value * 10) / 10), "aria-label": `${label} als Zahl`, onchange: () => { const v = box.valueAsNumber; if (Number.isFinite(v)) put(v); c.commit(); } });

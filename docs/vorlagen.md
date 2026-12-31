@@ -7,7 +7,10 @@ Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan un
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt
   auch `src/core/bounds.ts`: Ausdehnung der Modelle, für die der Artikel keine vollständigen Maße hat.
 - Lautsprecher, Flugrahmen und Schwenkbügel kommen aus der Library (`dbtechnologies_*`) und rasten an ihren Verbindungspunkten ein.
-- Lampen und Anschlagmittel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
+- Vision öffnet beim ersten Start die Bühne L als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
+  wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
+- Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
+- Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.
 
@@ -31,6 +34,7 @@ Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Ad
 |---|---|
 | `choices` | umschaltbare Varianten: `id`, `name`, `options`, `active` |
 | `item.option` | `{ choice, value }`: Das Objekt zählt nur in dieser Variante, auch in Materialliste und Einrasten |
+| `item.joints`, `item.hitch` | Stellung beweglicher Teile und Anschlagart, siehe [andocken.md](andocken.md) |
 | `item.finish` | `schwarz` für Traversen, Aussteifungen und Geländer |
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
 | `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |

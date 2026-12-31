@@ -91,7 +91,7 @@ function snapFixed(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): 
 function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): Found[] {
   const b = braceOf(part, m)!, r0 = q(m), out: Found[] = [], world = b.ends.map((e) => e.pivot.clone().applyQuaternion(r0).add(v(m.pos))), mid = world[0].clone().add(world[1]).multiplyScalar(0.5), dir0 = world[1].clone().sub(world[0]).normalize(), sys = part.clamps![0].system;
   const near2 = all.filter((l) => l.rail.system === sys && gap(mid, l.a.clone().addScaledVector(l.dir, Math.max(0, Math.min(l.length, mid.clone().sub(l.a).dot(l.dir))))) < b.length / 2 + b.reach + o.reach);
-  const add = (pose: Pose, at: Vector3, to: string, extra: number) => { const r = new Quaternion(...pose.rot), c = b.ends[0].pivot.clone().add(b.ends[1].pivot).multiplyScalar(0.5).applyQuaternion(r).add(v(pose.pos)), d = gap(mid, c), w = Math.acos(Math.min(1, Math.abs(new Vector3(1, 0, 0).applyQuaternion(r).dot(dir0)))); if (d <= o.reach) out.push({ score: d + w * 60 + extra + mid.distanceTo(c) * 1e-3, snap: { poses: new Map([[m.id, pose]]), at: arr(at), to } }); };
+  const add = (pose: Pose, at: Vector3, to: string, extra: number, reach = o.reach) => { const r = new Quaternion(...pose.rot), c = b.ends[0].pivot.clone().add(b.ends[1].pivot).multiplyScalar(0.5).applyQuaternion(r).add(v(pose.pos)), d = gap(mid, c), w = Math.acos(Math.min(1, Math.abs(new Vector3(1, 0, 0).applyQuaternion(r).dot(dir0)))); if (d <= reach) out.push({ score: d + w * 60 + extra + mid.distanceTo(c) * 1e-3, snap: { poses: new Map([[m.id, pose]]), at: arr(at), to } }); };
   const step = Math.max(50, o.grid || 0);
   for (const A of near2) for (const B of near2) {
     if (A === B) continue;
@@ -113,7 +113,7 @@ function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): 
       at.forEach(([t, u], i) => {
         if (t < 0 || t > A.length || u < 0 || u > B.length) return;
         const pa = A.a.clone().addScaledVector(A.dir, t), pb = B.a.clone().addScaledVector(B.dir, u);
-        for (const s of [1, -1]) { const pose = bracePose(part, m, [{ at: pa, dir: A.dir }, { at: pb, dir: B.dir }], n.clone().multiplyScalar(s), [pa.clone().add(na), pb.clone().add(nb)]); if (pose) add(pose, pa, A.item, i < grid ? 25 : 0); }
+        for (const s of [1, -1]) { const pose = bracePose(part, m, [{ at: pa, dir: A.dir }, { at: pb, dir: B.dir }], n.clone().multiplyScalar(s), [pa.clone().add(na), pb.clone().add(nb)]); if (pose) add(pose, pa, A.item, i < grid ? 25 : 0, o.reach * 2); }   // zwei Enden dürfen weiter ziehen als eins
       });
     }
   }

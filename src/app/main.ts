@@ -6,7 +6,7 @@ import { LOOK } from "../core/light.ts";
 import { hitchOf } from "../core/joints.ts";
 import { attach, follow, moved, type Pose } from "../core/snap.ts";
 import { $, h, type Child } from "./dom.ts";
-import { lampList, lampPanel, lookBar, type Ctx } from "./lightpanel.ts";
+import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
 import { ROADMAP } from "./roadmap.ts";
@@ -100,11 +100,8 @@ function stance(one: Item, part: Part): Child[] {
       h("p", { className: "muted" }, `${load ? `Last ${(-load.origin[1]).toLocaleString("de")} mm unter ${hitch.clamps.length ? "der Rohrmitte" : "dem Haken"}` : ""}${hitch.loadKg ? `, Traglast laut Hersteller ${hitch.loadKg.toLocaleString("de")} kg` : ""}. Angehängtes geht beim Wechsel mit.`));
   }
   for (const j of part.motion ?? []) {
-    const zero = j.zero ?? 0, unit = j.type === "slide" ? " mm" : "°", now = (one.joints?.[j.id] ?? 0) + zero, text = h("output", {}, `${mm(now)}${unit}`);
-    const input = h("input", { type: "range", min: String(j.min + zero), max: String(j.max + zero), step: String(j.step ?? 1), value: String(now), "data-joint": j.id, "aria-label": j.name });
-    input.oninput = () => { text.textContent = `${mm(+input.value)}${unit}`; drag(() => restance(one, { joints: { ...one.joints, [j.id]: +input.value - zero } })); viewer.repose(); };
-    input.onchange = () => commit();
-    out.push(h("label", {}, j.name, input, text));
+    const zero = j.zero ?? 0;
+    out.push(slider(ctx, j.name, j.type === "slide" ? "mm" : "°", (one.joints?.[j.id] ?? 0) + zero, [j.min + zero, j.max + zero, j.step ?? 1], zero, (v) => { restance(one, { joints: { ...one.joints, [j.id]: v - zero } }); viewer.repose(); }));
   }
   return out;
 }

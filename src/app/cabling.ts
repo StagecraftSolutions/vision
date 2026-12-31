@@ -51,7 +51,7 @@ export class Cabling {
   update(): Cable[] {
     const { ctx } = this, plan = ctx.plan(), items = ctx.items(), wires = wiresOf(items);
     if (!plan.level) this.on = false;
-    if (!this.on && !wires.length) { this.list = []; this.all = []; return []; }
+    if (!this.on && !wires.length) { this.list = []; this.all = []; this.paint(); return []; }
     const ids = new Set(this.on ? items.map((i) => i.id) : wires.flatMap((x) => [x.from.id, x.wire.to])), need = [...new Set(items.filter((i) => ids.has(i.id)).map((i) => plan.parts[i.part]))], key = need.map((p) => p.id).sort().join("|");
     if (key !== this.key && !this.loading) {
       this.loading = true; this.failed = false;

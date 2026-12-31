@@ -1,7 +1,7 @@
 // Einrasten: sucht zu bewegten Teilen den nächsten freien Verbindungspunkt.
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { bracePose, braceOf, clampsOf, docksOf, hitchOf, slides } from "./joints.ts";
-import { cases, onTray, places, railOf, reversed, slotIn, slotOf, trayPlace, units } from "./rack.ts";
+import { cases, holder, onTray, places, railOf, reversed, slotIn, slotOf, trayPlace, units } from "./rack.ts";
 import type { Dock, Item, Part, Rail, Vec3 } from "./plan.ts";
 
 export interface Pose { pos: Vec3; rot: [number, number, number, number]; joints?: Record<string, number> }
@@ -278,7 +278,7 @@ export function connected(start: string, items: Item[], parts: Parts): Set<strin
   const add = (a: string, b: string) => { (link.get(a) ?? link.set(a, new Set()).get(a)!).add(b); (link.get(b) ?? link.set(b, new Set()).get(b)!).add(a); };
   for (const m of mates(items, parts)) add(m.a.item, m.b.item);
   for (const c of cases(items, parts)) for (const i of items) if (slotIn(i, c, parts)) add(i.id, c.id);
-  for (const t of items) if (parts[t.part]?.rack?.role === "wanne") for (const i of items) if (onTray(i, t, parts)) add(i.id, t.id);
+  for (const t of items) if (holder(parts[t.part])) for (const i of items) if (onTray(i, t, parts)) add(i.id, t.id);
   for (let id; (id = todo.pop());) for (const n of link.get(id) ?? []) if (!seen.has(n)) { seen.add(n); todo.push(n); }
   return seen;
 }

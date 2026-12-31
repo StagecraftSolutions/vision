@@ -25,7 +25,7 @@ test("Rack-Projekt: Gehäuse, Schiene, HE von oben, vorn und hinten", () => {
   assert.deepEqual([d.level, d.kind, d.name, d.items[0].part, d.items[0].rail], ["baugruppe", "rack", "Funk", "case_a@8", 420]);
   assert.deepEqual(list(d), [["amp", "vorn", 2], ["drawer2", "vorn", 6], ["panel_d12tb", "hinten", 8]]);
   assert.deepEqual(rackProblems(d.items[0], d.items, d.parts).map((x) => x.text), []);
-  assert.match(d.notes![0], /1 Stecker, 1 Beschriftung, 1 Schublade mit Inhalt/);
+  assert.match(d.notes![0], /1 Stecker, 1 Beschriftung/);
 });
 test("Geräte auf Wannen: Abstand von links und vorn, gedreht, gestapelt, im Raster, auch hinten", () => {
   const d = read(project([{ kind: "shelf", shelf: "ah_1u", pos: 2, devs: [{ id: "u", dev: "mini", x: 10, z: 20 }, { id: "o", dev: "mini", x: 10, z: 20, on: "u" }, { dev: "mini", x: 300, z: 0, r: 90 }] }, { kind: "shelf", shelf: "bmd_urs", pos: 5, side: "rear", devs: [{ dev: "tm", x: 0 }, { dev: "tm", x: 4 }] }]));
@@ -74,4 +74,14 @@ test("Dateien erkennen, Paket lesen, neuere Fassung finden", () => {
   assert.deepEqual([stateOf(p, []).state, stateOf(p, [doc]).state, stateOf(later, [doc]).state, stateOf(later, [{ ...doc, updated: "2027-01-01T00:00:00Z" }]).state], ["neu", "mehr", "neuer", "beides"]);
   const { id, ...bare } = p; assert.equal(keyOf(bare), keyOf(structuredClone(bare))); assert.notEqual(keyOf(bare), keyOf({ ...bare, items: [{ kind: "brush" }] }));
   assert.throws(() => readPlan(JSON.stringify({ ...doc, imported: {} })), /Herkunft/);
+});
+test("Schublade: Schaumstoff, Einlage mit Mikrofonen, Geräte. Dazu Deckel", () => {
+  const inlays = { funk: { inlay: { mic: "hh", pack: "bp", gear: [{ t: "handheld" }, { t: "handheld" }, { t: "bodypack" }, { t: "battery" }] } } };
+  const p = project([{ kind: "drawer", id: "a", he: 2, pos: 0, dw: "ah", foam: true }, { kind: "drawer", id: "b", he: 2, pos: 2, dw: "ah", inlay: "funk", mics: ["hh2", ""], packs: [null], micBuy: [0], gearOff: ["battery"] }, { kind: "drawer", id: "c", he: 2, pos: 4, dw: "ah", devs: [{ id: "x", dev: "mini", x: 10, z: 20 }] }], { case: { type: "a", he: 8, depth: 500, rear: true, railRear: 420, lidF: true } });
+  const d = readPlan(JSON.stringify(fromRack(p, parts, keys, null, undefined, inlays))), box = d.items.filter((i) => i.part === "drawer2");
+  assert.deepEqual(d.items[0].lids, { vorn: true }); assert.equal(d.notes, undefined);
+  assert.deepEqual(box.map((i) => i.drawer), [{ foam: true }, { inlay: "funk", mics: ["hh2", ""], packs: ["bp"], off: ["battery"] }, undefined]);
+  const mini = d.items.find((i) => i.part === "mini")!; assert.ok(onTray(mini, box[2], d.parts)); assert.deepEqual(rackProblems(d.items[0], d.items, d.parts), []);
+  assert.deepEqual(cargo([box[2].id], d.items, d.parts).map((i) => i.id), [mini.id]);
+  assert.throws(() => readPlan(JSON.stringify({ ...d, items: d.items.map((i) => (i === box[0] ? { ...i, drawer: { foam: 1 } } : i)) })));
 });

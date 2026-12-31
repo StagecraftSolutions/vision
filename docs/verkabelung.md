@@ -35,7 +35,7 @@ Abschnitt „Verkabeln“.
 ## Projekte der Rack-Manufaktur
 
 Kabel kommen mit Nummer, Art, Länge und Beschriftung mit. Früher übernommene Racks mit Kabeln lassen sich noch einmal übernehmen,
-solange sie niemand geändert hat. Nicht übernommen werden von Hand gelegte Wege und Kabel an Modulen der SYSBOXX. Ein Hinweis am
+solange sie niemand geändert hat. Nicht übernommen werden von Hand gelegte Wege. Ein Hinweis am
 Rack nennt die Zahl der Kabel, die fehlen.
 
 ## Format

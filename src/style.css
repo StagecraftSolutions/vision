@@ -1,5 +1,5 @@
 /* Farben, Schrift und Ecken kommen aus StageCraft (Block LOOK am Ende). Eigen sind nur die Farben der Zeichenfläche (--vis-*). */
-:root { --vis-stage: #0f131b; --vis-text: #e8eaeb; --vis-glass: rgb(15 19 27 / 0.72); --vis-plate: #5d6673; --vis-hole: #14181f; --vis-ink: #101216; --vis-paper: #e9ecef; --vis-engraved: #f1f3f5; --vis-line: rgb(232 234 235 / 0.28); --vis-pick: #7cc4ff; --vis-guide: #4fcf83; --vis-wrong: #ff7a6b; --vis-maybe: #f2b13b; color-scheme: light }
+:root { --vis-stage: #0f131b; --vis-text: #e8eaeb; --vis-glass: rgb(15 19 27 / 0.72); --vis-plate: #5d6673; --vis-sheet: #363d48; --vis-hole: #14181f; --vis-ink: #101216; --vis-paper: #e9ecef; --vis-engraved: #f1f3f5; --vis-line: rgb(232 234 235 / 0.28); --vis-pick: #7cc4ff; --vis-guide: #4fcf83; --vis-wrong: #ff7a6b; --vis-maybe: #f2b13b; color-scheme: light }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark } }
 * { box-sizing: border-box; margin: 0; padding: 0 }
 html, body { height: 100% }
@@ -80,6 +80,7 @@ button.note { justify-content: flex-start; border: 0; text-align: left }
 #flat .edge { stroke: var(--vis-line); stroke-dasharray: 5 4 } #flat .grid { stroke: var(--vis-line); opacity: 0.35 } #flat .grid.main { opacity: 0.8 } #flat .cut { stroke: var(--vis-pick) }
 #flat .grab { fill: transparent; cursor: move } #flat .picked { stroke: var(--vis-pick); stroke-width: 2 } #flat .wrong { stroke: var(--vis-wrong); stroke-width: 2; stroke-dasharray: 4 3 } #flat .band { stroke: var(--vis-pick); stroke-dasharray: 4 3 }
 #flat .guide { stroke: var(--vis-guide); stroke-width: 1.5 } #flat .guide.mitte, #flat .guide.spiegel { stroke-dasharray: 7 4 }
+#flat .sheet { fill: var(--vis-sheet); cursor: pointer } #flat .sheet.blank { fill: var(--vis-plate); stroke: var(--vis-line); stroke-dasharray: 4 3; cursor: default } #flat .still { pointer-events: none }
 #cabling { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none } #cabling polyline { fill: none; stroke-linejoin: round; stroke-linecap: round }
 #cabling .casing { stroke: var(--vis-stage); stroke-width: 6; opacity: 0.7 } #cabling .line { stroke-width: 3 } #cabling .line.bad { stroke-dasharray: 5 5 } #cabling .hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer }
 #cabling .dim { opacity: 0.35 } #cabling .back { opacity: 0.25 } #cabling .on { opacity: 1 } #cabling .on .casing { stroke: var(--vis-pick); stroke-width: 7; opacity: 1 }

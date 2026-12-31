@@ -1,6 +1,6 @@
 // Bedienung der Racks: neues Rack anlegen, Gehäuse und hintere Schiene, Belegung, Meldungen, Platz eines Teils.
 import { extent, type Item, type Part, type Plan } from "../core/plan.ts";
-import { cargo, defaultRail, moveTo, number, onTray, rackProblems, railOf, room, setRail, slots, swapCase, type Side, type Slot } from "../core/rack.ts";
+import { cargo, defaultRail, moveTo, number, onTray, rackProblems, railOf, room, setRail, slots, swapCase, withDolly, type Side, type Slot } from "../core/rack.ts";
 import { h, type Child } from "./dom.ts";
 
 export interface RackCtx { plan: Plan; items: Item[]; sel: string[]; cases: Part[]; edit(f: () => void): void; select(ids: string[]): void; say(t: string): void; /** Öffnet die Bauanleitung */ guide(): void; /** Beginnt das Verkabeln */ wire(): void; /** Alle Beschriftungsstreifen als PDF */ strips(): void }
@@ -35,21 +35,25 @@ export function slotPanel(ctx: RackCtx, s: Slot): Child[] {
 export function rackPanel(ctx: RackCtx, c: Item): Child[] {
   const { plan, items } = ctx, part = plan.parts[c.part], b = part.bay!, rail = railOf(c, b), all = slots(c, items, plan.parts), open = room(c, items, plan.parts), wrong = rackProblems(c, items, plan.parts), out: Child[] = [];
   const same = ctx.cases.filter((p) => model(p) === model(part)), heights = (same.length ? same : [part]).sort((x, y) => x.bay!.he - y.bay!.he), forms = models(ctx.cases.some((p) => model(p) === model(part)) ? ctx.cases : [...ctx.cases, part]);
-  const swap = (p: Part) => ctx.edit(() => swapCase(c, p, items, plan.parts));
+  const swap = (p: Part) => ctx.edit(() => swapCase(c, b.dolly ? withDolly(p) : p, items, plan.parts)), lid = (side: "vorn" | "hinten", on: boolean) => ctx.edit(() => { const l = { ...c.lids }; if (on) l[side] = true; else delete l[side]; if (Object.keys(l).length) c.lids = l; else delete c.lids; });
+  const doors = b.body?.style === "qsd", plain = part.id.replace(/\+rb$/, ""), base = ctx.cases.find((p) => p.id === plain)
   out.push(h("h2", {}, "Rack ", h("small", {}, `${n(b.he)} HE`)));
   if (all.length) out.push(h("div", { className: "row" }, h("button", { id: "wire", className: "main", onclick: () => ctx.wire() }, "Verkabeln"), h("button", { id: "guide", onclick: () => ctx.guide() }, "Bauanleitung"), items.some((i) => i.face?.strip) && h("button", { id: "strips", title: "Alle Beschriftungsstreifen in Originalgröße", onclick: () => ctx.strips() }, "Streifen als PDF")));
   if (!c.locked) out.push(
     h("div", { className: "choice" }, h("label", {}, "Gehäuse", h("select", { id: "case-form", onchange: (e: Event) => { const l = ctx.cases.filter((p) => model(p) === (e.target as HTMLSelectElement).value); if (l.length) swap(l.reduce((x, y) => (Math.abs(y.bay!.he - b.he) < Math.abs(x.bay!.he - b.he) || (Math.abs(y.bay!.he - b.he) === Math.abs(x.bay!.he - b.he) && y.bay!.he > x.bay!.he) ? y : x))); } }, ...forms.map((p) => h("option", { value: model(p), selected: model(p) === model(part) }, title(p)))))),
-    h("div", { className: "choice" }, h("label", {}, "Höhe", h("select", { id: "case-he", disabled: heights.length < 2, onchange: (e: Event) => { const p = heights.find((x) => x.id === (e.target as HTMLSelectElement).value); if (p) swap(p); } }, ...heights.map((p) => h("option", { value: p.id, selected: p.id === part.id }, `${n(p.bay!.he)} HE`))))),
+    h("div", { className: "choice" }, h("label", {}, "Höhe", h("select", { id: "case-he", disabled: heights.length < 2, onchange: (e: Event) => { const p = heights.find((x) => x.id === (e.target as HTMLSelectElement).value); if (p) swap(p); } }, ...heights.map((p) => h("option", { value: p.id, selected: p.id === plain }, `${n(p.bay!.he)} HE`))))),
     b.rear === "keine" ? h("p", { className: "muted" }, "Dieses Gehäuse hat keine hintere Schiene.") : h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", id: "case-rail", checked: rail !== null, onchange: (e: Event) => ctx.edit(() => setRail(c, (e.target as HTMLInputElement).checked ? defaultRail(b) : 0, items, plan.parts)) }), b.rear === "optional" ? "Hintere Schiene (Zubehör)" : "Hintere Schiene")),
-    rail !== null && h("div", { className: "grid3" }, field("Abstand mm", rail, 5, (v) => { if (v > 0) ctx.edit(() => setRail(c, v, items, plan.parts)); })));
+    rail !== null && h("div", { className: "grid3" }, field("Abstand mm", rail, 5, (v) => { if (v > 0) ctx.edit(() => setRail(c, v, items, plan.parts)); })),
+    (b.lids || doors) && h("div", { className: "row" }, ...(["vorn", "hinten"] as const).map((x) => h("label", {}, h("input", { type: "checkbox", id: `lid-${x}`, checked: !!c.lids?.[x], onchange: (e: Event) => lid(x, (e.target as HTMLInputElement).checked) }), doors ? `Tür ${x} geschlossen` : `Deckel ${x}`))),
+    b.body?.dolly && (base || b.dolly) && h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", id: "case-dolly", checked: !!b.dolly, disabled: !base, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; ctx.edit(() => swapCase(c, on ? withDolly(base!) : base!, items, plan.parts)); } }), "Auf Rollenbrett")),
+    (c.lids?.vorn || c.lids?.hinten) && plan.level && h("p", { className: "muted" }, "Beim Bearbeiten bleibt das Rack offen. Im Design sind Deckel und Türen zu sehen."));
   for (const w of wrong) out.push(h("button", { className: "note wide", "data-problem": "", title: "Betroffene Teile auswählen", onclick: () => ctx.select(w.ids) }, w.text));
   out.push(h("p", { className: "muted" }, `Nutzbare Tiefe ${n(b.use)} mm. Frei: vorn ${n(open.vorn)} HE${rail !== null ? `, hinten ${n(open.hinten)} HE` : ""}.${wrong.length || !all.length ? "" : " Keine Kollisionen."}`));
   for (const side of ["vorn", "hinten"] as const) {
     const list = all.filter((s) => s.side === side); if (!list.length) continue;
     out.push(h("h2", {}, side === "vorn" ? "Vorn eingebaut" : "Hinten eingebaut"), ...list.flatMap((s) => {
       const at = number(s, b.he), row = (i: Item, text: string, note: string) => h("button", { className: `part${ctx.sel.includes(i.id) ? " on" : ""}`, "aria-pressed": ctx.sel.includes(i.id), "data-slot": i.id, onclick: () => ctx.select([i.id]) }, h("span", {}, text), h("small", {}, note));
-      return [row(s.item, s.part.name, s.he <= 1 ? `HE ${n(at)}` : `HE ${n(at)} bis ${n(at + s.he - 1)}`), ...cargo([s.item.id], items, plan.parts).filter((i) => onTray(i, s.item, plan.parts)).map((i) => row(i, plan.parts[i.part].name, "auf der Wanne"))];
+      return [row(s.item, s.part.name, s.he <= 1 ? `HE ${n(at)}` : `HE ${n(at)} bis ${n(at + s.he - 1)}`), ...cargo([s.item.id], items, plan.parts).filter((i) => onTray(i, s.item, plan.parts)).map((i) => row(i, plan.parts[i.part].name, s.part.rack?.role === "schublade" ? "in der Schublade" : "auf der Wanne"))];
     }));
   }
   return out;

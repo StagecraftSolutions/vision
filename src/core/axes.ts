@@ -2,6 +2,7 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { controls, limit, partMatrix, setValue, under, valueOf, type Control } from "./joints.ts";
 import { extent, type Item, type Part, type Vec3 } from "./plan.ts";
+import { onTray } from "./rack.ts";
 import { mates, worldDocks, type Mate, type Pose } from "./snap.ts";
 
 type Parts = Record<string, Part>;
@@ -130,6 +131,8 @@ export function swing(id: string, items: Item[], parts: Parts, all?: Mate[]): Ma
 /** Wie `setAxis`, danach pendelt ein aufgehängtes Array aus */
 export function adjust(axis: Axis, value: number, items: Item[], parts: Parts): Map<string, Pose> {
   const out = setAxis(axis, value, items, parts); if (axis.kind === "turn") return out;
+  // Was in einer Schublade liegt, fährt mit ihr aus
+  const box = items.find((i) => i.id === axis.item), to = out.get(axis.item)?.joints; if (box && to && parts[box.part].rack?.role === "schublade") { const id = parts[box.part].motion![0].id, by = axis.dir.clone().normalize().multiplyScalar((to[id] ?? 0) - (box.joints?.[id] ?? 0)); for (const i of items) if (onTray(i, box, parts)) out.set(i.id, { pos: v(i.pos).add(by).toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: i.rot }); }
   const after = items.map((i) => ({ ...i, ...out.get(i.id) })); for (const [id, p] of swing(axis.item, after, parts)) out.set(id, { ...out.get(id), ...p });
   return out;
 }

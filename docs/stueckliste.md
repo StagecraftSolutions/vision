@@ -7,7 +7,8 @@ Stand 31.12.2026. Zählt alles, was für einen Plan oder ein Rack nötig ist, mi
 Rechts unter „Material“ auf „Stückliste“.
 
 - **Zählt mit:** Teile und Geräte, Stecker, Blindplatten unter kleinen Einbausteckern im D-Loch, M3-Schrauben der Stecker, fertige Kabel
-  je Länge, Leitung in Metern, Kabelstecker, hintere Schienen, Podestfüße. Eine eigene Rackblende zählt als Leerblende ihrer Höhe.
+  je Länge, Leitung in Metern, Kabelstecker, hintere Schienen, Deckel,
+  Rollenbrett, Einlagen der Schubladen, Bleche und Schrauben der SYSBOXX, Podestfüße. Eine eigene Rackblende zählt als Leerblende ihrer Höhe.
 - **Zusätzliches Material** (Käfigmuttern, Geräteschrauben, Kabelbinder, eigene Positionen) trägt man im Rack selbst ein. Es gehört zum
   Gehäuse und wandert mit Kopien und Baugruppen mit.
 - **Eigene Angaben:** Artikelnummer, Bezugsquelle und Einzelpreis lassen sich überschreiben, leeren stellt den Wert der Library wieder
@@ -35,6 +36,6 @@ getrennt an der Feldgrenze nächst der Mitte.
 
 - Die Anfrage direkt an die Bestellseite zu senden. Dafür müsste die Bestellseite Vision als Absender zulassen, und das Format verlangt eine
   Projektdatei der Rack-Manufaktur.
-- Deckel, Rollenbrett und der Inhalt von Schubladen fehlen in Vision noch und deshalb auch hier.
+- Artikelnummern der Deckel sind nur für 2 HE belegt. Für andere Höhen leitet Vision sie nach demselben Muster ab und sagt das dazu.
 
 Rechnung: `src/core/order.ts`, Fenster: `src/app/order.ts`, Streifen: `stripPdf` in `src/core/drill.ts`.

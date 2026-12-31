@@ -24,7 +24,9 @@ ausdrücklicher Freigabe.
 | 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF. Feste Ansicht von vorn und hinten, Beispielracks | da |
 | 5 | Verkabelung im Rack: Anschlüsse verbinden mit Prüfung, Kabel und Länge vorschlagen, Kabelliste ([verkabelung.md](verkabelung.md)) | da |
 | 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage ([stueckliste.md](stueckliste.md)) | da, Anfrage als Text statt direkt an die Bestellseite |
-| 7 | Lücken schließen (Deckel, Rollenbrett, Geräte in Schubladen, SYSBOXX), dann Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus. Dann Weiterleitung und Abschaltung | nur nach Freigabe |
+| 7 | Lücken schließen: Deckel, Rollenbrett, Inhalt der Schubladen, SYSBOXX | da |
+| 8 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus | offen |
+| 9 | Weiterleitung und Abschaltung | nur nach Freigabe |
 
 Die Kabelplanung für die ganze Veranstaltung ist davon getrennt (#51).
 
@@ -43,7 +45,24 @@ oben auf den nächsten freien Platz.
 - **Annahmen:** Steckerfelder ohne Tiefe in der Library zählen 80 mm. Bei Gehäusen ohne Zeichenmaße (Thon, eigene) sitzt die
   Öffnung mittig, vor der Schiene liegt die Hälfte der übrigen Tiefe. Gehäusegewichte fehlen in der Library, die Summe
   nennt die Zahl der Teile ohne Gewicht.
-- **Noch offen gegenüber der Rack-Manufaktur:** Deckel, Rollenbrett, Geräte in Schubladen, die Module der SYSBOXX.
+- **Deckel und Türen:** „Deckel vorn“ und „Deckel hinten“ am ProCase Rackmodul, bei Racks mit Quick-Slide-Türen „Tür geschlossen“. Beim
+  Bearbeiten bleibt das Rack offen, zu sehen sind sie im Design. Gespeichert in `Item.lids`.
+- **Rollenbrett:** „Auf Rollenbrett“ gibt es für das ProCase Rackmodul 560 mm. Das Rack steht dann höher, Schiene und Einbauten bleiben. In den Daten
+  ist es dasselbe Gehäuse mit `+rb` an der Kennung (`withDolly` in `src/core/rack.ts`).
+- **Schubladen:** Geräte ohne Rackbreite kommen in die Schublade, wenn sie ausgewählt ist, und fahren mit ihr aus. Rechts wählt man
+  Schaumstoff oder eine Einlage mit Handsendern, Kapseln, Taschensendern und Batterien. Eine Einlage und Geräte zugleich gehen nicht.
+  Gespeichert in `Item.drawer`, Innenmaße in `src/core/parts.ts`.
+
+## SYSBOXX
+
+Gehäuse über „Rackteile“ einsetzen. Je 2 HE gibt es eine Reihe mit 12 Breiteneinheiten (BE).
+
+- **Bleche** rechts einsetzen, verschieben, entfernen. Freie Plätze füllen Leerbleche, im Bild gestrichelt und in der Stückliste enthalten.
+- **Stecker** in der Ansicht „2D“ wie bei fertigen Steckerfeldern. In einen Ausschnitt passen nur die Stecker, die die Library dafür nennt.
+- **Module** mit fest eingebauten Buchsen zeigt Vision mit ähnlichen Steckern der Library. Verkabeln lassen sie sich noch nicht, das konnte auch
+  die Rack-Manufaktur nicht.
+- **Format:** `Item.face.rows`, jedes Blech mit seinen Löchern, damit der Plan ohne Library vollständig bleibt. Rechnung in `src/core/sysboxx.ts`.
+- Lochlagen sind laut Library nach Katalogzeichnungen geschätzt. Vor dem Bohren oder Bestellen mit dem Blech vergleichen.
 
 ## Ansichten und Beispiele
 
@@ -62,7 +81,7 @@ Wer ein Rack aus der Liste „Baugruppen“ öffnet, ändert nur die Vorlage. Da
 ## Bauanleitung
 
 „Bauanleitung“ rechts im Rack fasst zusammen, was in welcher Reihenfolge zu tun ist: Blenden bohren und bestücken, Rückseiten anschließen,
-Gehäuse vorbereiten, Wannen bestücken, von unten nach oben einbauen, verkabeln, beschriften, prüfen. Dazu Bilder von vorn und hinten, das Material
+Gehäuse vorbereiten, Wannen und Schubladen bestücken, von unten nach oben einbauen, verkabeln, beschriften, prüfen. Dazu Bilder von vorn und hinten, das Material
 und offene Meldungen. Drucken oder als PDF sichern geht über den Druckdialog. Die Schritte entstehen jedes Mal neu aus dem Rack
 (`src/core/guide.ts`). Das Material steht nach Bezugsquelle geordnet.
 
@@ -94,8 +113,9 @@ nur und schreibt nichts in den Ordner. „Pläne“, „Datei öffnen“ erkennt
   sie niemand geändert hat.
 - **Kabel** kommen mit, siehe [verkabelung.md](verkabelung.md).
 - **Eigene Preise und Kleinmaterial** kommen mit, siehe [stueckliste.md](stueckliste.md).
-- **Noch nicht zu sehen:** Inhalt von Schubladen und Deckel. Ein Hinweis am Rack nennt
-  die Anzahl. Die Angaben bleiben in `Plan.imported.data` erhalten, damit die nächsten Schritte sie verwenden können.
+- **Deckel, Inhalt der Schubladen und SYSBOXX** kommen mit. Früher übernommene Racks damit lassen sich noch einmal übernehmen, solange
+  sie niemand geändert hat.
+- **Was fehlt,** nennt ein Hinweis am Rack mit Anzahl. Alle Angaben der Datei bleiben in `Plan.imported.data` erhalten.
 - **Erneut laden:** Unveränderte Projekte sind als „schon übernommen“ markiert. Eine neuere Datei ersetzt das Rack in Vision, solange
   es dort niemand geändert hat. Sonst kommt sie als weiteres Rack dazu.
 - **Ohne Projektordner** liegen die Projekte nur im Browser der Rack-Manufaktur. Dafür dort unter „Alle Projekte“ alles sichern.

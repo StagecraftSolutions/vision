@@ -39,7 +39,9 @@ export interface Text { id: string; s: string; x: number; y: number; h: number; 
 /** Beschriftungsstreifen: `div` Felder mit `lines` Zeilen im Abstand `pitch`, Mitte um `offset` verschoben */
 export interface Strip { div: number; lines: number; pitch: number; offset: number; w: number; h: number; cells: string[][] }
 /** Bestückung eines Library-Teils im Plan */
-export interface Face { plugs?: (Plug | null)[]; strip?: Strip }
+export interface Face { plugs?: (Plug | null)[]; strip?: Strip; /** Frontbleche einer SYSBOXX, je 2 HE eine Reihe */ rows?: Blech[][] }
+/** Frontblech einer SYSBOXX. `art`: Artikel der Library. Lage der Löcher ab der linken oberen Ecke des Blechs. d: D-Loch, c: rund, r: eckig, m: fest eingebaute Buchse. `acc`: Steckertypen für einen Ausschnitt */
+export interface Blech { id: string; art: string; name: string; be: number; screws: number; spots: { t: "d" | "c" | "r" | "m"; x: number; y: number; w: number; h: number; turn?: true; con?: string; label?: string }[]; acc?: string[]; fits?: string; plugs?: (Plug | null)[] }
 
 export const FONTS: Record<string, { name: string; weights: number[] }> = {
   barlow: { name: "Barlow", weights: [400, 700] }, "barlow-condensed": { name: "Barlow Condensed", weights: [500, 700] }, "ibm-plex-sans": { name: "IBM Plex Sans", weights: [400, 700] },
@@ -57,7 +59,11 @@ export const validHole = (q: Hole) => !!q && ["c", "h", "r"].includes(q.t) && [q
 export const validText = (t: Text) => str(t?.id, 100) && str(t.s, 400) && num(t.x, -1000, 1000) && num(t.y, -1000, 1000) && num(t.h, 0.5, 100) && str(t.font, 40) && (t.b === undefined || t.b === true) && [undefined, "l", "r"].includes(t.al);
 const validPlug = (p: Plug | null) => p === null || (str(p?.con, 80) && str(p.name, 200) && (p.label === undefined || str(p.label, 200)) && [undefined, "hinten"].includes(p.mount));
 const validStrip = (s: Strip) => num(s?.div, 1, 48) && num(s.lines, 1, 4) && Number.isInteger(s.div) && Number.isInteger(s.lines) && num(s.pitch, 1, 500) && num(s.offset, -300, 300) && num(s.w, 10, 480) && num(s.h, 3, 22.2) && Array.isArray(s.cells) && s.cells.length === s.div && s.cells.every((c) => Array.isArray(c) && c.length === s.lines && c.every((x) => str(x, 200)));
-export const validFace = (f: Face) => !!f && typeof f === "object" && (f.plugs === undefined || (Array.isArray(f.plugs) && f.plugs.length <= 200 && f.plugs.every(validPlug))) && (f.strip === undefined || validStrip(f.strip));
+const opt = (v: unknown, max: number) => v === undefined || str(v, max);
+const validBlech = (b: Blech) => str(b?.id, 100) && str(b.art, 100) && str(b.name, 200) && num(b.be, 1, 12) && num(b.screws, 0, 100) && opt(b.fits, 300) && (b.acc === undefined || (Array.isArray(b.acc) && b.acc.every((x) => str(x, 80)))) && (b.plugs === undefined || (Array.isArray(b.plugs) && b.plugs.length <= 50 && b.plugs.every(validPlug)))
+  && Array.isArray(b.spots) && b.spots.length <= 50 && b.spots.every((s) => ["d", "c", "r", "m"].includes(s?.t) && num(s.x, 0, 500) && num(s.y, 0, 100) && num(s.w, 1, 500) && num(s.h, 1, 100) && [undefined, true].includes(s.turn) && opt(s.con, 80) && opt(s.label, 200));
+const validRows = (l: Blech[][]) => Array.isArray(l) && l.length <= 10 && l.every((r) => Array.isArray(r) && r.every(validBlech) && r.reduce((n, b) => n + b.be, 0) <= 12);
+export const validFace = (f: Face) => !!f && typeof f === "object" && (f.plugs === undefined || (Array.isArray(f.plugs) && f.plugs.length <= 200 && f.plugs.every(validPlug))) && (f.strip === undefined || validStrip(f.strip)) && (f.rows === undefined || validRows(f.rows));
 
 /** Nutzbare Breite, auf die Rackmanufaktur und fertige Steckerfelder ihre D-Löcher verteilen */
 const SPAN = 436.6;
@@ -80,7 +86,7 @@ export function stripTexts(s: Strip, H: number, size: (t: Text) => [number, numb
 /** Stückliste der Stecker, eigene Blenden und bestückte Steckerfelder zusammen */
 export function plugList(items: Item[], parts: Record<string, Part>): { name: string; count: number }[] {
   const n = new Map<string, number>(), add = (name: string) => n.set(name, (n.get(name) ?? 0) + 1);
-  for (const i of items) { const m = parts[i.part]?.make; for (const p of i.face?.plugs ?? []) if (p) add(p.name); if (m?.kind === "blende") for (const c of m.cutouts) if (c.con) add(c.name ?? c.con); }
+  for (const i of items) { const m = parts[i.part]?.make; for (const p of [...(i.face?.plugs ?? []), ...(i.face?.rows?.flat().flatMap((b) => b.plugs ?? []) ?? [])]) if (p) add(p.name); if (m?.kind === "blende") for (const c of m.cutouts) if (c.con) add(c.name ?? c.con); }
   return [...n].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
 }
 /** Sitzen auf dieser eigenen Blende Stecker? Dann braucht sie Tiefe */

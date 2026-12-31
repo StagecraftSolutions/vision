@@ -1,7 +1,9 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { holes, made } from "./made.ts";
+import type { Face } from "../core/panel.ts";
+import { isSys } from "../core/sysboxx.ts";
+import { holes, made, sysboxx } from "./made.ts";
 import { shot } from "../core/effects.ts";
 import { extent, type Item, type Joint, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
@@ -122,7 +124,8 @@ export function device(p: Part, front: Texture, rear?: Texture | null): Group {
 }
 
 /** Baut die Form eines Teils um seinen Ursprung, Maße in mm */
-export function shape(p: Part): Group {
+export function shape(p: Part, face?: Face): Group {
+  if (isSys(p)) return sysboxx(p, face);
   if (p.make?.kind === "blende") return made(p.make);
   if (p.model && "holes" in p.model) { const g = holes(p.model.holes); g.position.z = p.size[2] / 2 - 1; return g; }
   const g = new Group(), [w, h, d] = p.size, m = p.model && "shape" in p.model ? p.model : null, e = extent(p);

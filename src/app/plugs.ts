@@ -3,20 +3,22 @@ import { BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, Grou
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { FRONT, HE, type Cutout, type Make } from "../core/make.ts";
 import { fitsD, footprint, gridOf, stripTexts, type Connector, type Connectors, type Face, type Text } from "../core/panel.ts";
+import { frontOf, isSys } from "../core/sysboxx.ts";
 import type { Part } from "../core/plan.ts";
 import { engraver, ready } from "./engraving.ts";
 import { glyph, PAD, textureOf } from "./front.ts";
 
-export interface Spot { x: number; y: number; con: string; mount?: "hinten" }
+export interface Spot { x: number; y: number; con: string; mount?: "hinten"; turn?: true }
 export interface Dress { he: number; spots: Spot[]; texts: Text[]; strip?: { w: number; h: number } }
 /** Bestückung eines Teils, null ohne Stecker und Texte */
 export function dressOf(p: Part, face?: Face): Dress | null {
   const m = p.make;
   if (m?.kind === "blende") { const spots = m.cutouts.flatMap((c) => (c.con ? [spotOf(c)] : [])), texts = m.texts ?? []; return spots.length || texts.length ? { he: m.he, spots, texts } : null; }
   if (p.model && "holes" in p.model && face?.plugs) { const g = gridOf(p.model.holes); return { he: p.model.holes[1], texts: [], spots: face.plugs.flatMap((q, k) => (q && g[k] ? [{ ...g[k], con: q.con, ...(q.mount ? { mount: q.mount } : {}) }] : [])) }; }
+  if (isSys(p)) { const f = frontOf(p, face), spots = [...f.m.cutouts, ...f.fixed].flatMap((c) => (c.con ? [spotOf(c)] : [])); return spots.length ? { he: f.m.he, texts: [], spots } : null; }
   const s = isStrip(p) && face?.strip; return s ? { he: 0.5, spots: [], texts: stripTexts(s, HE / 2), strip: s } : null;
 }
-const spotOf = (c: Cutout): Spot => ({ x: c.x, y: c.y, con: c.con!, ...(c.mount ? { mount: c.mount } : {}) });
+const spotOf = (c: Cutout): Spot => ({ x: c.x, y: c.y, con: c.con!, ...(c.mount ? { mount: c.mount } : {}), ...(c.turn ? { turn: c.turn } : {}) });
 export const isStrip = (p: Part) => !!p.model && "kit" in p.model && p.model.kit.kind === "label";
 /** Als Angaben einer Blende, für die 2D-Ansicht */
 export type Blende = Extract<Make, { kind: "blende" }>;
@@ -33,12 +35,12 @@ export async function dressed(d: Dress, front: number, back: number, load: () =>
     const { connectors } = await load();
     await Promise.all(d.spots.map(async (s) => {
       const c = connectors[s.con]; if (!c || s.con === "open") return;
-      const f = footprint(c), x = s.x - FRONT / 2, y = H - s.y, behind = s.mount === "hinten", rise = behind ? 0 : Math.min(3, c.b3d?.front?.flange ?? 2), w = f.w + 2 * PAD, h = f.h + 2 * PAD;
+      const f = footprint(c), x = s.x - FRONT / 2, y = H - s.y, behind = s.mount === "hinten", rise = behind ? 0 : Math.min(3, c.b3d?.front?.flange ?? 2), w = f.w + 2 * PAD, h = f.h + 2 * PAD, turn = s.turn ? Math.PI / 2 : 0;
       const [a, b] = await Promise.all([glyph(s.con, c, "f", behind), s.con === "blank" ? null : glyph(s.con, c, "r", behind)]);
-      if (rise) flat.push(new BoxGeometry(f.w - 0.6, f.h - 0.6, rise).translate(x, y, front + rise / 2)); put(a, new PlaneGeometry(w, h).translate(x, y, front + rise + 0.15)); if (s.con === "blank") return;
+      if (rise) flat.push(new BoxGeometry(f.w - 0.6, f.h - 0.6, rise).rotateZ(turn).translate(x, y, front + rise / 2)); put(a, new PlaneGeometry(w, h).rotateZ(turn).translate(x, y, front + rise + 0.15)); if (s.con === "blank") return;
       const deep = c.b3d?.body?.depth ?? 22, r = c.b3d?.body, side = Math.min(f.w, f.h);
       solid.push((r?.w && r.h ? new BoxGeometry(r.w, r.h, deep) : new CylinderGeometry((r?.d ?? side * 0.8) / 2, (r?.d ?? side * 0.8) / 2, deep, 24).rotateX(Math.PI / 2)).translate(x, y, back - deep / 2) as BufferGeometry);
-      put(b, new PlaneGeometry(w, h).rotateY(Math.PI).translate(x, y, back - deep - 0.15));
+      put(b, new PlaneGeometry(w, h).rotateZ(-turn).rotateY(Math.PI).translate(x, y, back - deep - 0.15));
     }));
   }
   const add = (list: BufferGeometry[], m: MeshStandardMaterial) => { if (list.length) g.add(new Mesh(mergeGeometries(list), m)); };

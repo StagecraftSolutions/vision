@@ -1,12 +1,12 @@
 // Gehäuse, Blenden, Schubladen und Wannen im Rack. Den Zeichencode (public/assets/case3d.js und parts3d.js) teilen sich
 // Library, Rack-Manufaktur und Vision: dort ändern, hier nur kopieren. Er stammt aus einer älteren Fassung von three.
-import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, type Material, type Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, EdgesGeometry, EquirectangularReflectionMapping, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, LineBasicMaterial, LineSegments, type Material, type Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Kit, Part } from "../core/plan.ts";
+import type { Drawer, Item, Kit, Part } from "../core/plan.ts";
 import { HE, units } from "../core/rack.ts";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-declare global { interface Window { case3d?: (three: Any, body: Any, o: { he: number; rail: number | null; wheels: boolean; glass: boolean }) => Group; Parts3D?: (three: Any, parts: Any) => Any } }
+declare global { interface Window { case3d?: (three: Any, body: Any, o: { he: number; rail: number | null; wheels: boolean; glass: boolean; lids: { f: boolean; r: boolean } }) => Group; Parts3D?: (three: Any, parts: Any) => Any } }
 
 const GLASS = new MeshStandardMaterial({ color: 0x8792a6, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide });
 /** three, wie der gemeinsame Zeichencode es erwartet: Farben rechnet die neue Fassung selbst um, glänzende Flächen werden matt oder rau */
@@ -17,6 +17,8 @@ class Bristles extends Mesh { private at: Vector3[] = []; setMatrixAt(_: number,
   fill() { const a = this.at.reduce((s, x) => s.min(x), this.at[0].clone()), b = this.at.reduce((s, x) => s.max(x), this.at[0].clone()), h = new Vector3(); this.geometry.computeBoundingBox(); this.geometry.boundingBox!.getSize(h); b.add(h); a.sub(h).add(b).multiplyScalar(0.5); const s = b.clone().sub(a).multiplyScalar(2); return new BoxGeometry(s.x, s.y, 1).translate(a.x, a.y, a.z); } }
 const OLD = {
   BoxGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, Path, PlaneGeometry, Shape, SphereGeometry, Vector3,
+  BufferGeometry, CatmullRomCurve3, EquirectangularReflectionMapping, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial, RepeatWrapping, TorusGeometry, TubeGeometry, Vector2,
+  MeshLambertMaterial: class { constructor(o: Any) { return new MeshStandardMaterial({ ...o, metalness: 0, roughness: 0.95 }); } },
   Color: OldColor, CanvasTexture: OldTexture, InstancedMesh: Bristles, sRGBEncoding: "",
   MeshPhongMaterial: class { constructor(o: Any) { const { shininess = 18, specular: _, ...rest } = o; if (rest.transparent) return GLASS; return new MeshStandardMaterial({ ...rest, metalness: shininess > 40 ? 0.3 : 0.05, roughness: Math.max(0.35, 0.85 - shininess / 120) }); } },
 };
@@ -35,7 +37,8 @@ function flat(from: Object3D): Group {
     for (const c of o.children) walk(c);
   };
   walk(from);
-  for (const [mat, list] of sets) out.add(new Mesh(mergeGeometries(list), mat));
+  // Zusammen geht nur, was dieselben Angaben je Punkt hat
+  for (const [mat, list] of sets) { const kinds = new Map<string, BufferGeometry[]>(); for (const g of list) { const k = Object.keys(g.attributes).sort().join(); (kinds.get(k) ?? kinds.set(k, []).get(k)!).push(g); } for (const l of kinds.values()) out.add(new Mesh(mergeGeometries(l), mat)); }
   if (edges.length) { const l = new LineSegments(new BufferGeometry().setAttribute("position", new Float32BufferAttribute(edges.flatMap((e) => [...e.getAttribute("position").array]), 3)), ink!); l.raycast = () => {}; out.add(l); }
   return out;
 }
@@ -50,9 +53,9 @@ const done = new Map<string, Promise<Group | null>>();
 const once = (key: string, make: () => Promise<Group>) => { let p = done.get(key); if (!p) { p = make().catch(() => { done.delete(key); return null; }); done.set(key, p); } return p.then((g) => g?.clone() ?? null); };
 
 /** ProCase-Gehäuse nach den Maßen der Library. `glass`: durchsichtige Wände zum Einbauen */
-export function drawnCase(p: Part, rail: number | null, glass: boolean): Promise<Group | null> {
-  const b = p.bay!, body = b.body!;
-  return once(JSON.stringify([body, b.he, rail, glass]), async () => { await script("case3d.js"); return flat(window.case3d!(OLD, body, { he: b.he, rail, wheels: !!body.castor, glass })); });
+export function drawnCase(p: Part, rail: number | null, glass: boolean, lids: Item["lids"] = {}): Promise<Group | null> {
+  const b = p.bay!, body = b.body!, on = { f: !glass && !!lids.vorn, r: !glass && !!lids.hinten };
+  return once(JSON.stringify([body, b.he, rail, glass, on, b.dolly]), async () => { await script("case3d.js"); return flat(window.case3d!(OLD, body, { he: b.he, rail, wheels: !!body.castor || !!b.dolly, glass, lids: on })); });
 }
 const WALL = new MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.8, side: DoubleSide }), RAIL = new MeshStandardMaterial({ color: 0xb9bec6, metalness: 0.3, roughness: 0.45 }); RAIL.name = "alu";
 /** Einfaches Gehäuse nach Maß: Wände, Boden, Deckel und Schienen */
@@ -65,13 +68,19 @@ export function plainCase(p: Part, rail: number | null, glass: boolean): Group {
   return g;
 }
 
+/** Inlay mit Mikrofonen in den ausfahrbaren Kasten legen. Der Zeichencode der Library kennt es nur als eigenes Teil */
+function inlay(P: Any, K: Any, g: Group, it: Any, d: Drawer) {
+  const I = P.INLAYS[d.inlay!]?.inlay, box = g.children.find((c) => c.userData.travel); if (!I || !box) return;
+  const end = Math.min(box.userData.travel + 10, P.drawerDepth(it) - 3), n = box.children.length; P.inlay(OLD, K, box, { ...it, mics: d.mics, packs: d.packs, caps: d.caps, gearOff: d.off }, I, 3, Math.max(2, (end - I.d) / 2));
+  box.children[n]?.scale.setX(399 / Math.max(399, I.w));   // der Schaum ist etwas breiter als der Kasten und wird eingedrückt
+}
 let sizes: Promise<unknown> | null = null;
 /** Blende, Schublade oder Wanne aus den Zeichenangaben der Library. `url` nennt die Maße dazu */
-export function drawnKit(p: Part, kit: Kit, url: string): Promise<Group | null> {
-  return once(JSON.stringify(kit), async () => {
+export function drawnKit(p: Part, kit: Kit, url: string, inside?: Drawer): Promise<Group | null> {
+  return once(JSON.stringify([kit, inside]), async () => {
     sizes ??= fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).catch((e) => { sizes = null; throw e; });
-    const [parts] = await Promise.all([sizes, script("parts3d.js")]), P = window.Parts3D!(OLD, parts), K = P.kit(), g = new Group(), h = units(p)! * HE - 0.8, it = { ...kit, devs: [] };
-    if (kit.kind === "drawer") P.drawer(OLD, K, g, it, h);
+    const [parts] = await Promise.all([sizes, script("parts3d.js")]), P = window.Parts3D!(OLD, parts), K = P.kit(), g = new Group(), h = units(p)! * HE - 0.8, it = { ...kit, ...(inside?.foam ? { foam: true } : {}), devs: [] };
+    if (kit.kind === "drawer") { P.drawer(OLD, K, g, it, h); if (inside?.inlay) inlay(P, K, g, it, inside); }
     else if (kit.kind === "shelf") { P.shelf(OLD, K, g, it, h); for (const s of [-1, 1]) K.plate(g, s < 0 ? -P.W19 / 2 : P.W19 / 2 - 17, s < 0 ? 17 - P.W19 / 2 : P.W19 / 2, 0, h, -3, 0, K.mat(0x202226, 22, 0x34383e), P.earHoles(h, s)); }
     else P.cover(OLD, K, g, kit.kind === "label" ? { ...it, kind: "blank" } : it, h);
     const out = flat(g), z = p.size[2] / 2 - 3; for (const c of out.children) if (c.userData.mm) c.children.forEach((x) => { x.position.z += z; }); else c.position.z += z;   // Schienenebene liegt 3 mm hinter der Vorderkante

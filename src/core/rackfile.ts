@@ -6,6 +6,7 @@ import { fitsD, FONTS, gridOf, pitchOf, resize, type Connectors, type Face, type
 import type { Article } from "./parts.ts";
 import { emptyPlan, extent, newId, type Item, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { FLOOR, HE, face, railOf, seat, units, type Side } from "./rack.ts";
+import { blech, isSys, open, rowsOf, takes, used, WIDE, type Sysboxx } from "./sysboxx.ts";
 import { setOwn, type Extra } from "./order.ts";
 import type { Wiring } from "./wiring.ts";
 
@@ -15,8 +16,8 @@ interface Con { id?: string; k: string; x?: number; y?: number; label?: string; 
 interface RackItem {
   id?: string; kind: string; he?: number; pos?: number; side?: string; name?: string; depth?: number; dev?: string; devKey?: string; variant?: string; dw?: string; shelf?: string;
   slots?: string[]; labels?: string[]; mounts?: string[]; cons?: Con[]; texts?: { s?: string; x?: number; y?: number; h?: number; font?: string; b?: boolean; al?: string }[]; cells?: string[][]; text?: string;
-  div?: number; lines?: number; pitch?: number; offset?: number; stripW?: number; stripH?: number; rows?: { slots?: string[] }[][];
-  devs?: Dev[]; devsUnknown?: Dev[]; owned?: boolean; foam?: boolean; inlay?: string; tray?: { he?: number } | null;
+  div?: number; lines?: number; pitch?: number; offset?: number; stripW?: number; stripH?: number; rows?: { id?: string; k?: string; slots?: string[]; labels?: string[]; mounts?: string[] }[][];
+  devs?: Dev[]; devsUnknown?: Dev[]; owned?: boolean; foam?: boolean; inlay?: string; mics?: (string | null)[]; packs?: (string | null)[]; caps?: (string | null)[]; gearOff?: string[]; micBuy?: number[]; packBuy?: number[]; tray?: { he?: number } | null;
 }
 interface LibDev { n?: string; he?: number; w?: number; h?: number; d?: number; frac?: number }
 export interface RackProject {
@@ -26,8 +27,8 @@ export interface RackProject {
 }
 /** Herkunft einer übernommenen Baugruppe. `at` ist der Stand direkt nach dem Übernehmen, `data` das Projekt in seiner ursprünglichen Form */
 export interface Imported { app: "rack-manufaktur"; id: string; updated: string; at: string; /** Fassung der Übernahme, ohne Angabe 1 */ rev?: number; data: unknown }
-/** 2: Stecker, Texte und Beschriftungsstreifen kommen mit. 3: Kabel kommen mit. 4: eigene Preise und Kleinmaterial kommen mit */
-const REV = 4;
+/** 2: Stecker, Texte und Beschriftungsstreifen kommen mit. 3: Kabel kommen mit. 4: eigene Preise und Kleinmaterial kommen mit. 5: Deckel und Schubladeninhalt */
+const REV = 5;
 
 const isProject = (o: unknown): o is RackProject => { const p = o as RackProject; return !!p && typeof p === "object" && Array.isArray(p.items) && !!p.case && typeof p.case === "object" && (p as { format?: string }).format === undefined; };
 /** Projekte einer Datei: ein einzelnes Projekt oder das Paket „Alle Projekte“. Leer, wenn die Datei etwas anderes ist */
@@ -56,7 +57,7 @@ const filled = (l: unknown[] | undefined) => (l ?? []).filter((t) => typeof t ==
 const cased = (l: string[] | undefined) => (l ?? []).filter((t) => t && t !== "blank" && t !== "open").length;
 
 /** Macht aus einem Projekt eine Baugruppe. `parts`, `keys` und `cons` (Stecker) kommen aus der Library, `cables` nennt die Namen ihrer Kabel */
-export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<string, Key>, cons?: Connectors | null, cables?: Wiring["cables"]): Plan {
+export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<string, Key>, cons?: Connectors | null, cables?: Wiring["cables"], inlays?: Record<string, { inlay: { mic?: string; pack?: string; gear?: { t: string }[] } }>, sys?: Sysboxx | null): Plan {
   const v = num(p.v, 1), c = p.case, he = Math.max(1, Math.min(60, Math.round(num(c.he, 6)))), depth = Math.max(50, num(c.depth, 450)), notes: string[] = [];
   const doc: Plan = { ...emptyPlan(titleOf(p)), level: "baugruppe", kind: "rack" };
   const use = (part: Part) => { doc.parts[part.id] ??= structuredClone(part); return doc.parts[part.id]; };
@@ -67,7 +68,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   const goods = new Map<string, string>(), mine = (id: string, o: { price?: number | string | null; art?: string | null; shop?: string | null }) => {
     const price = o.price === null || o.price === undefined || o.price === "" ? NaN : +o.price, buy = setOwn(doc.buy, id, { ...(price >= 0 && price < 1e7 ? { price } : {}), ...(o.art ? { no: String(o.art).slice(0, 200) } : {}), ...(o.shop === "Vorhanden" ? { have: true } : o.shop ? { shop: String(o.shop).slice(0, 200) } : {}) }); if (buy) doc.buy = buy;
   };
-  const article = (k: string) => { const at = goods.get(k), m = /^(p|c|w|wm|wp)_(.+)$/.exec(k); if (at) return at; if (!m) return k === "case" ? housing.id : k === "rail_rear" ? k : keys.get(`art:${k}`)?.id; const [, t, id] = m; if (t === "w") { const x = /^(.+)_([\d.]+)$/.exec(id); return x ? `${x[1]}@${+x[2]}` : undefined; } return t === "p" ? keys.get(`panel:${id}`)?.id : t === "c" ? keys.get(`con:${id}`)?.id : id.startsWith("open") ? undefined : id; };
+  const article = (k: string) => { const at = goods.get(k), m = /^(p|c|w|wm|wp)_(.+)$/.exec(k), x = /^sbx_(?:(p)_(.+?)(?:_f)?|(h)_(\d+)_(\d+)|(joint|strip|screw))$/.exec(k); if (x) return keys.get(x[1] ? `sbx-plate:${x[2]}` : x[3] ? `sbx-housing:${x[4]}:${x[5]}` : `sbx-extra:${x[6]}`)?.id; if (at) return at; if (!m) return k === "case" ? housing.id : k === "lidF" || k === "lidR" ? `deckel-${k === "lidF" ? "vorn" : "hinten"}@${bay.he}` : k === "rail_rear" ? k : keys.get(`art:${k}`)?.id; const [, t, id] = m; if (t === "w") { const x = /^(.+)_([\d.]+)$/.exec(id); return x ? `${x[1]}@${+x[2]}` : undefined; } return t === "p" ? keys.get(`panel:${id}`)?.id : t === "c" ? keys.get(`con:${id}`)?.id : id.startsWith("open") ? undefined : id; };
   /** Anschluss-Schlüssel der Rack-Manufaktur ohne die laufende Nummer, und wo er in Vision liegt */
   const ends = new Map<string, { item: Item; port: string }>();
 
@@ -78,6 +79,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   else if (!stock && type !== "custom") notes.push(`Das Gehäuse „${c.name || type}“ kennt die Library nicht. Es steht als eigenes Gehäuse mit angenommenen Außenmaßen im Rack.`);
   const bay = housing.bay!, box: Item = { id: newId(), part: housing.id, pos: [0, Math.round(-extent(housing).min[1] * 100) / 100, 0], rot: [0, 0, 0, 1] };
   const rear = c.rear !== false || p.items.some((i) => i.side === "rear");
+  if (c.lidF || c.lidR) box.lids = { ...(c.lidF ? { vorn: true as const } : {}), ...(c.lidR ? { hinten: true as const } : {}) };
   if (bay.rear !== "keine") box.rail = rear ? Math.max(1, num(c.railRear, depth - 25)) : 0;
   doc.items.push(box);
 
@@ -110,7 +112,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   const dress = (i: Item | null, face: Face) => { if (i) i.face = face; };
 
   // Einbauten. Bis Fassung 3 lagen sie lückenlos untereinander, alle vorn
-  let next = 0, plugs = 0, texts = 0, drawers = 0;
+  let next = 0, plugs = 0, texts = 0;
   for (const i of p.items) {
     if (!i || typeof i !== "object") continue;
     const h0 = num(i.he, 1), pos = v < 4 ? next : Math.max(0, num(i.pos, 0)), side: Side = v >= 4 && i.side === "rear" ? "hinten" : "vorn"; next += num(i.he, 0);
@@ -140,7 +142,16 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
         const lines = (i.texts ?? []).flatMap((t): Text[] => (t && String(t.s ?? "").trim() ? [{ id: newId(), s: String(t.s).slice(0, 400), x: num(t.x, 0), y: num(t.y, 0), h: Math.min(40, Math.max(1, num(t.h, 5))), font: t.font && Object.hasOwn(FONTS, t.font) ? t.font : "barlow", ...(t.b ? { b: true as const } : {}), ...(t.al === "l" || t.al === "r" ? { al: t.al } : {}) }] : []));
         const it = at(own(i.name || "Eigenes Steckerfeld", { kind: "blende", he: Math.max(1, Math.min(4, Math.round(h0))), thick: 2, cutouts, ...(lines.length ? { texts: lines } : {}) })); if (it && i.id) for (const [k, id] of from) ends.set(`c:${i.id}:${k}`, { item: it, port: `c:${id}` }); break;
       }
-      case "sysboxx": { const part = known(`sbx-housing:${num(i.depth, 80)}:${h0}`) ?? plain("SYSBOXX"); at(part); for (const p of (i.rows ?? []).flat()) { plugs += cased(p?.slots); } break; }
+      case "sysboxx": { const part = known(`sbx-housing:${num(i.depth, 80)}:${h0}`) ?? plain("SYSBOXX");
+        const it = at(part), rows = it && isSys(doc.parts[it.part]) ? rowsOf(doc.parts[it.part]) : [];
+        (i.rows ?? []).forEach((row, r) => { for (const p of row ?? []) {
+          const raw = p?.k ? sys?.plates[p.k] : undefined; if (!raw || !it || !rows[r] || used(rows[r]) + raw.be > WIDE) { plugs += cased(p?.slots); if (p?.k) lost.add(raw?.n ?? `SYSBOXX-Blech ${p.k}`); continue; }
+          const b = blech(keys.get(`sbx-plate:${p.k}`)?.id ?? p.k!, newId(), raw), can = open(b); rows[r].push(b);
+          const set = b.spots.map((_, n): Plug | null => { const k = can.indexOf(n), key = p.slots?.[k]; if (k < 0 || !key || key === "open") return null; const q = plug(key, p.labels?.[k], p.mounts?.[k]); if (!q || !takes(b, n, q.c)) { if (key !== "blank") plugs++; return null; } if (i.id && p.id) ends.set(`x:${i.id}:${p.id}:${k}`, { item: it, port: `x:${b.id}:${n}` }); return { con: key, name: q.name, ...(q.label ? { label: q.label } : {}), ...(q.behind && b.spots[n].t === "d" ? { mount: "hinten" as const } : {}) }; });
+          if (set.some(Boolean)) b.plugs = set;
+        } });
+        if (it && rows.some((r) => r.length)) it.face = { rows }; break;
+      }
       case "label": {
         const it = at(known("art:label") ?? plain("Beschriftungsblende")), cells = i.cells?.length ? i.cells : i.text ? [[i.text]] : [], div = Math.max(1, Math.min(48, cells.length)), lines = Math.max(1, Math.min(4, cells.reduce((m, c) => Math.max(m, c?.length ?? 0), 1))); if (!filled(cells.flat())) break;
         if (!it || !it.part || doc.parts[it.part].source === "eigen") { texts += filled(cells.flat()); break; }
@@ -149,7 +160,12 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
       case "vent": cover(`vent${String(h0).replace(".", "_")}`, "Lüftungsblende"); break;
       case "blank": cover(`blank${String(h0).replace(".", "_")}`, "Rackblende"); break;
       case "brush": at(known("art:brush") ?? plain("Bürstenblende")); break;
-      case "drawer": at(known(`art:${(DRAWER[i.dw ?? "ah"] ?? DRAWER.ah)(h0)}`) ?? own(`Rackschublade ${n(h0)} HE`, { kind: "kasten", size: [482.6, Math.round((h0 * HE - 0.8) * 10) / 10, 392] })); if (i.foam || i.inlay || i.devs?.length || i.devsUnknown?.length) drawers++; break;
+      case "drawer": { const it = at(known(`art:${(DRAWER[i.dw ?? "ah"] ?? DRAWER.ah)(h0)}`) ?? own(`Rackschublade ${n(h0)} HE`, { kind: "kasten", size: [482.6, Math.round((h0 * HE - 0.8) * 10) / 10, 392] }));
+        if (!it) break; const part = doc.parts[it.part], I = i.inlay ? inlays?.[i.inlay]?.inlay : undefined, count = (t: string) => I?.gear?.filter((g) => g.t === t).length ?? 0, fill = (l: (string | null)[] | undefined, n: number, or = "") => Array.from({ length: n }, (_, k) => String(l?.[k] ?? or));
+        if (i.inlay) { const mics = fill(i.mics, count("handheld"), I?.mic), packs = fill(i.packs, count("bodypack"), I?.pack); it.drawer = { inlay: i.inlay, mics, packs, ...(i.caps?.some(Boolean) ? { caps: i.caps.map((x) => x ?? "") } : {}), ...(i.gearOff?.length ? { off: i.gearOff.map(String) } : {}) }; owned(i.inlay, false); for (const [l, buy] of [[mics, i.micBuy], [packs, i.packBuy]] as const) l.forEach((id, k) => { if (id) owned(id, !buy?.includes(k)); }); }
+        else if (i.foam) it.drawer = { foam: true };
+        load([...(i.devs ?? []), ...(i.devsUnknown ?? [])], it, part.rack?.inner ?? 401, part.size[2] / 2 - face(part), FLOOR, 0, i.id); break;
+      }
       case "tray": tray(h0 >= 2 ? "ah_2u" : "ah_1u", []); break;
       case "shelf": tray(i.shelf ?? "ah_1u", [...(i.devs ?? []), ...(i.devsUnknown ?? [])]); break;
       case "loose": load([...(i.devs ?? []), ...(i.devsUnknown ?? [])], box, INNER, 0, 0); break;
@@ -172,7 +188,7 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   let prices = 0; for (const [k, o] of Object.entries(p.ov ?? {})) { const id = article(k); if (!o || !Object.values(o).some((x) => x !== null && x !== undefined && x !== "")) continue; if (id) mine(id, o); else prices++; }
   if (missing.size) notes.push(`Die Library kennt ${missing.size === 1 ? "dieses Gerät" : "diese Geräte"} nicht, ${missing.size === 1 ? "es steht" : "sie stehen"} als einfacher Kasten im Rack: ${[...missing].join(", ")}.`);
   if (lost.size) notes.push(`Ohne passenden Platz, deshalb nicht eingebaut: ${[...lost].join(", ")}.`);
-  const later = [...plus(plugs, "Stecker", "Stecker"), ...plus(texts, "Beschriftung", "Beschriftungen"), ...plus(wires, "Kabel", "Kabel"), ...plus(drawers, "Schublade mit Inhalt", "Schubladen mit Inhalt"), ...plus(+!!c.lidF + +!!c.lidR, "Deckel", "Deckel"), ...plus(prices, "eigener Preis", "eigene Preise")];
+  const later = [...plus(plugs, "Stecker", "Stecker"), ...plus(texts, "Beschriftung", "Beschriftungen"), ...plus(wires, "Kabel", "Kabel"), ...plus(prices, "eigener Preis", "eigene Preise")];
   if (later.length) notes.push(`Aus der Rack-Manufaktur gespeichert, aber in Vision noch nicht dargestellt: ${later.join(", ")}.`);
   if (p.project?.note?.trim()) notes.push(`Notiz aus der Rack-Manufaktur: ${p.project.note.trim()}`);
   if (notes.length) doc.notes = notes;
@@ -187,7 +203,7 @@ export function stateOf(p: RackProject, docs: Plan[]): { state: State; doc?: Pla
   const id = keyOf(p), mine = docs.filter((d) => d.imported?.id === id).sort((a, b) => b.imported!.updated.localeCompare(a.imported!.updated)), doc = mine[0]; if (!doc) return { state: "neu" };
   const same = doc.updated === doc.imported!.at;
   // Früher ohne Stecker und Texte ohne Kabel oder ohne eigene Preise übernommen und seitdem nicht geändert: noch einmal übernehmen
-  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length) || (rev < 4 && (!!Object.keys(p.ov ?? {}).length || !!p.acc?.some((a) => (a?.qty ?? 0) > 0)));
+  const rev = doc.imported!.rev ?? 1, less = rev < 2 || (rev < 3 && !!p.wires?.length) || (rev < 4 && (!!Object.keys(p.ov ?? {}).length || !!p.acc?.some((a) => (a?.qty ?? 0) > 0))) || (rev < 5 && (!!p.case.lidF || !!p.case.lidR || p.items.some((i) => (i?.kind === "sysboxx" && !!i.rows?.flat().length) || (i?.kind === "drawer" && (i.foam || i.inlay || i.devs?.length || i.devsUnknown?.length)))));
   if (String(p.updated ?? "") <= doc.imported!.updated) return { state: same && less ? "mehr" : "da", doc };
   return { state: same ? "neuer" : "beides", doc };
 }

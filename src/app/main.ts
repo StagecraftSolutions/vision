@@ -7,6 +7,9 @@ import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { addRoom, grow, inside, moveRoom, NONE, placed, pull, type Room } from "../core/rooms.ts";
 import { guide } from "../core/guide.ts";
+import { frontOf, isSys, rowsOf, takeOver, takes, type Sysboxx } from "../core/sysboxx.ts";
+import { drawerPanel } from "./drawer.ts";
+import { platesPanel } from "./sysboxx.ts";
 import { hitchOf, slides } from "../core/joints.ts";
 import { loads, stretches, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
@@ -15,7 +18,7 @@ import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/
 import { attach, clashes, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
-import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
+import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
 import { cargo, cases, moveTo, HE, nextSlot, number, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { rackImport } from "./rackimport.ts";
@@ -34,7 +37,7 @@ import { isStrip } from "./plugs.ts";
 import { fromBase64, readModel } from "./own.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
-import { Library } from "./library.ts";
+import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { compare, freshen, plain, START, TEMPLATES } from "../core/filing.ts";
@@ -68,7 +71,7 @@ function startWiring() { sel = []; flatItem = ""; cabling.on = true; if (viewer.
 /** Eigene Blenden öffnen in 2D. `flatItem` ist das Steckerfeld oder der Beschriftungsstreifen, der im Rack gerade in 2D offen ist */
 let flatOn = true, flatItem = "";
 const flat = new Flat($("stage"), () => lib.connectors(), { select() { left(); right(); }, hint(t) { $("hint").textContent = t; } });
-const faced = (p?: Part) => !!p && ((!!p.model && "holes" in p.model) || isStrip(p));
+const faced = (p?: Part) => !!p && ((!!p.model && "holes" in p.model) || isStrip(p) || isSys(p));
 function sheetNow(): Sheet | null {
   if (plan.level === "komponente") { const m = partOf(plan).make!; return m.kind === "blende" ? { key: plan.id, m, fixed: false, change: (make) => remake(() => ({ make })) } : null; }
   const i = activeItems(plan).find((x) => x.id === flatItem), p = i && plan.parts[i.part]; if (!i || !faced(p) || sel[0] !== i.id || sel.length > 1) { flatItem = ""; return null; }
@@ -77,10 +80,17 @@ function sheetNow(): Sheet | null {
     return { key: i.id, fixed: true, m: { kind: "blende", he: grid[1], thick: 2, cutouts: gridOf(grid).map((at, k) => { const q = plugs[k]; return { id: String(k), type: "d", ...at, w: 24, h: 24, label: q?.label ?? "", ...(q ? { con: q.con, name: q.name, ...(q.mount ? { mount: q.mount } : {}) } : {}) }; }) },
       change: (m) => setFace(i.id, { plugs: m.cutouts.map((c): Plug | null => (c.con ? { con: c.con, name: c.name ?? c.con, ...(c.label ? { label: c.label } : {}), ...(c.mount ? { mount: c.mount } : {}) } : null)) }) };
   }
+  if (isSys(p)) {
+    const f = frontOf(p!, i.face), rows = rowsOf(p!, i.face), all = rows.flat(); if (onPlate && !all.some((b) => b.id === onPlate)) onPlate = "";
+    return { key: i.id, fixed: true, m: f.m, plates: { list: f.plates, fixed: f.fixed, on: onPlate, choose: (id) => { onPlate = onPlate === id ? "" : id; show(); } }, change: (m) => setFace(i.id, { rows: takeOver(rows, m.cutouts) }),
+      ok: (c, o) => { const at = o.id.lastIndexOf(":"), b = all.find((x) => x.id === o.id.slice(0, at)); return !!b && takes(b, +o.id.slice(at + 1), c); } };
+  }
   const strip = i.face?.strip, H = p!.size[1]; if (strip && engraver.missing(stripTexts(strip, H)).length) void ready(stripTexts(strip, H)).then((ok) => { if (ok) show(); });
   return { key: i.id, fixed: true, ...(strip ? { strip } : {}), m: { kind: "blende", he: 0.5, thick: 2, cutouts: [], texts: strip ? stripTexts(strip, H, engraver.size) : [] }, change() {} };
 }
-function setFace(id: string, face: { plugs?: (Plug | null)[]; strip?: Strip }) { edit(() => { const i = plan.items.find((x) => x.id === id)!; if (face.strip || face.plugs?.some(Boolean)) i.face = face; else delete i.face; }); }
+/** Ausgewähltes Blech einer SYSBOXX */
+let onPlate = "";
+function setFace(id: string, face: Face) { edit(() => { const i = plan.items.find((x) => x.id === id)!; if (face.strip || face.plugs?.some(Boolean) || face.rows?.some((r) => r.length)) i.face = face; else delete i.face; }); }
 /** Eigene Ansicht für ein Line-Array. Sie liegt über dem Raum, darunter bleibt alles stehen, wie es war */
 const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, dialog: (t, ...kids) => frame(t, ...kids), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
@@ -231,20 +241,24 @@ const shelfOn = {
 /** Projekte der Rack-Manufaktur als Baugruppen übernehmen */
 function loadRacks(files?: File[]) {
   const title = "Aus der Rack-Manufaktur"; if (!lib.keys.size) { frame(title, h("p", { className: "note" }, "Die Library ist nicht erreichbar. Ohne sie fehlen Gehäuse und Geräte, bitte später noch einmal versuchen.")); return; }
-  rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), wiring: () => lib.wiring(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
+  rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), wiring: () => lib.wiring(), inlays: () => lib.inlays(), sysboxx: () => lib.sysboxx(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
     for (const d of list) await store.save(d);
     area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
   } }, files);
 }
 /** Fertige Racks zum Übernehmen, aus Geräten der Library (public/vorlagen/racks.json, Format der Rack-Manufaktur) */
 async function exampleRacks() {
-  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null), cables = (await lib.wiring().catch(() => null))?.cables;
+  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null), cables = (await lib.wiring().catch(() => null))?.cables, inserts = (await lib.inlays().catch(() => null))?.inlays, plates = await lib.sysboxx().catch(() => null);
   if (!list.length || !lib.keys.size || !cons) { frame(title, h("p", { className: "note" }, "Die Beispiele brauchen die Geräte der Library, und die ist nicht erreichbar. Bitte später noch einmal versuchen.")); return; }
-  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons, cables), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
+  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons, cables, inserts, plates), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
   frame(title, h("p", { className: "muted" }, "Jedes Beispiel wird eine eigene Baugruppe, die du danach frei ändern kannst."), h("ul", { id: "rack-examples" }, ...list.map(({ info, rack }) => h("li", {}, h("span", {}, h("b", {}, titleOf(rack)), h("br"), h("small", { className: "muted" }, info)), h("button", { onclick: () => void take(rack) }, "Übernehmen")))));
 }
+/** Einlagen für Schubladen, nachgeladen beim ersten Blick auf eine */
+let inlays: Inlays | null = null, asked = 0, sys: Sysboxx | null = null, askedSys = 0;
+function needSys() { if (sys || Date.now() - askedSys < 30000) return; askedSys = Date.now(); void lib.sysboxx().then((d) => { sys = d; show(); }, () => {}); }
+function needInlays() { if (inlays || Date.now() - asked < 30000) return; asked = Date.now(); void lib.inlays().then((d) => { inlays = d; show(); }, () => {}); }
 /** Gehäuse aus der Library und eigene */
-const housings = () => [...lib.parts.values()].filter((p) => p.bay);
+const housings = () => [...lib.parts.values()].filter((p) => p.bay && !p.bay.dolly);
 /** Fragt nach Name und Art und macht aus der Auswahl eine Baugruppe */
 function saveAssembly() {
   const items = chosen(), inner = items.some((i) => i.asm), name = h("input", { id: "asm-name", value: "", placeholder: "z. B. Licht-Rack oder Front-Truss", "aria-label": "Name der Baugruppe" }), kind = h("select", { id: "asm-kind" }, ...kinds("sonstiges"));
@@ -611,12 +625,13 @@ function right() {
     if (one && faced(p!)) {
       if (flatItem) out.unshift(h("div", { className: "row" }, h("button", { className: "main", id: "flat-back", onclick: () => { flatItem = ""; show(); } }, "Zurück zum Rack")), ...picked(flat));
       if (isStrip(p!)) out.push(...stripForm(one.face?.strip, (strip) => setFace(one.id, strip ? { strip } : {}), under(one), () => void printStrips([one])));
+      else if (isSys(p!)) { needSys(); out.push(...platesPanel(p!, one.face, { data: sys, on: onPlate, choose: (id) => { onPlate = id; show(); }, set: (rows) => setFace(one.id, { rows }), idOf: (k) => lib.keys.get(`sbx-plate:${k}`)?.id ?? k, say })); }
       else { const n = one.face?.plugs?.filter(Boolean).length ?? 0, [c, r] = (p!.model as { holes: [number, number] }).holes; out.push(h("p", { className: "muted" }, `${n} von ${c * r} Löchern belegt`)); }
-      if (!flatItem) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "flat-open", title: "Auch per Doppelklick", onclick: () => openFace(one.id) }, isStrip(p!) ? "In 2D zeigen" : "Stecker einsetzen")));
+      if (!flatItem) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "flat-open", title: "Auch per Doppelklick", onclick: () => openFace(one.id) }, isStrip(p!) || isSys(p!) ? "In 2D zeigen" : "Stecker einsetzen")));
     }
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (fixed) { /* keine Lage zum Ändern */ }
-    else if (slot && plan.level) out.push(...slotPanel(rackCtx, slot));
+    else if (slot && plan.level) { out.push(...slotPanel(rackCtx, slot)); if (one && p!.rack?.role === "schublade") { needInlays(); out.push(...drawerPanel(p!, one.drawer, inlays, act.some((i) => onTray(i, one, plan.parts)), (d) => edit(() => { if (d) one.drawer = d; else delete one.drawer; }))); } }
     else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
@@ -709,7 +724,7 @@ async function printStrips(items: Item[]) {
 }
 /** Bauanleitung des offenen Racks. Gedruckt wird nur dieses Fenster */
 async function showGuide() {
-  const cons = await lib.connectors().catch(() => null), act = activeItems(plan), kit = wiresOf(act).length ? await lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null, runs = kit ? cableRows(act, plan.parts, kit) : [], g = guide(plan, act, cons, runs); if (!g) return;
+  const cons = await lib.connectors().catch(() => null), act = activeItems(plan), kit = wiresOf(act).length ? await lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null, runs = kit ? cableRows(act, plan.parts, kit) : [], g = guide(plan, act, cons, runs, (id) => lib.goods.get(id)?.name ?? id); if (!g) return;
   const image = (side: "vorn" | "hinten", name: string) => h("figure", {}, h("img", { src: viewer.shot(side, 900), alt: `Rack von ${side}` }), h("figcaption", {}, name));
   const groups = byShop((await orderLines())().list);
   frame(`Bauanleitung ${plan.name}`, h("p", { className: "muted" }, `${g.facts.join(". ")}. Stand ${new Date(plan.updated).toLocaleDateString("de")}.`), h("div", { className: "row" }, h("button", { className: "main", id: "guide-print", onclick: () => print() }, "Drucken oder als PDF sichern")),

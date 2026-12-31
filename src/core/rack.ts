@@ -23,6 +23,10 @@ const pose = (c: Item, at: Vector3, r: Quaternion): Pose => ({ pos: at.applyQuat
 export const units = (p: Part): number | null => (!p.bay && p.origin === "bottom" && Math.abs(p.size[0] - FRONT) < 0.5 ? Math.max(0.5, half((p.size[1] + 0.8) / HE)) : null);
 /** Eine Blende mit Steckern braucht Tiefe und passt nicht vor eine Wanne */
 const cover = (p: Part) => p.rack?.role === "blende" || (p.make?.kind === "blende" && !wired(p)), tray = (p: Part) => p.rack?.role === "wanne";
+/** Worin Geräte stehen: Wanne oder Schublade */
+export const holder = (p?: Part) => p?.rack?.role === "wanne" || p?.rack?.role === "schublade";
+/** Weg, um den eine Schublade offen steht */
+const open = (t: Item, p?: Part) => (p?.rack?.role === "schublade" ? t.joints?.[p.motion?.[0]?.id ?? ""] ?? 0 : 0);
 /** Vorderkante der Frontplatte vor der Schiene, Tiefe dahinter */
 export const face = (p: Part) => Math.min(PLATE, p.size[2]), deep = (p: Part) => (cover(p) ? 0 : p.make?.kind === "blende" ? PLUGS : p.size[2] - face(p));
 /** Eine Blende darf vor einer Rackwanne liegen */
@@ -78,21 +82,21 @@ export const reversed = (i: Item, c: Item) => new Vector3(0, 0, 1).applyQuaterni
 // ---------- Rackwannen: Geräte mit eigener Breite stehen darauf ----------
 /** Grundfläche eines Teils, gesehen von der Wanne */
 function foot(i: Item, t: Item, parts: Parts): Box3 {
-  const e = extent(parts[i.part]), back = q(t).invert(), r = back.clone().multiply(q(i)), p = v(i.pos).sub(v(t.pos)).applyQuaternion(back), b = new Box3();
+  const e = extent(parts[i.part]), back = q(t).invert(), r = back.clone().multiply(q(i)), p = v(i.pos).sub(v(t.pos)).applyQuaternion(back), b = new Box3(); p.z -= open(t, parts[t.part]);
   for (let k = 0; k < 8; k++) b.expandByPoint(new Vector3(k & 1 ? e.max[0] : e.min[0], k & 2 ? e.max[1] : e.min[1], k & 4 ? e.max[2] : e.min[2]).applyQuaternion(r).add(p));
   return b;
 }
 const rider = (p: Part) => !!p && !p.bay && !units(p) && p.origin === "bottom" && p.size[0] < FRONT;
 export function onTray(i: Item, t: Item, parts: Parts): boolean {
-  const p = parts[t.part]; if (!p || !tray(p) || !rider(parts[i.part])) return false;
+  const p = parts[t.part]; if (!p || !holder(p) || !rider(parts[i.part])) return false;
   const b = foot(i, t, parts), w = FRONT / 2, d = p.size[2] / 2, c = b.getCenter(new Vector3());
   return Math.abs(b.min.y - FLOOR) < 3 && Math.abs(c.x) < w && b.max.z > -d && b.min.z < d;
 }
 /** Platz auf der Wanne: bündig vorn, seitlich dort, wo gezogen wird, sonst am nächsten freien Rand */
 export function trayPlace(i: Item, t: Item, fixed: Item[], parts: Parts, x?: number): Pose | null {
-  const p = parts[t.part]; if (!tray(p) || !rider(parts[i.part])) return null;
+  const p = parts[t.part]; if (!holder(p) || t.drawer?.inlay || !rider(parts[i.part])) return null;
   const inner = (p.rack!.inner ?? 440) / 2, b = foot(i, t, parts), w = (b.max.x - b.min.x) / 2, lift = b.min.y, front = p.size[2] / 2 - face(p), now = v(i.pos).sub(v(t.pos)).applyQuaternion(q(t).invert()), mid = (b.min.x + b.max.x) / 2;
-  if (w > inner + 0.5) return null;
+  if (w > inner + 0.5 || b.max.y - b.min.y > (p.rack!.high ?? Infinity) || b.max.z - b.min.z > (p.rack!.deep ?? Infinity)) return null;
   const others = fixed.filter((o) => o.id !== i.id && onTray(o, t, parts)).map((o) => foot(o, t, parts)), limit = (k: number) => Math.max(w - inner, Math.min(inner - w, k)), want = limit(x ?? mid);
   const ok = (k: number) => !others.some((o) => k - w < o.max.x - 0.1 && k + w > o.min.x + 0.1);
   const at = [want, ...others.flatMap((o) => [o.max.x + w, o.min.x - w])].filter((k) => Math.abs(k - limit(k)) < 0.1 && ok(k)).sort((a, c) => Math.abs(a - want) - Math.abs(c - want))[0];
@@ -109,7 +113,7 @@ export function loose(i: Item, c: Item, parts: Parts): boolean {
 export function cargo(ids: Iterable<string>, items: Item[], parts: Parts): Item[] {
   const on = new Set(ids), out: Item[] = [], take = (i: Item) => { on.add(i.id); out.push(i); };
   for (const c of cases(items, parts)) if (on.has(c.id)) for (const s of slots(c, items, parts)) if (!on.has(s.item.id)) take(s.item);
-  for (const t of items) if (on.has(t.id) && tray(parts[t.part])) for (const i of items) if (!on.has(i.id) && onTray(i, t, parts)) take(i);
+  for (const t of items) if (on.has(t.id) && holder(parts[t.part])) for (const i of items) if (!on.has(i.id) && onTray(i, t, parts)) take(i);
   for (const c of cases(items, parts)) if (on.has(c.id)) for (const i of items) if (!on.has(i.id) && loose(i, c, parts)) take(i);
   return out;
 }
@@ -132,10 +136,17 @@ export const setRail = (c: Item, rail: number, items: Item[], parts: Parts) => r
 /** Anderes Gehäuse oder andere Bauhöhe. Die Unterkante bleibt, wo sie ist */
 export function swapCase(c: Item, to: Part, items: Item[], parts: Parts): void {
   refit(c, items, parts, () => {
-    const low = extent(parts[c.part]).min[1], had = railOf(c, parts[c.part].bay!); parts[to.id] ??= structuredClone(to); c.part = to.id;
+    const low = extent(parts[c.part]).min[1], same = c.part.replace(/\+rb$/, "") === to.id.replace(/\+rb$/, ""), had = railOf(c, parts[c.part].bay!); parts[to.id] ??= structuredClone(to); c.part = to.id;
     c.pos = v(c.pos).add(new Vector3(0, low - extent(to).min[1], 0).applyQuaternion(q(c))).toArray().map(mm) as Vec3;
+    if (!to.bay!.lids && to.bay!.body?.style !== "qsd") delete c.lids; if (same) return;
     delete c.rail; if (had !== null && to.bay!.rear === "optional") c.rail = defaultRail(to.bay!);
   });
+}
+/** Dasselbe Gehäuse auf seinem Rollenbrett. Es steht dann höher, der Einbauraum bleibt gleich */
+export function withDolly(p: Part): Part {
+  const d = p.bay?.body?.dolly; if (!d || !p.box || p.bay!.dolly) return p;
+  const low = -p.bay!.body!.pad - 4 - d.h, min: Vec3 = [Math.min(p.box.min[0], -d.w / 2), low, p.box.min[2]], max: Vec3 = [Math.max(p.box.max[0], d.w / 2), p.box.max[1], p.box.max[2]];
+  return { ...p, id: `${p.id}+rb`, name: `${p.name}, auf Rollenbrett`, size: max.map((x, k) => Math.round((x - min[k]) * 10) / 10) as Vec3, box: { min, max }, bay: { ...p.bay!, dolly: true } };
 }
 /** Setzt ein eingebautes Teil auf eine andere Höhe oder Seite. Fehlt die hintere Schiene, kommt sie dazu. false: geht hier nicht */
 export function moveTo(s: Slot, side: Side, u: number, items: Item[], parts: Parts): boolean {
@@ -171,6 +182,15 @@ export function rackProblems(c: Item, items: Item[], parts: Parts): Problem[] {
     if (a.side === o.side) add(`„${a.part.name}“ und „${o.part.name}“ belegen ${a.side} dieselben HE.`, a.item.id, o.item.id);
     else if (rail !== null) { const over = deep(a.part) + deep(o.part) - rail; if (over > 0) add(`„${a.part.name}“ und „${o.part.name}“ stoßen im Rack zusammen, es fehlen ${n(Math.ceil(over))} mm.`, a.item.id, o.item.id); }
   } });
+  // Geräte in Schubladen: nicht ineinander, nicht größer als der Kasten, nicht mitten im Schaumstoff
+  for (const t of all) if (t.part.rack?.role === "schublade") {
+    const on = items.filter((i) => onTray(i, t.item, parts)), k = t.part.rack, front = t.part.size[2] / 2 - face(t.part); if (on.length && t.item.drawer?.inlay) add(`In „${t.part.name}“ liegt eine Einlage, für Geräte ist kein Platz.`, t.item.id, ...on.map((i) => i.id));
+    on.forEach((i, m) => {
+      const box = foot(i, t.item, parts), name = `„${parts[i.part].name}“`;
+      if (box.min.x < -(k.inner ?? 400) / 2 - 1 || box.max.x > (k.inner ?? 400) / 2 + 1 || front - box.min.z > (k.deep ?? Infinity) + 1 || box.max.z > front + 1 || box.max.y - box.min.y > (k.high ?? Infinity)) add(`${name} passt nicht in „${t.part.name}“.`, i.id);
+      for (const o of on.slice(m + 1)) if (box.clone().expandByScalar(-0.5).intersectsBox(foot(o, t.item, parts).expandByScalar(-0.5))) add(`${name} und „${parts[o.part].name}“ überlappen in der Schublade.`, i.id, o.id);
+    });
+  }
   // Geräte auf Wannen: nicht ineinander, nicht ins nächste Einbauteil
   for (const t of all) if (tray(t.part)) {
     const on = items.filter((i) => onTray(i, t.item, parts)), inner = (t.part.rack!.inner ?? 440) / 2;

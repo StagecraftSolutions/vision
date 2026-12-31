@@ -22,7 +22,7 @@ export interface Article {
   manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
   /** Rackgeräte haben Höheneinheiten oder einen Anteil der Rackbreite statt eigener Maße */
   rack?: { mount?: string; units?: number | null; fraction?: number | null; width?: number | null; height?: number | null; depth?: number | null } | null;
-  view?: { front?: boolean } | null; rackmanufaktur?: { key?: string; extra?: { col?: string; rail?: string; rear?: string; railMin?: number; railMax?: number; use?: number; body?: CaseBody } | null } | null;
+  view?: { front?: boolean } | null; rackmanufaktur?: { key?: string; extra?: { col?: string; lids?: boolean; rail?: string; rear?: string; railMin?: number; railMax?: number; use?: number; body?: CaseBody } | null } | null;
   /** Ausschnitt eines Steckers ohne D-Form */
   cutout?: { cut?: { t: string; d?: number; w?: number; h?: number }[] } | null;
   /** Zeichenangaben der Einbauteile */
@@ -88,7 +88,7 @@ export function casesOf(a: Article): { part: Part; no?: string }[] {
     const he = o.units, use = o.usableDepth ?? x.use, size = o.dimensions?.replace(/ca\.|mm.*$/g, "").split("×").map((s) => parseFloat(s)); if (!he || !use || size?.length !== 3 || !size.every((s) => s > 0)) return [];
     const H = he * HE, feet = body?.castor ? body.castor + 2 : 8, round = (k: number) => Math.round(k * 10) / 10;
     const box = body ? { min: [-body.w / 2, round(-body.pad - feet), body.front - body.d] as Vec3, max: [body.w / 2, round(H + body.pad), body.front] as Vec3 } : caseBox(size[0], size[1], size[2], he, use);
-    const bay: Bay = { he, use, rear: x.rear === "std" ? "serie" : x.rear === "none" ? "keine" : "optional", ...(x.railMin ? { min: x.railMin } : {}), ...(x.railMax ? { max: x.railMax } : {}), ...(x.rail === "rss" || x.rail === "alu" ? { free: true as const } : {}), ...(body ? { body } : {}) };
+    const bay: Bay = { he, use, rear: x.rear === "std" ? "serie" : x.rear === "none" ? "keine" : "optional", ...(x.lids ? { lids: true as const } : {}), ...(x.railMin ? { min: x.railMin } : {}), ...(x.railMax ? { max: x.railMax } : {}), ...(x.rail === "rss" || x.rail === "alu" ? { free: true as const } : {}), ...(body ? { body } : {}) };
     return [{ part: { id: `${a.id}@${he}`, name: `${a.name}, ${he} HE`, layer: "racks" as const, size: body ? [body.w, round(H + 2 * body.pad + feet), body.d] as Vec3 : size as Vec3, docks: [], rails: [], origin: "bottom" as const, box, bay, source: "library" as const }, ...(o.partNumber ? { no: o.partNumber } : {}) }];
   });
 }
@@ -116,6 +116,10 @@ function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
   };
 }
 
+/** Innenmaße der Schubladen in mm (Breite, Höhe, Tiefe), solange die Library sie nur im Text und nicht in `specs` nennt. Sonst rechnet Vision sie aus dem Außenmaß */
+const DRAWERS: Record<string, Record<number, Vec3>> = { ah: { 1: [401, 35, 373], 2: [401, 75, 373], 3: [401, 119, 373], 4: [401, 163, 373] }, ah_2s: { 2: [401, 74, 200] }, thon_2s: { 2: [404, 74, 210] }, fp_28: { 2: [410, 70, 270], 3: [411, 115, 273] } };
+function drawerRoom(a: Article, depth: number) { const he = a.rack?.units ?? 1, [inner, high, deep] = DRAWERS[a.part3d?.dw ?? ""]?.[he] ?? [401, Math.round((he * HE - 14) * 10) / 10, depth - 19]; return { inner, high, deep }; }
+
 export function fromArticle(a: Article): Part | null {
   if (!placeable(a) || a.kind === "case") return null;
   // Fehlen Maße, zählt die Ausdehnung des 3D-Modells
@@ -140,7 +144,7 @@ export function fromArticle(a: Article): Part | null {
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack && !a.rack.depth && (a.kind === "carrier" || a.category === "rack/anschlussfelder") ? { info: `Einbautiefe ${d} mm angenommen` } : a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.loads?.length ? { loads: a.loads } : {}), ...(a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.specs?.loadNote ?? a.specs?.loadBasis ? { loadNote: (a.specs.loadNote ?? a.specs.loadBasis)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.sound ? { sound: { ...a.sound, ...(a.specs?.splMax ? { max: a.specs.splMax } : {}) } } : {}), ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.loads?.length ? { loads: a.loads } : {}), ...(a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.specs?.loadNote ?? a.specs?.loadBasis ? { loadNote: (a.specs.loadNote ?? a.specs.loadBasis)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : a.kind === "carrier" ? { rack: { role: "sysboxx" as const } } : a.kind === "drawer" ? { rack: { role: "schublade" as const, ...drawerRoom(a, d) } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.sound ? { sound: { ...a.sound, ...(a.specs?.splMax ? { max: a.specs.splMax } : {}) } } : {}), ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
     origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

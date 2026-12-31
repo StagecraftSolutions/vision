@@ -56,10 +56,17 @@ export const LAYERS: Record<Layer, string> = {
 export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "flame" | "jet" | "fogger" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
 
 /** Maße eines ProCase-Gehäuses für die Zeichnung aus der Rack-Manufaktur (public/assets/case3d.js) */
-export interface CaseBody { style: string; w: number; d: number; pad: number; front: number; castor?: number; wheel?: number; dolly?: unknown }
+export interface CaseBody { style: string; w: number; d: number; pad: number; front: number; castor?: number; wheel?: number; dolly?: { w: number; d: number; h: number; wheel: number; partNumber?: string } }
+/** Einlage einer Schublade: Rasterschaum oder ein Inlay der Library mit Funkmikrofonen. Leere Kennung: Platz bleibt frei. `off`: nicht eingelegte Arten */
+export interface Drawer { foam?: true; inlay?: string; mics?: string[]; packs?: string[]; caps?: string[]; off?: string[] }
+const short = (l?: string[]) => l === undefined || (Array.isArray(l) && l.length <= 50 && l.every((x) => typeof x === "string" && x.length <= 100));
+const validDrawer = (d: Drawer) => !!d && typeof d === "object" && [undefined, true].includes(d.foam) && (d.inlay === undefined || short([d.inlay])) && [d.mics, d.packs, d.caps, d.off].every(short);
+const validLids = (l: Item["lids"]) => !!l && typeof l === "object" && [l.vorn, l.hinten].every((x) => x === undefined || x === true);
 /** Einbauraum eines Rackgehäuses. Ursprung des Teils: Mitte der 19-Zoll-Öffnung, Unterkante, Ebene der vorderen Schiene */
 export interface Bay {
   he: number;
+  /** Deckel als Zubehör, und ob das Gehäuse auf seinem Rollenbrett steht (`withDolly`) */
+  lids?: true; dolly?: true;
   /** nutzbare Tiefe ab vorderer Schiene in mm */
   use: number;
   /** hintere Schiene: keine, als Zubehör oder ab Werk eingebaut */
@@ -97,7 +104,7 @@ export interface Part {
   /** Rackgehäuse: hier lassen sich Teile mit 19-Zoll-Front einbauen */
   bay?: Bay;
   /** Einbauteil mit besonderer Rolle: Blenden dürfen vor einer Wanne sitzen, auf Wannen stehen Geräte (`inner` = Innenbreite) */
-  rack?: { role: "blende" | "wanne"; inner?: number };
+  rack?: { role: "blende" | "wanne" | "schublade" | "sysboxx"; /** Innenmaße: Breite, bei Schubladen auch Tiefe und Höhe */ inner?: number; deep?: number; high?: number };
   strands?: Strand[];
   /** Traglast laut Hersteller */
   loadKg?: number;
@@ -159,6 +166,10 @@ export interface Item {
   links?: Link[];
   /** Kabel, die an diesem Teil beginnen (src/core/wiring.ts) */
   wires?: Wire[];
+  /** Rackgehäuse: aufgesetzte Deckel oder geschlossene Türen */
+  lids?: { vorn?: true; hinten?: true };
+  /** Einlage der Schublade */
+  drawer?: Drawer;
   /** Rackgehäuse: zusätzliches Kleinmaterial (src/core/order.ts) */
   extra?: Extra[];
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
@@ -249,6 +260,7 @@ export function readPlan(text: string): Plan {
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.wires !== undefined && !validWires(i.wires)))) throw new Error("Der Plan enthält eine unlesbare Verkabelung.");
   if (p.buy !== undefined && !validBuy(p.buy)) throw new Error("Der Plan enthält unlesbare Angaben zum Einkauf.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.extra !== undefined && !validExtras(i.extra)))) throw new Error("Der Plan enthält unlesbares Kleinmaterial.");
+  if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => (i?.drawer !== undefined && !validDrawer(i.drawer)) || (i?.lids !== undefined && !validLids(i.lids))))) throw new Error("Der Plan enthält ein unlesbares Rack.");
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");

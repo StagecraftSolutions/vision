@@ -4,6 +4,7 @@
 import { Quaternion, Vector3 } from "three";
 import { gridOf, type Connector, type Connectors } from "./panel.ts";
 import type { Item, Part, Vec3 } from "./plan.ts";
+import { frontOf, isSys } from "./sysboxx.ts";
 import { cases, FRONT, HE, number, onTray, slotIn, type Slot } from "./rack.ts";
 
 /** Kabel: eigener Anschluss, anderes Objekt, Anschluss dort. `cable` fehlt bei selbst konfektionierten, `name` ist dann die Leitung */
@@ -52,6 +53,7 @@ function local(i: Item, p: Part, kit: Kit): Omit<Port, "key" | "item" | "owner" 
   const said = (l?: string) => (l ? ` „${l}“` : "");
   if (p.make?.kind === "blende") { p.make.cutouts.forEach((c, k) => { if (c.con) con(`c:${c.id}`, c.x, c.y, c.con, `Stecker ${k + 1}${said(c.label)}`, -d / 2); }); return out; }
   if (p.model && "holes" in p.model) { const g = gridOf(p.model.holes); i.face?.plugs?.forEach((q, k) => { if (q && g[k]) con(`p:${k}`, g[k].x, g[k].y, q.con, `Loch ${k + 1}${said(q.label)}`, d / 2 - 2); }); return out; }
+  if (isSys(p)) { const b = i.face?.rows?.flat() ?? []; frontOf(p, i.face).m.cutouts.forEach((c) => { if (!c.con) return; const [id, k] = [c.id.slice(0, c.id.lastIndexOf(":")), +c.id.slice(c.id.lastIndexOf(":") + 1)]; con(`x:${c.id}`, c.x, c.y, c.con, `Blech ${b.findIndex((x) => x.id === id) + 1}, Loch ${k + 1}${said(c.label)}`, d / 2 - 2); }); return out; }
   const io = kit.io(p.id); if (!io) return out;
   const view = kit.view(p.id), W = view?.w ?? FRONT, H = view?.h ?? Math.max(0.5, Math.round((h / HE) * 2) / 2) * HE;
   for (const s of ["f", "r"] as const) {

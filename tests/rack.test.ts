@@ -3,7 +3,7 @@ import test from "node:test";
 import { build, validMake } from "../src/core/make.ts";
 import { casesOf, fromArticle, type Article } from "../src/core/parts.ts";
 import { emptyPlan, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
-import { cargo, HE, nextSlot, number, onTray, places, rackProblems, railOf, room, seat, setRail, slotOf, slots, trayPlace, units } from "../src/core/rack.ts";
+import { cargo, HE, nextSlot, number, onTray, places, rackProblems, railOf, room, seat, setRail, slotOf, slots, swapCase, trayPlace, units, withDolly } from "../src/core/rack.ts";
 import { connected, findSnap } from "../src/core/snap.ts";
 
 const caseArticle = (rear: string, rail = "steel"): Article => ({ id: `case_${rear}`, name: "Case", category: "rack/cases", kind: "case", rack: { mount: "rack" }, rackmanufaktur: { extra: { rear, rail, use: 500, railMin: 300, railMax: 450 } }, variants: [{ units: 4, partNumber: "C 4", dimensions: "600 × ca. 300 × 700 mm (mit Rollen)" }, { units: 8, partNumber: "C 8", dimensions: "600 × 478 × 700 mm" }] });
@@ -91,4 +91,12 @@ test("Eigenes Gehäuse und Schutz vor kaputten Angaben", () => {
   assert.equal(readPlan(JSON.stringify(plan)).items.length, 1);
   assert.throws(() => readPlan(JSON.stringify({ ...plan, parts: { [C.id]: { ...C, bay: { he: "4" } } } })), /Rackgehäuse/);
   assert.throws(() => readPlan(JSON.stringify({ ...plan, items: [{ ...at("c", C.id), rail: "x" }] })));
+});
+test("Rollenbrett: höher auf dem Boden, Schiene und Einbauten bleiben", () => {
+  const body = { w: 552, d: 500, front: 40, pad: 8, dolly: { w: 528, d: 495, h: 150, wheel: 100 } } as unknown as NonNullable<Part["bay"]>["body"];
+  const c = { id: "m@6", name: "Modul, 6 HE", layer: "racks", size: [552, 300, 500], docks: [], rails: [], origin: "bottom", source: "library", box: { min: [-276, -12, -460], max: [276, 280, 40] }, bay: { he: 6, use: 400, rear: "optional", lids: true, body } } as unknown as Part, d = withDolly(c);
+  assert.equal(d.id, "m@6+rb"); assert.equal(d.box!.min[1], -162); assert.equal(withDolly(d), d);
+  const box = { id: "c", part: c.id, pos: [0, 12, 0], rot: [0, 0, 0, 1], rail: 333, lids: { vorn: true } } as Item, parts = { [c.id]: c };
+  swapCase(box, d, [box], parts); assert.deepEqual([box.pos[1], box.rail, box.lids], [162, 333, { vorn: true }]);
+  swapCase(box, c, [box], parts); assert.deepEqual([box.pos[1], box.rail], [12, 333]);
 });

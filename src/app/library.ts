@@ -3,6 +3,8 @@ import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, goodsOf, type Article } from "../core/parts.ts";
 import type { Goods } from "../core/order.ts";
+import type { Sysboxx } from "../core/sysboxx.ts";
+import { withDolly } from "../core/rack.ts";
 import { rackKeys, type Key } from "../core/rackfile.ts";
 import type { Connectors } from "../core/panel.ts";
 import type { DeviceView, Io, Kit, Wiring } from "../core/wiring.ts";
@@ -18,6 +20,8 @@ function base(): string {
     return localStorage.getItem("vision.library") ?? DEFAULT;
   } catch { return DEFAULT; }
 }
+interface Named { n: string; short?: string; mk?: string; info?: string; url?: string }
+export interface Inlays { inlays: Record<string, Named & { inlay: { w: number; d: number; h: number; mic?: string; pack?: string; gear?: { t: string }[] } }>; handhelds: Record<string, Named & { handheld: { family: string; capsule: string } }>; bodypacks: Record<string, Named>; capsules: Record<string, Named & { capsule: { family: string } }> }
 interface Data { commit: string; commitDate: string; articles: Article[]; taxonomy?: Category[] }
 
 export class Library {
@@ -47,6 +51,7 @@ export class Library {
   private mix() {
     this.entries = [...this.own.map((p) => ({ id: p.id, name: p.name, folder: "eigene", path: ["Eigene Komponenten"], ...(p.weightKg ? { kg: p.weightKg } : {}), part: p })), ...this.from];
     this.parts = new Map(this.entries.flatMap((e) => (e.part ? [[e.id, e.part]] : [])));
+    for (const p of [...this.parts.values()]) if (p.bay?.body?.dolly) { const d = withDolly(p); this.parts.set(d.id, d); }
   }
   async load() {
     this.checked = Date.now();
@@ -87,6 +92,20 @@ export class Library {
       const v = await fetch(this.viewUrl(p.model.view)).then((r) => (r.ok ? r.json() : null)).then((x) => (x?.view ?? null) as DeviceView | null, () => undefined); if (v !== undefined) this.views.set(p.id, v);
     })]);
     return { wiring, cons, io: (id) => this.io.get(id), view: (id) => this.views.get(id) };
+  }
+  private box: Promise<Inlays> | null = null;
+  /** Inlays für Schubladen mit Handsendern, Taschensendern und Kapseln */
+  inlays(): Promise<Inlays> {
+    const key = `schubladen:${this.base}`;
+    return (this.box ??= fetch(this.drawUrl, { cache: "no-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const { inlays, handhelds, bodypacks, capsules } = (await r.json()) as Inlays, d = { inlays: inlays ?? {}, handhelds: handhelds ?? {}, bodypacks: bodypacks ?? {}, capsules: capsules ?? {} }; await meta.set(key, d).catch(() => {}); return d; })
+      .catch(async (e) => { const d = await meta.get<Inlays>(key).catch(() => undefined); if (d) return d; this.box = null; throw e; }));
+  }
+  private sys: Promise<Sysboxx> | null = null;
+  /** Frontbleche der SYSBOXX */
+  sysboxx(): Promise<Sysboxx> {
+    const key = `sysboxx:${this.base}`;
+    return (this.sys ??= fetch(`${this.base}rackmanufaktur/sysboxx.json`, { cache: "no-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const { plates } = (await r.json()) as Sysboxx; if (!plates) throw new Error("unlesbar"); const d = { plates }; await meta.set(key, d).catch(() => {}); return d; })
+      .catch(async (e) => { const d = await meta.get<Sysboxx>(key).catch(() => undefined); if (d) return d; this.sys = null; throw e; }));
   }
   /** Maße für die Zeichnung von Schubladen und Wannen */
   get drawUrl() { return `${this.base}rackmanufaktur/parts.json`; }

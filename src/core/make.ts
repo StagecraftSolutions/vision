@@ -13,6 +13,8 @@ export interface Cutout {
   type: "d" | "rund" | "eckig" | "flansch"; x: number; y: number; w: number; h: number; label: string;
   /** Eingebauter Stecker: Schlüssel in der Library und sein Name */
   con?: string; name?: string; mount?: "hinten"; cut?: Hole[];
+  /** Um 90° gedreht, nur auf den Blechen einer SYSBOXX */
+  turn?: true;
 }
 export type Make =
   | { kind: "blende"; he: number; thick: number; cutouts: Cutout[]; texts?: Text[] }

@@ -273,9 +273,9 @@ export class Viewer {
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
     const on = new Set(this.active().map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
     for (const i of plan.items) {
-      const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass + (i.face ? JSON.stringify(i.face) : ""); let o = this.objs.get(i.id);
+      const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass + (i.face ? JSON.stringify(i.face) : "") + (i.lids ? JSON.stringify(i.lids) : "") + (i.drawer ? JSON.stringify(i.drawer) : ""); let o = this.objs.get(i.id);
       if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
-      if (!o) { o = this.build(part, i.finish, rail, glass, i.face); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
+      if (!o) { o = this.build(part, i.finish, rail, glass, i.face, i); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
     this.feet(); this.wire(); this.sound(); this.refresh();
@@ -328,12 +328,12 @@ export class Viewer {
     o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
     aimLamp(o, part, i, this.beams);
   }
-  private build(part: Part, finish?: string, rail: number | null = null, glass = false, face?: Face): Group {
-    const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
+  private build(part: Part, finish?: string, rail: number | null = null, glass = false, face?: Face, more: Pick<Item, "lids" | "drawer"> = {}): Group {
+    const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part, face); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
     if (m && "file" in m) this.awaits(o, this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.arrived(o); } }));   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) this.awaits(o, Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null)]).then(([t, back]) => { if (t) { body.clear(); body.add(device(part, t, back)); this.arrived(o); } }));
-    const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl()) : part.bay?.body ? drawnCase(part, rail, glass) : null;
+    const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl(), more.drawer) : part.bay?.body ? drawnCase(part, rail, glass, more.lids) : null;
     const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; this.awaits(o, dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors()).then((x) => { o.add(x); this.arrived(o); })); }
     if (drawn) this.awaits(o, drawn.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.arrived(o); } })); o.userData.drawn = drawn;
     return o;

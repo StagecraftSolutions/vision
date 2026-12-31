@@ -1,14 +1,17 @@
 // Rackblende von vorn in 2D: Stecker, Ausschnitte und Texte auswählen, ziehen, ausrichten. Maße in mm, y nach unten.
 import { boxes, EAR, FRONT, HE, holesOf, issues, room, type Cutout } from "../core/make.ts";
 import { ears } from "../core/drill.ts";
-import { align, footprint, type Box, type Connectors, type Guide, type Strip } from "../core/panel.ts";
+import { align, footprint, type Box, type Connector, type Connectors, type Guide, type Strip } from "../core/panel.ts";
+import type { Place } from "../core/sysboxx.ts";
 import { h } from "./dom.ts";
 import { engraver, ready } from "./engraving.ts";
 import { glyph, PAD } from "./front.ts";
 import type { Blende } from "./plugs.ts";
 
 /** Was gerade bearbeitet wird. `fixed`: fertiges Steckerfeld, die Löcher bleiben, wo sie sind */
-export interface Sheet { key: string; m: Blende; fixed: boolean; strip?: Strip; change(m: Blende): void }
+export interface Sheet { key: string; m: Blende; fixed: boolean; strip?: Strip; change(m: Blende): void;
+  /** SYSBOXX: Bleche, fest eingebaute Buchsen, passende Stecker je Loch */
+  plates?: { list: Place[]; on: string; choose(id: string): void; fixed: Cutout[] }; ok?(c: Connector, hole: Cutout): boolean }
 export interface FlatEvents { select(): void; hint(t: string): void }
 type Point = { x: number; y: number };
 const NS = "http://www.w3.org/2000/svg";
@@ -64,6 +67,7 @@ export class Flat {
     const base = this.sheet.m, was = [...this.pick], all = boxes(base, engraver.size), blank: Box = { x: 0, y: 0, w: 0, h: 0 };
     if (e.button === 1 || e.button === 2) { this.drag = { id: -1, from: { x: e.clientX, y: e.clientY }, at: { ...this.now() }, base, me: blank, moved: false, was }; return; }
     if (e.button) return;
+    const plate = id ? null : (e.target as Element).closest?.("[data-sheet]")?.getAttribute("data-sheet"); if (plate && this.sheet.plates && !e.shiftKey) { if (this.pick.size) this.choose([]); this.sheet.plates.choose(plate); return; }
     if (!id) { this.drag = { id: -2, from: p, at: p, base, me: blank, moved: false, was: e.shiftKey ? was : [] }; if (!e.shiftKey && this.pick.size) this.choose([]); return; }
     if (e.shiftKey) { this.choose(this.pick.has(id) ? was.filter((x) => x !== id) : [...was, id]); if (!this.pick.has(id)) return; } else if (!this.pick.has(id)) this.choose([id]);
     if (this.sheet.fixed) return;
@@ -115,6 +119,8 @@ export class Flat {
     this.svg.setAttribute("viewBox", `${v.x - W / 2} ${v.y - T / 2} ${W} ${T}`); this.svg.setAttribute("aria-label", `Rackblende ${f(m.he)} HE von vorn`);
     const seg = (a: number[], b: number[], cls: string) => s("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls }), frame = (b: Box, by: number, cls: string) => s("rect", { x: b.x - b.w / 2 - by, y: b.y - b.h / 2 - by, width: b.w + 2 * by, height: b.h + 2 * by, class: cls });
     out.push(s("rect", { x: 0, y: 0, width: FRONT, height: H, rx: 1, class: "plate" }), ...ears(m.he).map(([x, y]) => s("rect", { x: x - 3.5, y: y - 1.7, width: 7, height: 3.4, rx: 1.7, class: "hole" })));
+    const boxx = this.sheet.plates; for (const q of boxx?.list ?? []) out.push(s("rect", { x: q.x + 0.3, y: q.y + 0.5, width: q.w - 0.6, height: q.h - 1, rx: 0.8, class: `sheet${q.b ? "" : " blank"}`, ...(q.b ? { "data-sheet": q.b.id } : {}) }, s("title", {}, q.b ? `${q.b.name}, ${q.b.be} BE` : "Leerblech, füllt den freien Platz")));
+    for (const q of boxx?.list ?? []) if (q.b && q.b.id === boxx!.on) out.push(s("rect", { x: q.x + 0.3, y: q.y + 0.5, width: q.w - 0.6, height: q.h - 1, class: "picked" }));
     if (!fixed) out.push(seg([EAR, 0], [EAR, H], "edge"), seg([FRONT - EAR, 0], [FRONT - EAR, H], "edge"));
     if (this.set.grid && !fixed) {
       const g = this.set.grid, [ox, oy] = this.set.from === "mitte" ? [FRONT / 2, H / 2] : [0, 0], main = g >= 10 ? 5 : Math.round(10 / g), lines: Record<"grid" | "grid main", string> = { grid: "", "grid main": "" }; if (g / v.mm > 3 || main * g / v.mm > 3) {
@@ -123,10 +129,14 @@ export class Flat {
     }
     if (strip) out.push(s("rect", { x: (FRONT - strip.w) / 2, y: (H - strip.h) / 2, width: strip.w, height: strip.h, class: "strip" }));
     const size = boxes(m, engraver.size), wrong = new Set(issues(m, engraver.size).flatMap((x) => x.ids));
+    for (const c of boxx?.fixed ?? []) {
+      const img = c.con ? this.image(c) : null, [w, hh] = c.con ? this.flange(c) : [c.w, c.h]; out.push(...(c.con ? [img ? s("image", { href: img, x: c.x - w / 2 - PAD, y: c.y - hh / 2 - PAD, width: w + 2 * PAD, height: hh + 2 * PAD, class: "still" }) : s("rect", { x: c.x - w / 2, y: c.y - hh / 2, width: w, height: hh, rx: 1.5, class: "socket still" })] : holesOf(c).map((q) => this.hole(c, q, "hole still"))));
+      if (c.label) out.push(s("text", { x: c.x, y: c.y + hh / 2 + 3.2, class: "caption", "font-size": 2.6 }, c.label));
+    }
     for (const c of m.cutouts) {
       const g = s("g", { "data-el": c.id }), img = c.con ? this.image(c) : null, b = size.get(c.id)!;
       g.append(...(c.con ? [] : holesOf(c)).map((q) => this.hole(c, q, "hole")));
-      if (c.con && c.con !== "open") { const [w, hh] = c.type === "flansch" ? [c.w, c.h] : this.flange(c); g.append(img ? s("image", { href: img, x: c.x - w / 2 - PAD, y: c.y - hh / 2 - PAD, width: w + 2 * PAD, height: hh + 2 * PAD }) : s("rect", { x: c.x - w / 2, y: c.y - hh / 2, width: w, height: hh, rx: 1.5, class: "socket" })); }
+      if (c.con && c.con !== "open") { const [w, hh] = c.type === "flansch" ? [c.w, c.h] : this.flange(c); g.append(img ? s("image", { href: img, x: c.x - w / 2 - PAD, y: c.y - hh / 2 - PAD, width: w + 2 * PAD, height: hh + 2 * PAD, ...(c.turn ? { transform: `rotate(-90 ${c.x} ${c.y})` } : {}) }) : s("rect", { x: c.x - w / 2, y: c.y - hh / 2, width: w, height: hh, rx: 1.5, class: "socket" })); }
       if (this.set.holes) g.append(...holesOf(c).map((q) => this.hole(c, q, "cut")), frame(b, 0, "edge"));
       g.append(s("rect", { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, class: "grab" }, s("title", {}, `${c.label ? `${c.label}, ` : ""}${c.name ?? (c.type === "d" ? "D-Loch" : c.type === "rund" ? "Rund" : "Eckig")}`))); out.push(g);
       if (fixed && c.label) out.push(s("text", { x: c.x, y: b.y + b.h / 2 + 4.6, class: "caption", "font-size": 3 }, c.label));

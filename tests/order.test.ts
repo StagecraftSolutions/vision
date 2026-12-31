@@ -64,3 +64,9 @@ test("Beschriftungsstreifen passen in Originalgröße auf A4", () => {
   const pdf = stripPdf("Test", Array.from({ length: 6 }, (_, i) => ({ name: `S${i}`, strip: s, texts: [] }))); assert.match(pdf, /\/Count 3/); assert.match(pdf, /MediaBox \[0 0 841\.89 595\.276\]/);
   const from = +/startxref\n(\d+)/.exec(pdf)![1]; assert.equal(pdf.slice(from, from + 4), "xref");
 });
+test("Stückliste: Deckel, Rollenbrett und Inhalt der Schubladen", () => {
+  const bay = { he: 4, use: 400, rear: "optional", lids: true, dolly: true, body: { dolly: { w: 1, d: 1, h: 1, wheel: 1, partNumber: "ProCase 1355RB2" } } } as unknown as Part["bay"], p = { "m@4+rb": part("m@4+rb", { bay }), s: part("s", { size: [482.6, 88.1, 392], rack: { role: "schublade" } }) };
+  const l = lines([at("m@4+rb", { lids: { vorn: true, hinten: true } }), at("s", { drawer: { inlay: "einlage", mics: ["hh", "", "hh"], packs: ["bp"], off: ["bodypack"] } }), at("s", { drawer: { foam: true } })], p, { ...stock, goods: new Map([...stock.goods, G("m@4"), G("einlage"), G("hh"), G("schaum")]), keys: new Map([["art:foam2", key("schaum")]]) });
+  assert.deepEqual(l.map((x) => [x.key, x.n]), [["m@4", 1], ["rollenbrett", 1], ["deckel-vorn@4", 1], ["deckel-hinten@4", 1], ["s", 2], ["einlage", 1], ["hh", 2], ["schaum", 1]]);
+  assert.deepEqual(l.slice(1, 4).map((x) => x.no), ["ProCase 1355RB2", "ProCase 135504D", "ProCase 135504DH"]); assert.match(l[2].note ?? "", /abgeleitet/);
+});

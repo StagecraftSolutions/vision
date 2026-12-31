@@ -13,13 +13,14 @@ const later = (f: () => void) => setTimeout(f);
 const field = (label: string, value: number, min: number, max: number, set: (v: number) => void, step = 0.5) => h("label", {}, label, h("input", { type: "number", "data-key": label, value: String(Math.round(value * 100) / 100), min: String(min), max: String(max), step: String(step), onchange: (e: Event) => { const i = e.target as HTMLInputElement, v = i.valueAsNumber; if (Number.isFinite(v)) later(() => set(Math.min(max, Math.max(min, v)))); else i.value = String(value); } }));
 const choice = (label: string, id: string, options: [string, string][], now: string, set: (v: string) => void) => h("div", { className: "choice" }, h("label", {}, label, h("select", { id, onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }, ...options.map(([v, t]) => h("option", { value: v, selected: v === now }, t)))));
 const picture = (key: string, c: Connector) => { const box = h("span", { className: "sign" }); void glyph(key, c).then((i) => { if (i) box.append(h("img", { src: i.src, alt: "" })); }); return box; };
-const byType = (l: Connectors, type: string, fixed: boolean) => Object.entries(l.connectors).filter(([, c]) => c.type === type && allowed(c, fixed));
+/** Stecker dieser Art, die in die Löcher passen. Ohne Löcher: in irgendeines der Blende */
+const byType = (l: Connectors, type: string, sheet: Sheet, holes: Cutout[] = []) => Object.entries(l.connectors).filter(([, c]) => c.type === type && (sheet.ok ? (holes.length ? holes.every((o) => sheet.ok!(c, o)) : sheet.m.cutouts.some((o) => sheet.ok!(c, o))) : allowed(c, sheet.fixed)));
 
 /** Setzt diesen Stecker: auf die ausgewählten Löcher, sonst neu auf die Blende */
 function place(flat: Flat, key: string) {
-  const { m, fixed, change } = flat.sheet!, c = flat.cons!.connectors[key], s = socket(key, c), on = m.cutouts.filter((o) => flat.pick.has(o.id));
+  const { m, fixed, change, ok } = flat.sheet!, c = flat.cons!.connectors[key], s = socket(key, c), on = m.cutouts.filter((o) => flat.pick.has(o.id));
   if (fixed) {
-    const list = on.length ? on : m.cutouts.filter((o) => !o.con).slice(0, 1); if (!list.length) return;
+    const list = on.length ? on : m.cutouts.filter((o) => !o.con && (!ok || ok(c, o))).slice(0, 1); if (!list.length) return;
     const last = m.cutouts.indexOf(list.at(-1)!); change({ ...m, cutouts: m.cutouts.map((o) => (list.includes(o) ? { ...o, con: key, name: s.name } : o)) });
     if (on.length < 2) flat.choose([m.cutouts[Math.min(last + 1, m.cutouts.length - 1)].id]); return;   // weiter zum nächsten Loch
   }
@@ -27,12 +28,12 @@ function place(flat: Flat, key: string) {
 }
 /** Steckerauswahl für die linke Spalte */
 export function palette(flat: Flat): Child[] {
-  const { fixed, strip } = flat.sheet!, l = flat.cons; if (strip) return [];
+  const sheet = flat.sheet!, { fixed, strip } = sheet, l = flat.cons, holes = fixed ? sheet.m.cutouts.filter((o) => flat.pick.has(o.id)) : []; if (strip || (sheet.plates && !sheet.m.cutouts.length)) return [];
   if (!l) return [h("h2", {}, "Stecker"), h("p", { className: "muted" }, "Die Stecker kommen aus der Library und werden geladen.")];
   const out: Child[] = [h("h2", {}, "Stecker"), h("p", { className: "muted" }, fixed ? "Loch auswählen, dann Stecker anklicken. Mit Umschalt oder einem Rahmen gehen mehrere Löcher zugleich." : "Klick setzt den Stecker auf die nächste freie Stelle.")];
   for (const [name, re] of GROUPS) {
-    const types = Object.entries(l.types).filter(([t]) => re.test(t) && byType(l, t, fixed).length); if (!types.length) continue;
-    out.push(h("h3", {}, name), h("div", { className: "signs" }, ...types.map(([t, d]) => { const list = byType(l, t, fixed), key = list.some(([k]) => k === d.def) ? d.def : list[0][0]; return h("button", { title: d.n, "data-type": t, onclick: () => place(flat, key) }, picture(key, l.connectors[key]), h("small", {}, d.s)); })));
+    const types = Object.entries(l.types).filter(([t]) => re.test(t) && byType(l, t, sheet, holes).length); if (!types.length) continue;
+    out.push(h("h3", {}, name), h("div", { className: "signs" }, ...types.map(([t, d]) => { const list = byType(l, t, sheet, holes), key = list.some(([k]) => k === d.def) ? d.def : list[0][0]; return h("button", { title: d.n, "data-type": t, onclick: () => place(flat, key) }, picture(key, l.connectors[key]), h("small", {}, d.s)); })));
   }
   return out;
 }
@@ -46,10 +47,10 @@ export function picked(flat: Flat): Child[] {
   const kind = (c: Cutout) => c.name ?? (c.type === "d" ? (fixed ? "Freies Loch" : "D-Loch") : c.type === "rund" ? "Rundes Loch" : "Eckiger Ausschnitt");
   out.push(h("h2", {}, count > 1 ? `${count} Elemente ausgewählt` : cuts[0] ? (con ? title(con) : kind(cuts[0])) : "Text"));
   if (cons && con && plugs.length === cuts.length && !texts.length) {
-    const types = Object.entries(cons.types).filter(([t]) => t !== "open" && byType(cons, t, fixed).length), swap = (k: string) => { const s = socket(k, cons.connectors[k]); set((o) => { const { cut, ...full } = o, { mount, ...front } = full, c = cons.connectors[k].mount ? front : full; return fixed ? { ...c, con: k, name: s.name } : { ...c, ...s }; }); };
-    out.push(choice("Steckertyp", "con-type", types.map(([t, d]) => [t, d.n]), con.type, (t) => { const l = byType(cons, t, fixed), d = cons.types[t].def; swap(l.some(([k]) => k === d) ? d : l[0][0]); }));
-    const same = byType(cons, con.type, fixed); if (same.length > 1) out.push(choice("Produkt", "con-art", same.map(([k, c]) => [k, title(c)]), key!, swap));
-    if (con.type !== "blank" && !con.mount) out.push(choice("Einbau", "con-mount", [["vorn", "Flansch vorn auf der Blende"], ["hinten", "Flansch hinter der Blende"]], plugs[0].mount ?? "vorn", (v) => set((c) => { const { mount, ...r } = c; return v === "hinten" ? { ...r, mount: "hinten" } : r; })));
+    const types = Object.entries(cons.types).filter(([t]) => t !== "open" && byType(cons, t, sheet, fixed ? cuts : []).length), swap = (k: string) => { const s = socket(k, cons.connectors[k]); set((o) => { const { cut, ...full } = o, { mount, ...front } = full, c = cons.connectors[k].mount ? front : full; return fixed ? { ...c, con: k, name: s.name } : { ...c, ...s }; }); };
+    out.push(choice("Steckertyp", "con-type", types.map(([t, d]) => [t, d.n]), con.type, (t) => { const l = byType(cons, t, sheet, fixed ? cuts : []), d = cons.types[t].def; swap(l.some(([k]) => k === d) ? d : l[0][0]); }));
+    const same = byType(cons, con.type, sheet, fixed ? cuts : []); if (same.length > 1) out.push(choice("Produkt", "con-art", same.map(([k, c]) => [k, title(c)]), key!, swap));
+    if (con.type !== "blank" && !con.mount && !(sheet.ok && cuts.some((c) => c.type !== "d"))) out.push(choice("Einbau", "con-mount", [["vorn", "Flansch vorn auf der Blende"], ["hinten", "Flansch hinter der Blende"]], plugs[0].mount ?? "vorn", (v) => set((c) => { const { mount, ...r } = c; return v === "hinten" ? { ...r, mount: "hinten" } : r; })));
   }
   if (cuts.length && !texts.length) out.push(h("div", { className: "choice" }, h("label", {}, "Beschriftung", h("input", { value: one ? cuts[0].label : "", "data-key": "Beschriftung", placeholder: count > 1 ? "für alle, # zählt hoch, z. B. Mic #" : "z. B. Mic 1", onchange: (e: Event) => {
     const v = (e.target as HTMLInputElement).value.trim(); later(() => { let n = 0; const order = [...cuts].sort((a, b) => a.y - b.y || a.x - b.x), text = new Map(order.map((c) => [c, v.replaceAll("#", () => String(n + 1)) + (n++, "")])); set((c) => ({ ...c, label: text.get(c)! })); });

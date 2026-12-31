@@ -55,7 +55,7 @@ function rackSize(a: Article): (number | null | undefined)[] {
   return a.kind !== "device19" && a.kind !== "device" || !r ? [] : r.mount === "rack" ? [482.6, r.units ? Math.round(r.units * 444.5 - 8) / 10 : null, r.depth] : [r.width ?? part, r.height ?? (part ? 41 : null), r.depth];
 }
 
-const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}) }) as Joint;
+const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, drive }: NonNullable<Article["motion"]>[number]) => ({ id, name, type, ...(parent ? { parent } : {}), origin, axis, min, max, ...(step ? { step } : {}), ...(zero ? { zero } : {}), ...(drive ? { drive } : {}) }) as Joint;
 /** Scheinwerfer: Lichtdaten und Gelenke aus dem Feld `beam`. Ohne die Gelenke `drehung` und `neigung` bleibt er ein Teil ohne Licht */
 function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
   const b = a.beam, find = (id?: string) => { const j = a.motion?.find((x) => x.id === id); return j && joint(j); }, pan = find("drehung"), tilt = find("neigung"); if (!b || !pan || !tilt) return null;

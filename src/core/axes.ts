@@ -14,8 +14,18 @@ const v = (a: Vec3) => new Vector3(...a);
 const matrix = (i: Pose) => new Matrix4().compose(v(i.pos), new Quaternion(...i.rot), new Vector3(1, 1, 1));
 const side = (dir: Vector3) => (Math.abs(dir.y) > 0.9 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)).addScaledVector(dir, -(Math.abs(dir.y) > 0.9 ? dir.z : dir.y)).normalize();
 
-/** Alle Achsen, an denen man das Teil selbst oder das, woran es sitzt, verstellen kann */
+/** Achsen des Teils und der fest damit verbundenen in höchstens zwei Schritten: An der Box lassen sich Bügel, Schwenken und Stativhöhe einstellen. Werden es zu viele, bleiben die eigenen */
 export function axesOf(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Axis[] {
+  const own = near(id, items, parts, all), out = [...own], seen = new Set([id]), firm = new Set(items.flatMap((i) => i.links ? [i.id, ...i.links.map((l) => l.to)] : [])); if (!firm.has(id)) return own;
+  const joined = all.filter((m) => firm.has(m.a.item) && firm.has(m.b.item) && linked(items, m));
+  for (let step = [id], n = 0; n < 2; n++) {
+    step = joined.flatMap((m) => (step.includes(m.a.item) ? [m.b.item] : step.includes(m.b.item) ? [m.a.item] : [])).filter((x) => !seen.has(x) && !!seen.add(x));
+    for (const x of step) for (const a of near(x, items, parts, all)) if (!out.some((b) => b.key === a.key || (a.kind === "turn" && b.kind !== "slide" && Math.abs(b.dir.dot(a.dir)) > 0.999 && b.at.clone().sub(a.at).cross(a.dir).length() < 2))) out.push(a);
+  }
+  return out.length > 5 ? own : out;
+}
+/** Achsen am Teil selbst und dort, wo es sitzt */
+function near(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Axis[] {
   const out: Axis[] = [], byId = new Map(items.map((i) => [i.id, i])), me = byId.get(id); if (!me) return out;
   const built = (i: Item, only?: string) => {
     const part = parts[i.part], m = matrix(i);
@@ -23,7 +33,7 @@ export function axesOf(id: string, items: Item[], parts: Parts, all = mates(item
       const last = c.joints.at(-1)!, ids = new Set(c.joints.map((j) => j.id)); if (only !== undefined && !under(part, only, ids)) continue;
       const base = m.clone().multiply(partMatrix(part, i, c.joints[0].parent)), dir = v(c.joints[0].axis).transformDirection(base), at = v(c.joints[0].origin).applyMatrix4(base), value = valueOf(c, i);
       if (c.type === "slide") { const d = worldDocks([i], parts).find((x) => x.dock.part && under(part, x.dock.part, ids)); if (d) at.copy(d.at); else { const { min, max } = extent(part), a = v(last.axis), far = Math.max(...[0, 1].map((k) => v(k ? max : min).dot(a))); at.addScaledVector(dir, far - v(last.origin).dot(a) + value); } }
-      out.push({ key: `${i.id}/${c.id}`, item: i.id, name: c.name, kind: c.type, at, dir, zeroDir: side(dir), value, min: c.min, max: c.max, step: c.step, zero: c.zero, endless: c.endless, control: c });
+      if (!out.some((x) => x.key === `${i.id}/${c.id}`)) out.push({ key: `${i.id}/${c.id}`, item: i.id, name: c.name, kind: c.type, at, dir, zeroDir: side(dir), value, min: c.min, max: c.max, step: c.step, zero: c.zero, endless: c.endless, control: c });
     }
   };
   built(me);

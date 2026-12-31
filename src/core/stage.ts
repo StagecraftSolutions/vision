@@ -132,11 +132,11 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
       put("dbtechnologies_vio_x206", new Vector3(...from).sub(new Vector3(...to)).applyQuaternion(q).add(p).toArray(), { ...tops, rot: round(q) });
     }
   }
-  // Demo neben der Bühne: links X206 im Schwenkbügel, rechts X205 auf dem Boxenadapter, beide auf einem ausgezogenen Stativ und fest verbunden
-  for (const [s, mount, box] of [[-1, "dbtechnologies_vb_2x6", "dbtechnologies_vio_x206"], [1, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as const) {
-    const stand = part("km_21436"), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } }, from = items.length;
-    put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, 360) });
-    for (const id of [mount, box]) { const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }; put(id, [0, 0, 0], { ...beside, ...attach(next, last, [last], parts) }); }
+  // Demo neben der Bühne: links X206 im Schwenkbügel mit TV-Zapfen im Lampenstativ, rechts X205 mit Boxenadapter auf dem Boxenstativ, ausgezogen und fest verbunden
+  for (const [s, foot, up, ...rest] of [[-1, "manfrotto_126bsu", 500, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
+    const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } }, from = items.length;
+    put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, up) });
+    for (const id of rest) { const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }; put(id, [0, 0, 0], { ...beside, ...attach(next, last, [last], parts) }); }
     const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
   }
   return {

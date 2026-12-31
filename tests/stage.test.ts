@@ -19,7 +19,7 @@ function box(p: Plan, i: Item) {
 
 for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000, 8, 2, 4], ["l", 24, 35, 8000, 6000, 12, 4, 6]] as const) {
   test(`Vorlage ${s.toUpperCase()}: Stückzahlen und Umschalten der Beschallung`, () => {
-    const p = load(s), beside = count(p); assert.deepEqual([beside.km_21436, beside.dbtechnologies_vio_x206, beside.dbtechnologies_vio_x205], [2, 1, 1]);
+    const p = load(s), beside = count(p); assert.deepEqual([beside.km_21436, beside.dbtechnologies_vio_x206, beside.dbtechnologies_vio_x205], [1, 1, 1]);
     p.choices!.find((c) => c.id === "stativ")!.active = 1; const n = count(p);
     assert.equal(n.km_21436, undefined); assert.equal(n.nivtec_podest_200x100, decks); assert.equal(feet(activeItems(p), p.parts).length, legs);
     assert.equal(n.form_azor_s2, 4); assert.equal(n.form_mac_aura, 5); assert.equal(n.dbtechnologies_vio_s118r, subs);

@@ -6,7 +6,7 @@ import { copies } from "../src/core/build.ts";
 import { controls, setValue, valueOf } from "../src/core/joints.ts";
 import { EXAMPLES } from "../src/core/parts.ts";
 import { activeItems, emptyPlan, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
-import { mates } from "../src/core/snap.ts";
+import { attach, freeDocks, mates } from "../src/core/snap.ts";
 
 const T = "beispiel_traverse_3000";
 /** Vereinfachter Lift mit zwei Auszügen, die zusammen fahren, oben ein Zapfen; dazu ein Kasten mit runder Aufnahme unten */
@@ -30,12 +30,33 @@ test("Lift ausfahren: Was oben sitzt, fährt mit, der Lift bleibt stehen", () =>
 test("Der Auszug lässt sich auch an dem Teil verstellen, das oben sitzt", () => {
   const items = setup(); assert.ok(axesOf("b", items, P).some((a) => a.item === "l" && a.kind === "slide"));
 });
+test("Zwei Lifte an einer Last fahren gemeinsam, die Last bleibt gerade", () => {
+  const beam = { ...box, id: "balken", size: [3000, 100, 100], docks: [-1200, 1200].map((x) => ({ ...box.docks[0], id: `d${x}`, origin: [x, 0, 0] })) } as Part, parts = { ...P, balken: beam };
+  const items = [it("l", "lift", [-1200, 0, 0]), it("r", "lift", [1200, 0, 0]), it("b", "balken", [0, 1000, 0])], axis = axesOf("l", items, parts).find((a) => a.kind === "slide")!, after = apply(items, setAxis(axis, 400, items, parts)) as Item[];
+  assert.deepEqual(after.map((i) => i.pos[1]), [0, 0, 1400]); assert.equal(valueOf(controls(lift)[0], after[1]), 400); assert.equal(mates(after, parts).length, 2);
+});
+test("Gabellift: Die Traverse landet mittig auf den Gabeln, hat einen Regler und fährt mit", () => {
+  const fork = { ...lift, id: "gabel", docks: [], clamp: "tube-50", clamps: [-155, 155].map((x) => ({ id: `g${x}`, system: "tube-50", part: "b", origin: [x, 1000, 400], along: [1, 0, 0] })) } as unknown as Part, parts = { ...P, gabel: fork };
+  const l = it("l", "gabel", [500, 0, 0]), t = it("t", T, [0, 0, 0]); Object.assign(t, attach(t, l, [l], parts)); assert.ok(Math.abs(t.pos[0] - 500) <= 100 && t.pos[1] > 1000, String(t.pos));
+  const items = [l, t], axes = axesOf("t", items, parts).filter((a) => a.kind === "slide"); assert.equal(axes.length, 1);
+  assert.equal((apply(items, setAxis(axes[0], 600, items, parts)) as Item[])[1].pos[1], t.pos[1] + 600);
+});
 test("Runde Verbindung: Die Box dreht auf dem Stativ, auch fest verbunden und von beiden Seiten aus", () => {
   const items = setup(); link(items, mates(items, P)[0], true);
   for (const id of ["b", "l"]) {
     const axis = axesOf(id, items, P).find((a) => a.kind === "turn")!, after = apply(items, setAxis(axis, 90, items, P));
     assert.deepEqual(after[0].rot, [0, 0, 0, 1], "der Lift steht am Boden"); assert.ok(Math.abs(Math.abs(after[1].rot[1]) - Math.SQRT1_2) < 1e-4); assert.equal(mates(after, P).length, 1);
   }
+});
+test("Box im Bügel auf dem Stativ: An der Box gehen Neigung, Schwenken und Höhe, fest verbunden bleibt alles", () => {
+  const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p).filter((i) => i.option?.choice === "stativ" && i.pos[0] < 0), box = items.find((i) => i.part === "dbtechnologies_vio_x206")!, axes = axesOf(box.id, items, p.parts);
+  assert.deepEqual(axes.map((a) => a.kind).sort(), ["hinge", "hinge", "slide"]);
+  for (const a of axes) { const after = apply(items, setAxis(a, a.value + 20, items, p.parts)) as Item[]; assert.equal(mates(after, p.parts).length, mates(items, p.parts).length, a.name); assert.notDeepEqual([after.find((i) => i.id === box.id)!.pos, after.find((i) => i.id === box.id)!.rot], [box.pos, box.rot], a.name); assert.deepEqual(after.find((i) => i.part === "manfrotto_126bsu")!.rot, [0, 0, 0, 1]); }
+});
+test("Zapfen und Gewinde gehen nur ineinander, zwei Aufnahmen an einer Stelle sind zusammen belegt", () => {
+  const p = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(p), stand = items.find((i) => i.part === "manfrotto_126bsu")!;
+  assert.equal(freeDocks(items, p.parts).filter((d) => d.item === stand.id).length, 0); assert.equal(freeDocks([stand], p.parts).length, 2);
+  const two = [it("a", "box", [0, 0, 0]), it("b", "box", [0, 0, 0], { rot: [1, 0, 0, 0] })]; assert.equal(mates(two, P).length, 0, "Hülse auf Hülse");
 });
 test("Fest verbunden: gemeinsam bewegt, gespeichert, kopiert und beim Löschen aufgeräumt", () => {
   const items = [it("a", T, [0, 0, 0]), it("b", T, [3000, 0, 0]), it("c", T, [6000, 0, 0])], [m] = mates(items, P).filter((x) => [x.a.item, x.b.item].includes("a"));

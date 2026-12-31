@@ -33,13 +33,17 @@ export function worldDocks(items: Item[], parts: Parts): World[] {
 }
 
 /** Gleiches System, aber nicht Stecker auf Stecker */
-const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender === "m" && b.gender === "m");
+/** Rohre, Zapfen und Gewinde gehen nur ineinander, Traversenhülsen auch mit Konusverbinder aneinander */
+const PLUG = /^(stand|tv|thread-)/;
+const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender && a.gender === b.gender && (a.gender === "m" || PLUG.test(a.system)));
 const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < (a.dock.system === "hang" ? -0.5 : -0.99);   // ein hängender Flugrahmen neigt sich nach seinem Schwerpunkt
 
 /** Verbindungspunkte, an denen noch nichts sitzt */
 export function freeDocks(items: Item[], parts: Parts): World[] {
   const all = worldDocks(items, parts);
-  return all.filter((a) => !all.some((b) => b.item !== a.item && near(a, b)));
+  const taken = all.filter((a) => all.some((b) => b.item !== a.item && near(a, b)));
+  // Zwei Aufnahmen an derselben Stelle, etwa Hülse 28 mm und Zapfen 16 mm: belegt ist dann beides
+  return all.filter((a) => !taken.some((b) => b === a || (b.item === a.item && b.at.distanceToSquared(a.at) < 4 && b.axis.dot(a.axis) > 0.99)));
 }
 
 /** Drehung, die Punkt `m` passend vor Punkt `t` bringt; bei mehreren Drehlagen die mit dem kleinsten Winkel */
@@ -206,7 +210,12 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
 
 /** Setzt ein neues Teil an den ersten passenden freien Punkt von `at` */
 export function attach(item: Item, at: Item, all: Item[], parts: Parts): Pose | null {
-  const mine = worldDocks([item], parts);
+  const mine = worldDocks([item], parts), forks = clampsOf(parts[at.part], at);
+  if (forks.length && forks.every((c) => slides(parts[at.part], c.part)) && parts[item.part].rails.length) {   // Traverse mittig auf die Gabeln
+    const c = new Vector3(); for (const f of forks) c.add(new Vector3(...f.origin)); c.divideScalar(forks.length).applyQuaternion(new Quaternion(...at.rot)).add(new Vector3(...at.pos));
+    const start: Item = { ...item, pos: [c.x, c.y + parts[item.part].size[1] / 2, c.z], rot: at.rot };
+    const pose = findSnap([start], [at], parts, { reach: 300 })?.poses.get(item.id); if (pose) return pose;
+  }
   for (const t of freeDocks(all, parts).filter((d) => d.item === at.id)) {
     const fits = mine.filter((m) => fit(m.dock, t.dock)).map((m) => { const r = turnTo(m, t); return { m, r, a: angle(r) }; }).sort((a, b) => a.a - b.a)[0];
     if (!fits) continue;

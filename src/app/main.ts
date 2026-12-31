@@ -5,7 +5,7 @@ import { build, component, partOf, type Make } from "../core/make.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
-import { hitchOf } from "../core/joints.ts";
+import { hitchOf, slides } from "../core/joints.ts";
 import { adjust, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
@@ -148,7 +148,7 @@ function place(part: Part, near: (string | undefined)[]): Item {
   const c = viewer.center(), busy = (x: number) => activeItems(plan).some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
   let x = Math.round(c[0] / 500) * 500; while (busy(x)) x += 500;
   // Lampen starten über der Bühne, damit man sie an eine Traverse ziehen kann
-  item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : -extent(part).min[1], z];
+  item.pos = [x, part.origin === "top" ? deckHeight : part.clamp && !part.clamps?.every((c) => slides(part, c.part)) ? 2500 : -extent(part).min[1], z];
   return item;
 }
 let said = 0;
@@ -216,7 +216,7 @@ function stance(one: Item, part: Part): Child[] {
   }
   const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts);
   if (axes.length) out.push(h("h2", {}, "Bewegen"));
-  for (const a of axes) out.push(slider(ctx, a.item === one.id ? a.name : `${a.name}, ${nameOf(a.item)}`, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); }));
+  for (const a of axes) out.push(slider(ctx, a.item === one.id || a.kind === "turn" ? a.name : `${a.name}, ${nameOf(a.item)}`, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); }));
   const hung = hungBy(one.id, all, plan.parts);
   if (hung) {
     const frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], over = frame.loadKg && hung.kg > frame.loadKg, n = hung.ids.size - 1;

@@ -115,3 +115,11 @@ und zurückschreibt.
   StageCraft. Sets, Mengen und Preise gibt es nur dort.
 - Ohne StageCraft (allgemeine Vision-Seite): Vision arbeitet mit dem lokalen Ordner.
 - Dazwischen gibt es bewussten Import und Export, keinen laufenden Sync. StageCraft greift nicht auf den Ordner zu.
+
+## Spiegeln und Vervielfältigen (`src/core/twin.ts`)
+- **Spiegeln** legt ein zweites Exemplar spiegelbildlich an, die Ebene ist zuerst die Raummitte. **Vervielfältigen** legt eine Reihe mit Abstand und Anzahl an.
+- Alle Exemplare werden gemeinsam bearbeitet: verschieben, verstellen, ansetzen, löschen, Farbe. Welches man anfasst, ist egal.
+- **Einzeln bearbeiten** löst ein Exemplar heraus, **Verbund lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
+- Bewegt man alle zusammen, wandern Spiegelebene und Reihe mit. Ein Teil gehört höchstens zu einem Verbund.
+- Echte Teile lassen sich nicht umstülpen. Vision dreht sie so, dass ihre Anschlüsse spiegelbildlich liegen, ein Knebel kann auf der anderen Seite sitzen.
+- Im Plan: `Plan.twins` (Ebene oder Abstand) und `Item.twin` (Verbund, Nummer, Vorbild). `edit()` in `main.ts` ruft nach jeder Änderung `settle` auf.

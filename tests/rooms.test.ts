@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { insert, outdated, update } from "../src/core/build.ts";
+import { multiply, settle, twinCount } from "../src/core/twin.ts";
 import { guide } from "../src/core/guide.ts";
 import { component, partOf } from "../src/core/make.ts";
 import type { Connectors } from "../src/core/panel.ts";
@@ -32,4 +34,11 @@ test("Bauanleitung: bohren, einsetzen, einbauen von unten, prüfen", () => {
   const panel = phase("Blenden vorbereiten").find((s) => s.title.startsWith("Steckerfeld bestücken"))!; assert.match(panel.text!, /Loch 1 auf Ø 29 mm.*Von hinten einsetzen: Nummer 2\..*Ohne Stecker: Loch 3/); assert.ok(panel.care);
   assert.match(phase("Gehäuse vorbereiten")[0].text!, /einbauen und auf 400 mm/); assert.deepEqual(phase("Einbauen").map((s) => s.list!.map((t) => t.split(":")[0])), [["HE 4", "HE 1"], ["HE 3"]]);
   assert.equal(phase("Prüfen")[0].list!.length, 3); assert.equal(guide(venue(), []), null);
+});
+test("Vervielfältigtes Rack: Fertiges gilt an allen Exemplaren, jedes behält seine Teile genau einmal", () => {
+  const doc: Plan = { ...venue(), level: "baugruppe", kind: "rack", updated: "2026-01-01" }; doc.items = [thing(kasten, [0, 0, 0]), thing(kasten, [0, 400, 0])];
+  const p = venue(); insert(p, doc, [0, 0, 0]); const r = multiply(p, p.items.map((i) => i.id), { mirror: false, at: [0, 0, 0], by: [2000, 0, 0] }, 3); assert.ok("of" in r); assert.equal(p.items.length, 6);
+  const next: Plan = { ...structuredClone(doc), updated: "2026-01-02" }; next.items.splice(1, 1, thing(kasten, [0, 800, 0]), thing(kasten, [0, 1200, 0]));
+  const before = structuredClone(p.items); update(p, next); settle(p, before, []); assert.equal(outdated(p, [next]).length, 0);
+  assert.deepEqual(p.items.map((i) => i.pos.join()).sort(), [0, 2000, 4000].flatMap((x) => [0, 800, 1200].map((y) => `${x},${y},0`)).sort()); assert.equal(twinCount(p, r.of), 3); assert.equal(new Set(p.items.map((i) => i.asm!.id)).size, 3);
 });

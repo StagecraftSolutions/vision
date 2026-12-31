@@ -67,7 +67,7 @@ export interface Kit { kind: string; he: number; dw?: string; shelf?: string }
 export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
 
 /** Traglast an Anschlüssen (Library docs/traglasten.md). `kg` null: kein Wert bekannt. `curve`: Last nach Höhe oder Ausladung, zwischen zwei Punkten ist nichts belegt */
-export interface Rated { at: string[]; use: "top" | "hang" | "any"; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] }; note?: string }
+export interface Rated { at: string[]; use: "top" | "hang" | "any"; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] } | { by: "joint"; joint: string; points: [number, number][] }; note?: string }
 
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
@@ -149,12 +149,16 @@ export interface Item {
   option?: { choice: string; value: number };
   /** Teile mit derselben Kennung bilden eine Gruppe, nur in diesem Plan */
   group?: string;
+  /** Exemplar einer Vervielfältigung (`Plan.twins`): Nummer und Kennung des Vorbilds */
+  twin?: { of: string; n: number; src: string };
   /** Gesperrt: kein Verschieben, Drehen, Verstellen oder Löschen */
   locked?: true;
 }
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
 
+/** Vervielfältigung: gespiegelt an der Ebene durch `at` mit der Richtung `by`, oder eine Reihe mit dem Abstand `by` */
+export interface Twin { mirror: boolean; at: Vec3; by: Vec3 }
 export interface Plan {
   format: "stagecraft-vision";
   version: 1;
@@ -174,6 +178,7 @@ export interface Plan {
   items: Item[];
   parts: Record<string, Part>;
   choices?: Choice[];
+  twins?: Record<string, Twin>;
   /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
   look?: Look;
   /** Aus der Rack-Manufaktur übernommen */
@@ -228,6 +233,8 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
+  if (p.items.some((i) => i.twin !== undefined && !(Object.hasOwn(p.twins ?? {}, i.twin.of) && Number.isInteger(i.twin.n) && typeof i.twin.src === "string"))) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.imported !== undefined && ![p.imported?.app, p.imported?.id, p.imported?.updated, p.imported?.at].every((x) => typeof x === "string")) throw new Error("Der Plan enthält eine unlesbare Herkunft.");

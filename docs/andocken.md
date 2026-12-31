@@ -33,7 +33,8 @@ Koordinaten wie in `docs/bewegung.md` der Library: mm, x nach rechts, y nach obe
   greift ein Ende allein.
 - **Schlingen** (`hitches`, zum Beispiel Steelflex) haben mehrere Anschlagarten mit eigenen Rohren und Lastpunkten. Gewählt wird rechts,
   gespeichert in `item.hitch`. Was an der Schlinge hängt, geht beim Wechsel mit, ebenso beim Neigen eines Schwenkbügels.
-- `motion` gilt bisher für Teile mit Klammern, Schieben und Drehen. Kugelgelenke, Schwanenhälse und Ketten folgen.
+- `motion` gilt für alle Teile, die nur schieben und drehen, auch mit Ketten (`strands`). Kugelgelenke und Schwanenhälse folgen.
+- Fest verbinden und Achsen verstellen: [verbindungen.md](verbindungen.md)
 - Lampen haben `clamp` statt `dock`: Sie hängen an der gewünschten Stelle am Rohr und behalten ihre Drehung.
 
 Code: `src/core/snap.ts`, `src/core/joints.ts`, Prüfungen: `tests/core.test.ts`.

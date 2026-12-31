@@ -10,6 +10,8 @@ Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan un
 - Vision öffnet beim ersten Start die Bühne L als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
   wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
 - Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
+  Die Elemente hängen an ihren Punkten mit 1, 2, 3 und dann 4° Winkel, das Loch am Flugrahmen ist so gewählt, dass er fast waagerecht hängt.
+- Neben der Bühne stehen als Demo VIO X206 (Schwenkbügel, TV-Zapfen, Manfrotto 126 BSU) und VIO X205 (Boxenadapter, K&M 21436), abschaltbar unter `choices`, `stativ`.
 - Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.
@@ -35,6 +37,7 @@ Geländer rasten in Vision an den Öffnungen ein (`oeffnung-nivtec`). Bolzen, Ad
 | `choices` | umschaltbare Varianten: `id`, `name`, `options`, `active` |
 | `item.option` | `{ choice, value }`: Das Objekt zählt nur in dieser Variante, auch in Materialliste und Einrasten |
 | `item.joints`, `item.hitch` | Stellung beweglicher Teile und Anschlagart, siehe [andocken.md](andocken.md) |
+| `item.links` | feste Verbindungen, siehe [verbindungen.md](verbindungen.md) |
 | `item.finish` | `schwarz` für Traversen, Aussteifungen und Geländer |
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
 | `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |

@@ -38,6 +38,8 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
 .turn { display: flex; gap: 6px; margin-top: 4px } .turn input:not([type=range], [type=checkbox]) { width: 64px } .turn button { flex: 1; padding: 5px 8px; font-size: 13px }
+#ask { position: absolute; z-index: 2; left: 50%; bottom: 68px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #ask[hidden] { display: none }
+#joins li { align-items: center } #joins button { font-size: 13px } #joins .link { padding: 2px 0; border: 0; text-align: left } #joins button.on { background: var(--sc-accent-soft); border-color: var(--sc-accent); color: var(--sc-accent) }
 #menu { position: fixed; z-index: 5; min-width: 250px; padding: 4px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #menu[hidden] { display: none }
 #menu button { display: flex; justify-content: space-between; align-items: center; gap: 24px; width: 100%; padding: 6px 10px; border: 0; text-align: left } #menu small { color: var(--sc-faint); font-size: 12px } #menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--sc-line) }
 #hint { width: max-content; max-width: calc(100% - 24px); text-align: center }

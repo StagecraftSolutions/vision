@@ -19,8 +19,9 @@ function box(p: Plan, i: Item) {
 
 for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000, 8, 2, 4], ["l", 24, 35, 8000, 6000, 12, 4, 6]] as const) {
   test(`Vorlage ${s.toUpperCase()}: Stückzahlen und Umschalten der Beschallung`, () => {
-    const p = load(s), n = count(p);
-    assert.equal(n.nivtec_podest_200x100, decks); assert.equal(feet(activeItems(p), p.parts).length, legs);
+    const p = load(s), beside = count(p); assert.deepEqual([beside.km_21436, beside.dbtechnologies_vio_x206, beside.dbtechnologies_vio_x205], [1, 1, 1]);
+    p.choices!.find((c) => c.id === "stativ")!.active = 1; const n = count(p);
+    assert.equal(n.km_21436, undefined); assert.equal(n.nivtec_podest_200x100, decks); assert.equal(feet(activeItems(p), p.parts).length, legs);
     assert.equal(n.form_azor_s2, 4); assert.equal(n.form_mac_aura, 5); assert.equal(n.dbtechnologies_vio_s118r, subs);
     assert.equal(n.dbtechnologies_vio_l208, line); assert.equal(n.dbtechnologies_vio_x206, undefined);
     p.choices![0].active = 1; const m = count(p);
@@ -46,8 +47,8 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
       const p = load(s); p.choices![0].active = active;
       const on = activeItems(p), solid = on.filter((i) => /^form_(azor|mac|wash|spot|blinder)|arri_650|dbtechnologies|gelaender_|treppe|nivtec_podest|hofkon_290_4_(\d|xhd)/.test(i.part)), b = solid.map((i) => ({ i, ...box(p, i) }));
       for (const x of b) for (const y of b) {
-        if (x.i.id >= y.i.id || (x.i.part === y.i.part && x.i.part.startsWith("dbtechnologies_vio_l208")) || ["hofkon", "nivtec_gelaender_"].some((k) => x.i.part.startsWith(k) && y.i.part.startsWith(k))) continue;
-        if ([x, y].some((k) => k.i.part.includes("vb_2x6")) && Math.hypot(x.i.pos[0] - y.i.pos[0], x.i.pos[2] - y.i.pos[2]) < 5) continue;   // Topteil sitzt im eigenen Bügel
+        if (x.i.id >= y.i.id || [x, y].every((k) => /dbtechnologies_(vio_l|drk_)208/.test(k.i.part)) || ["hofkon", "nivtec_gelaender_"].some((k) => x.i.part.startsWith(k) && y.i.part.startsWith(k))) continue;
+        if ([x, y].some((k) => /vb_2x6|sa_viox205/.test(k.i.part)) && Math.hypot(x.i.pos[0] - y.i.pos[0], x.i.pos[2] - y.i.pos[2]) < 90) continue;   // Topteil sitzt im eigenen Bügel
         const lamp = (i: Item) => p.parts[i.part].clamp, hang = (lamp(x.i) && y.i.part.startsWith("hofkon")) || (lamp(y.i) && x.i.part.startsWith("hofkon"));
         // Hängendes ragt oben bis zum Rohr in die Traverse, die Haken der Treppe greifen unter die Bühnenkante
         assert.ok([0, 1, 2].some((k) => Math.min(x.max[k], y.max[k]) - Math.max(x.min[k], y.min[k]) < (k === 1 && hang ? 62 : x.i.part.includes("treppe") || y.i.part.includes("treppe") ? 10 : 1)), `${x.i.part} ${x.i.pos} in ${y.i.part} ${y.i.pos}`);

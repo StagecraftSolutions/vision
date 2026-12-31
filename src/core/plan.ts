@@ -42,8 +42,8 @@ export interface Part {
   rails: Rail[];
   /** Klammer: hängt an Rohre dieses Systems. Ursprung des Teils = Mitte des Rohrs */
   clamp?: string;
-  /** Modell aus der Library (Dateiname) oder eingebaute Form */
-  model?: { file: string } | { shape: Shape; arms?: Vec3[] };
+  /** Modell aus der Library (Dateiname), eingebaute Form oder Gehäuse nach Maß mit der Frontansicht aus der Library */
+  model?: { file: string } | { shape: Shape; arms?: Vec3[] } | { view: string; silver?: boolean };
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */

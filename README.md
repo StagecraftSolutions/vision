@@ -13,7 +13,9 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
 
 ## Bedienung
 
-- Teil links anklicken setzt es in den Plan. Ist ein passendes Teil ausgewählt, rastet das neue gleich daran ein.
+- **Teil hinzufügen** (Taste A) öffnet die Auswahl mit den Ordnern der Library, Suche, Vorschaubild und Menge. Mehrere Teile
+  kommen auf einmal in den Plan. Ist ein passendes Teil ausgewählt, rastet das neue gleich daran ein.
+- Unter **Schon im Plan** setzt ein Klick noch eins vom selben Teil dazu.
 - In den Ansichten **Oben**, **Vorn** und **Seite** (Tasten 1 bis 4) rasten gezogene Teile an freien Verbindungspunkten ein.
   Alt setzt das aus.
 - R dreht, D kopiert, Entf löscht, F zeigt alles, Pfeile schieben. Doppelklick wählt alles Verbundene.

@@ -1,11 +1,12 @@
 // Fenster „Aus der Rack-Manufaktur“: Dateien oder einen Projektordner lesen, Racks auswählen und übernehmen. Gelesen wird nur, geschrieben nie.
 import { caseText, fromRack, keyOf, rackProjects, stateOf, titleOf, type RackProject } from "../core/rackfile.ts";
+import type { Connectors } from "../core/panel.ts";
 import type { Part, Plan } from "../core/plan.ts";
 import type { Key } from "../core/rackfile.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface ImportCtx { parts: Map<string, Part>; keys: Map<string, Key>; docs(): Plan[]; show(...kids: Child[]): void; take(docs: Plan[]): Promise<void> }
-const LABEL = { neu: "neu", da: "schon übernommen", neuer: "neuere Fassung", beides: "neuere Fassung, in Vision geändert" };
+export interface ImportCtx { parts: Map<string, Part>; keys: Map<string, Key>; connectors(): Promise<Connectors>; docs(): Plan[]; show(...kids: Child[]): void; take(docs: Plan[]): Promise<void> }
+const LABEL = { neu: "neu", da: "schon übernommen", neuer: "neuere Fassung", mehr: "jetzt mit Steckern und Texten", beides: "neuere Fassung, in Vision geändert" };
 
 /** Alle JSON-Dateien eines Ordners und seiner Unterordner */
 async function walk(dir: FileSystemDirectoryHandle, deep = 3): Promise<File[]> {
@@ -33,10 +34,10 @@ export function rackImport(ctx: ImportCtx, first?: File[]): void {
       // Dasselbe Projekt in mehreren Dateien: die neueste Fassung zählt
       for (const p of all) { const k = keyOf(p), old = found.get(k); if (!old || String(p.updated ?? "") > String(old.updated ?? "")) found.set(k, p); }
     }
-    const docs = ctx.docs(), broken: string[] = [], rows = [...found.values()].flatMap((p) => { try { return [{ p, doc: fromRack(p, ctx.parts, ctx.keys), ...now(p, docs) }]; } catch { broken.push(titleOf(p)); return []; } }).sort((a, b) => a.doc.name.localeCompare(b.doc.name, "de", { numeric: true }));
+    const cons = await ctx.connectors().catch(() => null), docs = ctx.docs(), broken: string[] = [], rows = [...found.values()].flatMap((p) => { try { return [{ p, doc: fromRack(p, ctx.parts, ctx.keys, cons), ...now(p, docs) }]; } catch { broken.push(titleOf(p)); return []; } }).sort((a, b) => a.doc.name.localeCompare(b.doc.name, "de", { numeric: true }));
     if (!rows.length && !broken.length) { start(list.length ? "Darin ist kein Projekt der Rack-Manufaktur." : "Darin liegen keine Projektdateien."); return; }
     const on = new Set(rows.filter((r) => r.state !== "da")), go = h("button", { className: "main", id: "rm-go" }), tell = () => { go.textContent = on.size === 1 ? "1 Rack übernehmen" : `${on.size} Racks übernehmen`; go.disabled = !on.size; };
-    go.onclick = async () => { go.disabled = true; try { await ctx.take([...on].map((r) => (r.state === "neuer" ? { ...r.doc, id: r.old!.id } : r.state === "neu" ? r.doc : { ...r.doc, name: `${r.doc.name} (aus Rack-Manufaktur)` }))); } catch (e) { start(`Übernehmen ist fehlgeschlagen: ${(e as Error).message}`); } };
+    go.onclick = async () => { go.disabled = true; try { await ctx.take([...on].map((r) => (r.state === "neuer" || r.state === "mehr" ? { ...r.doc, id: r.old!.id } : r.state === "neu" ? r.doc : { ...r.doc, name: `${r.doc.name} (aus Rack-Manufaktur)` }))); } catch (e) { start(`Übernehmen ist fehlgeschlagen: ${(e as Error).message}`); } };
     tell();
     start(broken.length ? `Nicht lesbar: ${broken.join(", ")}.` : "", h("ul", { id: "rm-list" }, ...rows.map((r) => h("li", {}, h("label", {}, h("input", { type: "checkbox", checked: on.has(r), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) on.add(r); else on.delete(r); tell(); } }),
       h("span", {}, r.doc.name, " ", h("small", { className: "muted" }, `${caseText(r.doc)}, ${r.doc.items.length - 1} ${r.doc.items.length === 2 ? "Teil" : "Teile"}${r.p.updated ? `, ${new Date(r.p.updated).toLocaleDateString("de")}` : ""}`))), h("span", { className: `tag${r.state === "da" ? " da" : ""}`, title: r.state === "beides" ? "Deine Fassung in Vision bleibt, die neuere kommt als weiteres Rack dazu" : "" }, LABEL[r.state])))),

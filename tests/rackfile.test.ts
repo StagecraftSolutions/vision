@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { entries } from "../src/core/catalog.ts";
 import type { Article } from "../src/core/parts.ts";
+import type { Connectors } from "../src/core/panel.ts";
 import { readPlan, type Part, type Plan } from "../src/core/plan.ts";
 import { cargo, number, onTray, rackProblems, slots, swapCase } from "../src/core/rack.ts";
 import { fromRack, keyOf, rackKeys, rackProjects, stateOf, type RackProject } from "../src/core/rackfile.ts";
@@ -54,11 +55,23 @@ test("Alte Fassung: Liste ohne Positionen, Lücken und Wanne hinter der Blende",
   const d = read(project([{ kind: "device", dev: "amp", he: 2 }, { kind: "gap", he: 1 }, { kind: "vent", he: 1, tray: { he: 1 } }], { v: 3 }));
   assert.deepEqual(list(d).sort(), [["amp", "vorn", 1], ["tray1", "vorn", 4], ["vent1", "vorn", 4]]);
 });
+test("Stecker, Texte und Beschriftungsstreifen kommen mit, wenn die Library die Stecker kennt", () => {
+  const con = (n: string, more: object = {}) => ({ n, s: n, type: "xlr3f", fit: "d", ...more }), cons = { connectors: { xlr3f: con("XLR"), blank: con("Blindplatte", { type: "blank" }), usb: con("USB", { mount: "f" }), cee: con("CEE", { fit: "fp", fp: { w: 70, h: 70, cut: [{ t: "c", d: 54 }] } }) } } as unknown as Connectors;
+  const holes = new Map(parts).set("panel_d12tb", { ...parts.get("panel_d12tb")!, model: { holes: [12, 1] } as Part["model"] }), p = project([
+    { kind: "dpanel", variant: "d12tb", pos: 0, slots: ["xlr3f", "open", "weg", "usb", "blank"], labels: ["Mic", "", "Alt"], mounts: ["r", "r", "r", "r", "f"] }, { kind: "label", he: 1, pos: 1, cells: [["A", "1"], ["B"]], pitch: 40 },
+    { kind: "cpanel", he: 2, pos: 2, name: "Feld", cons: [{ k: "cee", x: 100, y: 44, label: "Strom" }, { k: "weg", x: 200, y: 44 }], texts: [{ s: "FOH", x: 50, y: 10, h: 6, font: "gibtsnicht", b: true, al: "l" }, { s: " " }] }]), k = rackKeys([...A, art("strip", "art:label", "panel", { mount: "rack", units: 1 }, { category: "rack/blenden" })]);
+  holes.set("strip", { ...parts.get("vent1")!, id: "strip", name: "Beschriftungsblende" });
+  const d = readPlan(JSON.stringify(fromRack(p, holes, k, cons))), [, field, strip, own] = d.items, make = d.parts[own.part].make!;
+  assert.deepEqual(field.face!.plugs!.slice(0, 5), [{ con: "xlr3f", name: "XLR", label: "Mic", mount: "hinten" }, null, null, { con: "usb", name: "USB" }, { con: "blank", name: "Blindplatte" }]);
+  assert.deepEqual([strip.face!.strip!.cells, strip.face!.strip!.pitch], [[["A", "1"], ["B", ""]], 40]);
+  assert.ok(make.kind === "blende"); assert.deepEqual(make.cutouts.map((c) => [c.type, c.con, c.label]), [["flansch", "cee", "Strom"], ["d", undefined, ""]]); assert.deepEqual(make.texts!.map((t) => [t.s, t.font, t.b, t.al]), [["FOH", "barlow", true, "l"]]);
+  assert.match(d.notes![0], /2 Stecker, 1 Beschriftung/); assert.equal(stateOf(p, [d]).state, "da");
+});
 test("Dateien erkennen, Paket lesen, neuere Fassung finden", () => {
   const p = project([]), pack = JSON.stringify({ kind: "rack-manufaktur-projekte", projects: [p, null, { foo: 1 }] });
   assert.deepEqual([rackProjects(pack).length, rackProjects(JSON.stringify(p)).length, rackProjects("{"), rackProjects("null"), rackProjects(JSON.stringify(fromRack(p, parts, keys)))], [1, 1, [], [], []]);
   const doc = fromRack(p, parts, keys), later = { ...p, updated: "2026-12-05T10:00:00Z" };
-  assert.deepEqual([stateOf(p, []).state, stateOf(p, [doc]).state, stateOf(later, [doc]).state, stateOf(later, [{ ...doc, updated: "2027-01-01T00:00:00Z" }]).state], ["neu", "da", "neuer", "beides"]);
+  assert.deepEqual([stateOf(p, []).state, stateOf(p, [doc]).state, stateOf(later, [doc]).state, stateOf(later, [{ ...doc, updated: "2027-01-01T00:00:00Z" }]).state], ["neu", "mehr", "neuer", "beides"]);
   const { id, ...bare } = p; assert.equal(keyOf(bare), keyOf(structuredClone(bare))); assert.notEqual(keyOf(bare), keyOf({ ...bare, items: [{ kind: "brush" }] }));
   assert.throws(() => readPlan(JSON.stringify({ ...doc, imported: {} })), /Herkunft/);
 });

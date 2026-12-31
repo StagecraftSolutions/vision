@@ -21,8 +21,8 @@ ausdrücklicher Freigabe.
 | 1 | Ebenen Raum, Design, Baugruppe, Komponente, jede mit eigenem Editor. Baugruppen speichern, einsetzen, per Knopf aktualisieren (#34). Rackblende mit Ausschnitten, Kasten, GLB-Datei (#35) | da |
 | 2 | Rack bauen: Gehäuse aus der Library, Einbau im HE-Raster vorn und hinten, Kollisionen in der Tiefe, Blenden, Böden, Schubladen | da |
 | 3 | Rack-Projekte aus Datei und Ordner laden (#21, #46), ohne die Originale zu ändern | da |
-| 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF | als Nächstes |
-| 5 | Verkabelung im Rack | |
+| 4 | Steckerfeld: Stecker aus der Library statt nur Ausschnitte, Texte, Ziehen mit Hilfslinien, Bohrschablone als PDF und DXF. Feste Ansicht von vorn und hinten, Beispielracks | da |
+| 5 | Verkabelung im Rack | als Nächstes |
 | 6 | Übersicht: Stückliste mit Preisen und Bezugsquellen, Bauanleitung, Beschriftungsstreifen, Anfrage | |
 | 7 | Abgleich: jede Funktion der Rack-Manufaktur ist da oder bewusst weggelassen, alte Projekte sehen gleich aus. Dann Weiterleitung und Abschaltung | nur nach Freigabe |
 
@@ -43,7 +43,28 @@ oben auf den nächsten freien Platz.
 - **Annahmen:** Steckerfelder ohne Tiefe in der Library zählen 80 mm. Bei Gehäusen ohne Zeichenmaße (Thon, eigene) sitzt die
   Öffnung mittig, vor der Schiene liegt die Hälfte der übrigen Tiefe. Gehäusegewichte fehlen in der Library, die Summe
   nennt die Zahl der Teile ohne Gewicht.
-- **Noch offen gegenüber der Rack-Manufaktur:** Deckel, Rollenbrett, Geräte in Schubladen, freie Texte auf Beschriftungsblenden.
+- **Noch offen gegenüber der Rack-Manufaktur:** Deckel, Rollenbrett, Geräte in Schubladen, die Module der SYSBOXX.
+
+## Ansichten und Beispiele
+
+- Ein Rack öffnet sich in der Ansicht „Vorn“. „Hinten“ zeigt die Rückseite, bei Geräten mit der hinteren Zeichnung aus der
+  Library. „3D“ bleibt jederzeit möglich.
+- „Baugruppen“, „Beispielracks“ enthält fertig bestückte Racks zum Ändern, zum Beispiel ein Side-Rack mit Stagebox. Sie verwenden
+  nur Geräte aus der Library und liegen in `public/vorlagen/racks.json` im Format der Rack-Manufaktur.
+
+## Rackblenden und Steckerfelder in 2D
+
+Eigene Rackblenden öffnen sich in der Ansicht „2D“. Im Rack führt „In 2D zeigen“ dorthin, „Zurück zum Rack“ wieder zurück.
+
+- **Stecker** kommen links aus der Library, mit ihrem Lochbild und ihrer Zeichnung. Dazu freie Löcher und Texte in vier Schriften.
+- **Ziehen** rastet an Nachbarn, Blendenmitte, Spiegelbild und gleichen Abständen ein. Mehrere Elemente lassen sich mit Umschalt oder
+  einem Rahmen wählen und gemeinsam verschieben und beschriften, `#` zählt dabei hoch.
+- **Fertige Steckerfelder** haben feste Löcher, dort wählt man je Loch Stecker und Beschriftung.
+- **Beschriftungsstreifen:** Felder und Zeilen mit Teilung, auf Wunsch passend zum Steckerfeld darunter, samt dessen Beschriftungen.
+- **Bohrschablone:** PDF im Maßstab 1:1 und DXF mit den Ebenen `CUT`, `PANEL` und `ENGRAVE`. Texte sind Umrisse. Vor dem Bohren
+  das Kontrollmaß im Ausdruck nachmessen.
+- **Meldungen:** Elemente übereinander, zu nah am Rand oder unter einem Stecker, Stecker zu groß für die Bauhöhe.
+- **Noch flach:** In 3D sind Stecker Bilder auf der Blende, keine plastischen Modelle.
 
 ## Projekte der Rack-Manufaktur laden
 
@@ -53,8 +74,11 @@ nur und schreibt nichts in den Ordner. „Pläne“, „Datei öffnen“ erkennt
 - **Ergebnis:** Jedes Projekt wird eine Baugruppe der Art „Rack“ mit Gehäuse, hinterer Schiene, Einbauten vorn und hinten und
   Geräten auf Wannen samt Abstand, Drehung und Stapel. Alle Fassungen des Dateiformats (1 bis 6) sind lesbar.
 - **Zuordnung:** Die Library nennt zu jedem Artikel den Schlüssel der Rack-Manufaktur (`rackmanufaktur.key`). Was sie nicht
-  kennt, steht als Kasten mit Namen und Maßen im Rack. Ein eigenes Steckerfeld wird eine eigene Rackblende mit Ausschnitten.
-- **Noch nicht zu sehen:** Stecker, Beschriftungen, Kabel, Inhalt von Schubladen, Deckel und eigene Preise. Ein Hinweis am Rack nennt
+  kennt, steht als Kasten mit Namen und Maßen im Rack. Ein eigenes Steckerfeld wird eine eigene Rackblende.
+- **Stecker und Texte** kommen mit: auf fertigen Steckerfeldern, eigenen Blenden und Beschriftungsstreifen. Kennt die Library einen
+  Stecker nicht, bleibt sein Ausschnitt. Racks aus einer früheren Übernahme ohne Stecker lassen sich noch einmal übernehmen, solange
+  sie niemand geändert hat.
+- **Noch nicht zu sehen:** Kabel, Inhalt von Schubladen, Deckel und eigene Preise. Ein Hinweis am Rack nennt
   die Anzahl. Die Angaben bleiben in `Plan.imported.data` erhalten, damit die nächsten Schritte sie verwenden können.
 - **Erneut laden:** Unveränderte Projekte sind als „schon übernommen“ markiert. Eine neuere Datei ersetzt das Rack in Vision, solange
   es dort niemand geändert hat. Sonst kommt sie als weiteres Rack dazu.
@@ -74,6 +98,8 @@ nur und schreibt nichts in den Ordner. „Pläne“, „Datei öffnen“ erkennt
 - Beim Aktualisieren gilt die Vorlage. Was am Exemplar im Design anders eingestellt ist (Licht, Farbe, Oberfläche), bleibt.
 - Baugruppen in Baugruppen gibt es noch nicht, beim Speichern gehen innere darin auf.
 - Ausschnitte messen wie das eigene Steckerfeld der Rack-Manufaktur: mm ab der linken oberen Ecke der Front bis zur Mitte.
+- Stecker stehen an eigenen Blenden im Ausschnitt (`Cutout.con`), Texte in `Make.texts`. Bei Teilen aus der Library stehen Stecker und
+  Beschriftungsstreifen am eingebauten Exemplar (`Item.face`). Regeln: `src/core/panel.ts`, Ausgabe: `src/core/drill.ts`.
 - Eigene 3D-Dateien (GLB, Maße in Metern, bis 8 MB) liegen als base64 in `Plan.files`. Dateien mit Verweisen nach außen lehnt
   Vision ab.
 - Im gewählten Ordner liegen Komponenten und Baugruppen in `Komponenten/` und `Baugruppen/`, Designs wie bisher direkt darin.

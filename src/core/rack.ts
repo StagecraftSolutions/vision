@@ -1,11 +1,14 @@
 // Racks: Gehäuse mit 19-Zoll-Schienen, Einbau im Raster der Höheneinheiten, Prüfung auf Kollisionen. Ohne Browser nutzbar.
 // Die Lage eines Teils im Raum ist die einzige Angabe. HE und Seite werden daraus gerechnet, gespeichert wird beides nicht.
 import { Box3, Quaternion, Vector3 } from "three";
+import { wired } from "./panel.ts";
 import { extent, type Bay, type Item, type Part, type Vec3 } from "./plan.ts";
 
 export const HE = 44.45, FRONT = 482.6;
 /** Stärke der Frontplatte vor der Schiene und Boden einer Rackwanne */
 const PLATE = 3;
+/** Einbautiefe eines Steckerfelds samt Kabel, wie in der Rack-Manufaktur */
+const PLUGS = 80;
 export const FLOOR = 2;
 export type Side = "vorn" | "hinten";
 export interface Slot { item: Item; part: Part; case: Item; side: Side; /** Unterkante in HE ab Unterkante der Öffnung */ u: number; he: number }
@@ -18,9 +21,10 @@ const pose = (c: Item, at: Vector3, r: Quaternion): Pose => ({ pos: at.applyQuat
 
 /** Höheneinheiten eines Einbauteils, null für alles, was nicht an die Rackschienen passt */
 export const units = (p: Part): number | null => (!p.bay && p.origin === "bottom" && Math.abs(p.size[0] - FRONT) < 0.5 ? Math.max(0.5, half((p.size[1] + 0.8) / HE)) : null);
-const cover = (p: Part) => p.rack?.role === "blende" || p.make?.kind === "blende", tray = (p: Part) => p.rack?.role === "wanne";
+/** Eine Blende mit Steckern braucht Tiefe und passt nicht vor eine Wanne */
+const cover = (p: Part) => p.rack?.role === "blende" || (p.make?.kind === "blende" && !wired(p)), tray = (p: Part) => p.rack?.role === "wanne";
 /** Vorderkante der Frontplatte vor der Schiene, Tiefe dahinter */
-export const face = (p: Part) => Math.min(PLATE, p.size[2]), deep = (p: Part) => (cover(p) ? 0 : p.size[2] - face(p));
+export const face = (p: Part) => Math.min(PLATE, p.size[2]), deep = (p: Part) => (cover(p) ? 0 : p.make?.kind === "blende" ? PLUGS : p.size[2] - face(p));
 /** Eine Blende darf vor einer Rackwanne liegen */
 const stacked = (a: Part, b: Part) => (cover(a) && tray(b)) || (cover(b) && tray(a));
 

@@ -8,12 +8,17 @@ import { LOOK } from "../core/light.ts";
 import { hitchOf, slides } from "../core/joints.ts";
 import { adjust, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
+import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
+import { engraver, ready } from "./engraving.ts";
 import { cargo, cases, moveTo, nextSlot, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { rackImport } from "./rackimport.ts";
-import { rackProjects } from "../core/rackfile.ts";
+import { fromRack, rackProjects, titleOf, type RackProject } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
+import { flatBar, palette, picked, sheetForm, stripForm } from "./blende.ts";
 import { $, h, type Child } from "./dom.ts";
+import { Flat, type Sheet } from "./flat.ts";
+import { isStrip } from "./plugs.ts";
 import { fromBase64, readModel } from "./own.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
@@ -26,9 +31,9 @@ const store = new Store(), lib = new Library();
 let plan: Plan = emptyPlan(), sel: string[] = [], deckHeight = 800, conflict: Plan | null = null, storageError = "";
 let undo: string[] = [], redo: string[] = [];
 /** Eigene Komponenten und Baugruppen; was gerade im eigenen Editor offen ist, liegt über dem Design in `trail` */
-let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[] }[] = [];
+let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[]; view: View }[] = [];
 
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
 const viewer = new Viewer($("stage"), source, {
   open(id) { return openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { sel = plan.level === "komponente" ? [] : whole(ids, activeItems(plan)); show(); },
@@ -37,6 +42,32 @@ const viewer = new Viewer($("stage"), source, {
   menu,
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
 });
+
+// ---------- Rackblenden in 2D ----------
+/** Eigene Blenden öffnen in 2D. `flatItem` ist das Steckerfeld oder der Beschriftungsstreifen, der im Rack gerade in 2D offen ist */
+let flatOn = true, flatItem = "";
+const flat = new Flat($("stage"), () => lib.connectors(), { select() { left(); right(); }, hint(t) { $("hint").textContent = t; } });
+const faced = (p?: Part) => !!p && ((!!p.model && "holes" in p.model) || isStrip(p));
+function sheetNow(): Sheet | null {
+  if (plan.level === "komponente") { const m = partOf(plan).make!; return m.kind === "blende" ? { key: plan.id, m, fixed: false, change: (make) => remake(() => ({ make })) } : null; }
+  const i = activeItems(plan).find((x) => x.id === flatItem), p = i && plan.parts[i.part]; if (!i || !faced(p) || sel[0] !== i.id || sel.length > 1) { flatItem = ""; return null; }
+  if (p!.model && "holes" in p!.model) {
+    const grid = p!.model.holes, plugs = i.face?.plugs ?? [];
+    return { key: i.id, fixed: true, m: { kind: "blende", he: grid[1], thick: 2, cutouts: gridOf(grid).map((at, k) => { const q = plugs[k]; return { id: String(k), type: "d", ...at, w: 24, h: 24, label: q?.label ?? "", ...(q ? { con: q.con, name: q.name, ...(q.mount ? { mount: q.mount } : {}) } : {}) }; }) },
+      change: (m) => setFace(i.id, { plugs: m.cutouts.map((c): Plug | null => (c.con ? { con: c.con, name: c.name ?? c.con, ...(c.label ? { label: c.label } : {}), ...(c.mount ? { mount: c.mount } : {}) } : null)) }) };
+  }
+  const strip = i.face?.strip, H = p!.size[1]; if (strip && engraver.missing(stripTexts(strip, H)).length) void ready(stripTexts(strip, H)).then((ok) => { if (ok) show(); });
+  return { key: i.id, fixed: true, ...(strip ? { strip } : {}), m: { kind: "blende", he: 0.5, thick: 2, cutouts: [], texts: strip ? stripTexts(strip, H, engraver.size) : [] }, change() {} };
+}
+function setFace(id: string, face: { plugs?: (Plug | null)[]; strip?: Strip }) { edit(() => { const i = plan.items.find((x) => x.id === id)!; if (face.strip || face.plugs?.some(Boolean)) i.face = face; else delete i.face; }); }
+const flatNow = () => (plan.level === "komponente" ? flatOn && partOf(plan).make?.kind === "blende" : !!flatItem);
+function openFace(id: string) { sel = [id]; flatItem = id; tabs(); show(); bar(); }
+/** Beschriftungen des Steckerfelds, das unter diesem Streifen sitzt */
+function under(i: Item): (() => string[]) | null {
+  const act = activeItems(plan), s = slotOf(i, act, plan.parts); if (!s) return null;
+  const next = act.flatMap((x) => { const o = slotOf(x, act, plan.parts); return o && o.case.id === s.case.id && o.side === s.side && o.u < s.u && o.part.model && "holes" in o.part.model ? [o] : []; }).sort((a, b) => b.u - a.u)[0]; if (!next) return null;
+  const [cols] = (next.part.model as { holes: [number, number] }).holes; return () => Array.from({ length: cols }, (_, k) => next.item.face?.plugs?.[k]?.label ?? "");
+}
 
 // ---------- Ändern, Rückgängig, Speichern ----------
 const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind });
@@ -65,13 +96,14 @@ let dragged = "";
 function drag(f: () => void) { dragged ||= state(); f(); viewer.relight(); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; delete plan.assemblies; delete plan.kind; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
-function openPlan(p: Plan, inside = false) { if (!inside) trail = []; plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; if (!p.level) void meta.set("current", p.id).catch(() => {}); if (p.level && viewer.view === "live") { viewer.setView("3d"); tabs(); } show(); viewer.start(); bar(); savedText(); }
+/** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
+function openPlan(p: Plan, inside = false, view?: View) { if (!inside) trail = []; plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) void meta.set("current", p.id).catch(() => {}); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
 /** Öffnet den Editor über dem, was gerade offen ist */
 async function enter(doc: Plan, fresh = false) {
-  if (dragged) commit(); await save(); trail.push({ plan, undo, redo }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
+  if (dragged) commit(); await save(); trail.push({ plan, undo, redo, view: viewer.view }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
 }
 async function leave() {
   if (dragged) commit(); await save();
@@ -80,7 +112,7 @@ async function leave() {
   if (storageError) { docs = [...docs.filter((d) => d.id !== plan.id), structuredClone(slim(plan))]; lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); } else await reload();
   const up = trail.pop(), rec = up ? await store.get(up.plan.id).catch(() => undefined) : (await store.all().catch(() => []))[0];
   const newer = rec && (!up || rec.updated > up.plan.updated);
-  openPlan(newer ? rec.plan : up?.plan ?? emptyPlan(), true);
+  openPlan(newer ? rec.plan : up?.plan ?? emptyPlan(), true, up?.view);
   if (up && !newer) { undo = up.undo; redo = up.redo; show(); }
 }
 function openAssembly(of: string) { const d = docs.find((x) => x.id === of && x.level === "baugruppe"); void enter(d && d.updated >= plan.assemblies![of].updated ? d : restore(plan, of)); }
@@ -91,7 +123,7 @@ function openComponent(p: Part) {
 }
 function openItem(i?: Item): boolean {
   if (!i || plan.level === "komponente") return false;
-  if (i.asm) openAssembly(i.asm.of); else if (plan.parts[i.part].make) openComponent(plan.parts[i.part]); else return false;
+  if (i.asm) openAssembly(i.asm.of); else if (faced(plan.parts[i.part])) openFace(i.id); else if (plan.parts[i.part].make) openComponent(plan.parts[i.part]); else return false;
   return true;
 }
 /** Eigene Komponenten bringen ihre 3D-Datei mit */
@@ -114,7 +146,7 @@ const shelfOn = {
     const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind: "rack", parts: { [part.id]: structuredClone(part) }, items: [{ id: newId(), part: part.id, pos: [0, stand(part), 0], rot: [0, 0, 0, 1], ...(rail ? { rail } : {}) }] };
     dialog.close(); void enter(doc, true);
   })); },
-  load: () => loadRacks(),
+  load: () => loadRacks(), examples: () => void exampleRacks(),
   housing: () => void enter(component("Neues Rackgehäuse", "rack", "racks", { kind: "gehaeuse", he: 6, w: 550, d: 600, pad: 30, use: 450, rear: "optional", free: true }), true),
   assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
   panel: () => void enter(component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }), true),
@@ -124,10 +156,17 @@ const shelfOn = {
 /** Projekte der Rack-Manufaktur als Baugruppen übernehmen */
 function loadRacks(files?: File[]) {
   const title = "Aus der Rack-Manufaktur"; if (!lib.keys.size) { frame(title, h("p", { className: "note" }, "Die Library ist nicht erreichbar. Ohne sie fehlen Gehäuse und Geräte, bitte später noch einmal versuchen.")); return; }
-  rackImport({ parts: lib.parts, keys: lib.keys, docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
+  rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
     for (const d of list) await store.save(d);
     area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
   } }, files);
+}
+/** Fertige Racks zum Übernehmen, aus Geräten der Library (public/vorlagen/racks.json, Format der Rack-Manufaktur) */
+async function exampleRacks() {
+  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null);
+  if (!list.length || !lib.keys.size || !cons) { frame(title, h("p", { className: "note" }, "Die Beispiele brauchen die Geräte der Library, und die ist nicht erreichbar. Bitte später noch einmal versuchen.")); return; }
+  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
+  frame(title, h("p", { className: "muted" }, "Jedes Beispiel wird eine eigene Baugruppe, die du danach frei ändern kannst."), h("ul", { id: "rack-examples" }, ...list.map(({ info, rack }) => h("li", {}, h("span", {}, h("b", {}, titleOf(rack)), h("br"), h("small", { className: "muted" }, info)), h("button", { onclick: () => void take(rack) }, "Übernehmen")))));
 }
 /** Gehäuse aus der Library und eigene */
 const housings = () => [...lib.parts.values()].filter((p) => p.bay);
@@ -309,14 +348,17 @@ addEventListener("pointerdown", (e) => { if (!menuBox.contains(e.target as Node)
 function selectAll() { sel = activeItems(plan).filter((i) => !viewer.hidden.has(plan.parts[i.part].layer)).map((i) => i.id); show(); }
 
 // ---------- Oberfläche ----------
-const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"]];
+const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"], ["hinten", "Hinten"]];
 function tabs() {
-  $("views").replaceChildren(...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v, onclick: () => setView(v) }, n)),
+  const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
+  $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
+    ...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v && !two ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two, onclick: () => setView(v) }, n)),
     h("button", { disabled: true, title: "Kommt mit Etappe 3: Lampen und Patch" }, "Patch"));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
 }
 let before: View = "3d";
 function setView(v: View) {
+  flatOn = false; flatItem = "";
   if (v === "live" && viewer.view !== "live") {
     if (!Viewer.live(viewer)) { frame("Live-Ansicht", h("p", { className: "note" }, "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen. Nötig ist WebGL 2 mit Gleitkomma-Bildern.")); return; }
     before = viewer.view;
@@ -337,6 +379,7 @@ function left() {
   if (trail.length || plan.level) {
     const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, up ? `Zurück zu „${up.name}“` : "Zurück zum Design");
     const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
+    if (flat.sheet && (plan.level === "komponente" || flatItem)) { const at = $("left").scrollTop; $("left").replaceChildren(...head, ...palette(flat).filter((c): c is Node => c instanceof Node)); $("left").scrollTop = at; return; }
     if (plan.level === "komponente") { $("left").replaceChildren(...head); return; }
     $("left").replaceChildren(...head, h("div", { className: "choice" }, h("label", {}, "Art", h("select", { id: "doc-kind", onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value as Kind; edit(() => { plan.kind = k; }); } }, ...kinds(plan.kind ?? "sonstiges")))), ...partsList()); return;
   }
@@ -372,6 +415,11 @@ const mm = (v: number) => Math.round(v * 10) / 10;
 function num(label: string, value: number, set: (v: number) => void, step = 10) {
   return h("label", {}, label, h("input", { type: "number", value: String(mm(value)), step: String(step), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) set(v); else show(); } }));
 }
+/** Füllt die rechte Spalte. Ein Feld mit `data-key` behält dabei den Fokus */
+function fill(out: Child[]) {
+  const key = (document.activeElement as HTMLElement | null)?.dataset.key; $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
+  const again = key && [...$("right").querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); }
+}
 function right() {
   const items = chosen(), out: Child[] = [];
   if (conflict) out.push(h("div", { className: "note" }, "Im Ordner liegt eine andere, neuere Fassung dieses Plans.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.sync(); await reload(); openPlan(t, trail.length > 0); } }, "Fassung aus dem Ordner laden"), h("button", { onclick: () => void save(true) }, "Mit meiner überschreiben")));
@@ -383,8 +431,8 @@ function right() {
   }
   if (plan.level === "komponente") {
     out.push(...maker(plan, { make: (make) => remake(() => ({ make })), part: (p) => remake(() => ({ p })), kind: (k) => edit(() => { plan.kind = k; }) }));
-    const key = (document.activeElement as HTMLElement | null)?.dataset.key; $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
-    const again = key && [...$("right").querySelectorAll<HTMLInputElement>("[data-key]")].find((e) => e.dataset.key === key); if (again) { again.focus(); if (again.type === "number") again.select(); } return;
+    if (flat.sheet) { const own = picked(flat); out.unshift(...own); out.push(...sheetForm(flat, plan.name, say)); }
+    fill(out); return;
   }
   const asm = only(items), slot = mounted(), act = activeItems(plan);
   const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say };
@@ -394,6 +442,12 @@ function right() {
     const fixed = items.some((i) => i.locked), groups = new Set(items.map((i) => i.group)), together = items.length > 1 && groups.size === 1 && !groups.has(undefined);
     out.push(h("h2", {}, one ? p!.name : together ? `Gruppe mit ${items.length} Teilen` : `${items.length} Teile ausgewählt`));
     if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
+    if (one && faced(p!)) {
+      if (flatItem) out.unshift(h("div", { className: "row" }, h("button", { className: "main", id: "flat-back", onclick: () => { flatItem = ""; show(); } }, "Zurück zum Rack")), ...picked(flat));
+      if (isStrip(p!)) out.push(...stripForm(one.face?.strip, (strip) => setFace(one.id, strip ? { strip } : {}), under(one)));
+      else { const n = one.face?.plugs?.filter(Boolean).length ?? 0, [c, r] = (p!.model as { holes: [number, number] }).holes; out.push(h("p", { className: "muted" }, `${n} von ${c * r} Löchern belegt`)); }
+      if (!flatItem) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "flat-open", title: "Auch per Doppelklick", onclick: () => openFace(one.id) }, isStrip(p!) ? "In 2D zeigen" : "Stecker einsetzen")));
+    }
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (fixed) { /* keine Lage zum Ändern */ }
     else if (slot) out.push(...slotPanel(rackCtx, slot));
@@ -428,17 +482,19 @@ function right() {
   out.push(h("h2", {}, "Material ", h("small", {}, `${activeItems(plan).length} Teile`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
+  const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
-  $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
+  fill(out);
 }
 function show() {
   const have = new Set(plan.items.map((i) => i.id)); sel = sel.filter((s) => have.has(s));
-  viewer.show(plan, sel); left(); right();
+  viewer.show(plan, sel); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
 function bar() {
+  if (flatNow() && flat.sheet) { $("bar").replaceChildren(...flatBar(flat).filter((c): c is Node => c instanceof Node)); return; }
   if (viewer.view === "live") { $("bar").replaceChildren(...lookBar(ctx, (t) => { $("hint").textContent = t; }).filter((c): c is Node => c instanceof Node)); return; }
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
@@ -489,12 +545,15 @@ async function plans(message = "") {
 addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
   if (!askBox.hidden && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); (askBox.querySelectorAll("button")[e.key === "Enter" ? 0 : 1] as HTMLButtonElement).click(); return; }
+  const typing = (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea");
+  if (flatNow() && !typing && flat.key(e)) { e.preventDefault(); return; }
+  if (e.key === "Escape" && flatItem && !typing) { e.preventDefault(); flatItem = ""; show(); return; }
   if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
     if (!viewer.cancel() && sel.length) { sel = []; show(); } return;
   }
   if (viewer.busy && !(e.ctrlKey || e.metaKey)) return;
-  if ((e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
+  if (typing) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, s = e.shiftKey ? 100 : 10;
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }
   if (mod && k === "y") { e.preventDefault(); step(redo, undo); return; }
@@ -502,8 +561,9 @@ addEventListener("keydown", (e) => {
   if (mod || e.altKey) return;
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
-  const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
-  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
+  if (flatNow() && !VIEWS[+k - 1] && k !== "l") return;
+  const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite", from = viewer.view === "hinten" ? -1 : 1;
+  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s * from, 0, 0], arrowright: side ? [0, 0, -s] : [s * from, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
   if (plan.level === "komponente" && !v && k !== "f") return;
   if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r" && mounted()) turnOver(mounted()!); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (mounted() && go[k]) { if (/up|down/.test(k)) hop(mounted()!, k.endsWith("up"), e.shiftKey ? 1 : 0.5); } else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();

@@ -1,17 +1,19 @@
 // Projekte der Rack-Manufaktur lesen. Aus jedem Projekt wird eine Baugruppe der Art „Rack“. Die Datei selbst bleibt unberührt,
 // ihr Inhalt fährt in `Plan.imported` mit, damit später dargestellt werden kann, was Vision heute noch nicht zeigt. Beschreibung: docs/rack-manufaktur.md
 import { Quaternion, Vector3 } from "three";
-import { build, type Cutout, type Make } from "./make.ts";
+import { build, socket, type Cutout, type Make } from "./make.ts";
+import { fitsD, FONTS, gridOf, pitchOf, resize, type Connectors, type Face, type Plug, type Text } from "./panel.ts";
 import type { Article } from "./parts.ts";
 import { emptyPlan, extent, newId, type Item, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { FLOOR, HE, face, railOf, seat, units, type Side } from "./rack.ts";
 
 // ---------- Dateiformat der Rack-Manufaktur, Fassung 1 bis 6 ----------
 interface Dev { id?: string; dev: string; x?: number; z?: number; r?: number; gap?: number; on?: string }
-interface Con { k: string; x?: number; y?: number; label?: string }
+interface Con { k: string; x?: number; y?: number; label?: string; mount?: string }
 interface RackItem {
   kind: string; he?: number; pos?: number; side?: string; name?: string; depth?: number; dev?: string; devKey?: string; variant?: string; dw?: string; shelf?: string;
-  slots?: string[]; labels?: string[]; cons?: Con[]; texts?: { s?: string }[]; cells?: string[][]; text?: string; rows?: { slots?: string[] }[][];
+  slots?: string[]; labels?: string[]; mounts?: string[]; cons?: Con[]; texts?: { s?: string; x?: number; y?: number; h?: number; font?: string; b?: boolean; al?: string }[]; cells?: string[][]; text?: string;
+  div?: number; lines?: number; pitch?: number; offset?: number; stripW?: number; stripH?: number; rows?: { slots?: string[] }[][];
   devs?: Dev[]; devsUnknown?: Dev[]; foam?: boolean; inlay?: string; tray?: { he?: number } | null;
 }
 interface LibDev { n?: string; he?: number; w?: number; h?: number; d?: number; frac?: number }
@@ -21,7 +23,9 @@ export interface RackProject {
   items: RackItem[]; wires?: unknown[]; ov?: Record<string, unknown>; lib?: { src?: unknown; dev?: Record<string, LibDev> };
 }
 /** Herkunft einer übernommenen Baugruppe. `at` ist der Stand direkt nach dem Übernehmen, `data` das Projekt in seiner ursprünglichen Form */
-export interface Imported { app: "rack-manufaktur"; id: string; updated: string; at: string; data: unknown }
+export interface Imported { app: "rack-manufaktur"; id: string; updated: string; at: string; /** Fassung der Übernahme, ohne Angabe 1 */ rev?: number; data: unknown }
+/** 2: Stecker, Texte und Beschriftungsstreifen kommen mit */
+const REV = 2;
 
 const isProject = (o: unknown): o is RackProject => { const p = o as RackProject; return !!p && typeof p === "object" && Array.isArray(p.items) && !!p.case && typeof p.case === "object" && (p as { format?: string }).format === undefined; };
 /** Projekte einer Datei: ein einzelnes Projekt oder das Paket „Alle Projekte“. Leer, wenn die Datei etwas anderes ist */
@@ -49,8 +53,8 @@ const num = (x: unknown, or: number) => (Number.isFinite(+(x as number)) && x !=
 const filled = (l: unknown[] | undefined) => (l ?? []).filter((t) => typeof t === "string" && t.trim()).length;
 const cased = (l: string[] | undefined) => (l ?? []).filter((t) => t && t !== "blank" && t !== "open").length;
 
-/** Macht aus einem Projekt eine Baugruppe. `parts` und `keys` kommen aus der Library */
-export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<string, Key>): Plan {
+/** Macht aus einem Projekt eine Baugruppe. `parts`, `keys` und `cons` (Stecker) kommen aus der Library */
+export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<string, Key>, cons?: Connectors | null): Plan {
   const v = num(p.v, 1), c = p.case, he = Math.max(1, Math.min(60, Math.round(num(c.he, 6)))), depth = Math.max(50, num(c.depth, 450)), notes: string[] = [];
   const doc: Plan = { ...emptyPlan(titleOf(p)), level: "baugruppe", kind: "rack" };
   const use = (part: Part) => { doc.parts[part.id] ??= structuredClone(part); return doc.parts[part.id]; };
@@ -89,6 +93,10 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
     }
   };
 
+  /** Stecker mit Seite des Flanschs. Manche gehen nur von vorn */
+  const plug = (key: string, label?: string, mount?: string) => { const c = cons?.connectors[key]; return c ? { name: c.art || c.n, label: String(label ?? "").trim().slice(0, 200), behind: mount === "r" && !c.mount, c } : null; };
+  const dress = (i: Item | null, face: Face) => { if (i) i.face = face; };
+
   // Einbauten. Bis Fassung 3 lagen sie lückenlos untereinander, alle vorn
   let next = 0, plugs = 0, texts = 0, drawers = 0;
   for (const i of p.items) {
@@ -107,13 +115,25 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
         if (id && !part) missing.add(name);
         at(part ?? own(name, { kind: "kasten", size: [482.6, Math.round((h0 * HE - 0.8) * 10) / 10, Math.max(1, num(i.depth, 250))] })); break;
       }
-      case "dpanel": { const part = known(`panel:${i.variant && keys.has(`panel:${i.variant}`) ? i.variant : "d12tb"}`) ?? plain("Steckerfeld"); at(part); plugs += cased(i.slots); texts += filled(i.labels); break; }
+      case "dpanel": { const part = known(`panel:${i.variant && keys.has(`panel:${i.variant}`) ? i.variant : "d12tb"}`) ?? plain("Steckerfeld"), grid = part.model && "holes" in part.model ? gridOf(part.model.holes) : [];
+        let left = cased(i.slots); const list = grid.map((_, k): Plug | null => { const key = i.slots?.[k], p = key && key !== "open" ? plug(key, i.labels?.[k], i.mounts ? i.mounts[k] : "r") : null; if (!p || !fitsD(p.c)) return null; if (key !== "blank") left--; return { con: key!, name: p.name, ...(p.label ? { label: p.label } : {}), ...(p.behind ? { mount: "hinten" as const } : {}) }; }), it = at(part);
+        if (it && list.some(Boolean)) dress(it, { plugs: list }); plugs += left; texts += filled(i.labels) - list.filter((q) => q?.label).length; break;
+      }
       case "cpanel": {
-        const cutouts = (i.cons ?? []).flatMap((o): Cutout[] => { const cut = keys.get(`con:${o?.k}`)?.cut?.find((x) => x.t === "c" || x.t === "r"), base = { id: newId(), x: num(o?.x, 0), y: num(o?.y, 0), label: String(o?.label || keys.get(`con:${o?.k}`)?.name || "") }; return !o ? [] : [!cut ? { ...base, type: "d", w: 24, h: 24 } : cut.t === "c" ? { ...base, type: "rund", w: num(cut.d, 20), h: num(cut.d, 20) } : { ...base, type: "eckig", w: num(cut.w, 20), h: num(cut.h, 20) }]; });
-        at(own(i.name || "Eigenes Steckerfeld", { kind: "blende", he: Math.max(1, Math.min(4, Math.round(h0))), thick: 2, cutouts })); plugs += (i.cons ?? []).length; texts += filled((i.texts ?? []).map((t) => t?.s)); break;
+        const cutouts = (i.cons ?? []).flatMap((o): Cutout[] => {
+          if (!o) return []; const p = plug(o.k, o.label, o.mount), base = { id: newId(), x: num(o.x, 0), y: num(o.y, 0) }; if (p) return [{ ...base, label: p.label, ...socket(o.k, p.c), ...(p.behind ? { mount: "hinten" as const } : {}) }];
+          plugs++; const known = keys.get(`con:${o.k}`), cut = known?.cut?.find((x) => x.t === "c" || x.t === "r"), hole = { ...base, label: String(o.label || known?.name || "") };
+          return [!cut ? { ...hole, type: "d", w: 24, h: 24 } : cut.t === "c" ? { ...hole, type: "rund", w: num(cut.d, 20), h: num(cut.d, 20) } : { ...hole, type: "eckig", w: num(cut.w, 20), h: num(cut.h, 20) }];
+        });
+        const lines = (i.texts ?? []).flatMap((t): Text[] => (t && String(t.s ?? "").trim() ? [{ id: newId(), s: String(t.s).slice(0, 400), x: num(t.x, 0), y: num(t.y, 0), h: Math.min(40, Math.max(1, num(t.h, 5))), font: t.font && Object.hasOwn(FONTS, t.font) ? t.font : "barlow", ...(t.b ? { b: true as const } : {}), ...(t.al === "l" || t.al === "r" ? { al: t.al } : {}) }] : []));
+        at(own(i.name || "Eigenes Steckerfeld", { kind: "blende", he: Math.max(1, Math.min(4, Math.round(h0))), thick: 2, cutouts, ...(lines.length ? { texts: lines } : {}) })); break;
       }
       case "sysboxx": { const part = known(`sbx-housing:${num(i.depth, 80)}:${h0}`) ?? plain("SYSBOXX"); at(part); for (const p of (i.rows ?? []).flat()) { plugs += cased(p?.slots); } break; }
-      case "label": at(known("art:label") ?? plain("Beschriftungsblende")); texts += filled([...(i.cells ?? []).flat(), i.text ?? ""]); break;
+      case "label": {
+        const it = at(known("art:label") ?? plain("Beschriftungsblende")), cells = i.cells?.length ? i.cells : i.text ? [[i.text]] : [], div = Math.max(1, Math.min(48, cells.length)), lines = Math.max(1, Math.min(4, cells.reduce((m, c) => Math.max(m, c?.length ?? 0), 1))); if (!filled(cells.flat())) break;
+        if (!it || !it.part || doc.parts[it.part].source === "eigen") { texts += filled(cells.flat()); break; }
+        dress(it, { strip: { ...resize({ div, lines, pitch: 1, offset: 0, w: 430, h: 20, cells: cells.map((c) => (c ?? []).map((t) => String(t ?? "").slice(0, 200))) }, div, lines), pitch: Math.min(500, Math.max(1, num(i.pitch, div === 1 ? 430 : pitchOf(div)))), offset: Math.min(300, Math.max(-300, num(i.offset, 0))), w: Math.min(480, Math.max(10, num(i.stripW, 430))), h: Math.min(22, Math.max(3, num(i.stripH, 20))) } }); break;
+      }
       case "vent": cover(`vent${String(h0).replace(".", "_")}`, "Lüftungsblende"); break;
       case "blank": cover(`blank${String(h0).replace(".", "_")}`, "Rackblende"); break;
       case "brush": at(known("art:brush") ?? plain("Bürstenblende")); break;
@@ -132,16 +152,18 @@ export function fromRack(p: RackProject, parts: Map<string, Part>, keys: Map<str
   if (p.project?.note?.trim()) notes.push(`Notiz aus der Rack-Manufaktur: ${p.project.note.trim()}`);
   if (notes.length) doc.notes = notes;
   // Vom Library-Auszug des Projekts bleiben nur die verwendeten Geräte, alles andere steht in der Library selbst
-  const { lib, ...rest } = p; doc.imported = { app: "rack-manufaktur", id: keyOf(p), updated: String(p.updated ?? ""), at: doc.updated, data: structuredClone({ ...rest, ...(lib?.dev ? { lib: { dev: lib.dev } } : {}) }) };
+  const { lib, ...rest } = p; doc.imported = { app: "rack-manufaktur", id: keyOf(p), updated: String(p.updated ?? ""), at: doc.updated, ...(cons ? { rev: REV } : {}), data: structuredClone({ ...rest, ...(lib?.dev ? { lib: { dev: lib.dev } } : {}) }) };
   return doc;
 }
 
-export type State = "neu" | "da" | "neuer" | "beides";
+export type State = "neu" | "da" | "neuer" | "mehr" | "beides";
 /** Was mit einem Projekt zu tun ist. `neuer`: Die Datei ist neuer und das Rack in Vision unverändert. `beides`: beide Seiten sind geändert */
 export function stateOf(p: RackProject, docs: Plan[]): { state: State; doc?: Plan } {
   const id = keyOf(p), mine = docs.filter((d) => d.imported?.id === id).sort((a, b) => b.imported!.updated.localeCompare(a.imported!.updated)), doc = mine[0]; if (!doc) return { state: "neu" };
-  if (String(p.updated ?? "") <= doc.imported!.updated) return { state: "da", doc };
-  return { state: doc.updated === doc.imported!.at ? "neuer" : "beides", doc };
+  const same = doc.updated === doc.imported!.at;
+  // Früher ohne Stecker und Texte übernommen und seitdem nicht geändert: noch einmal übernehmen
+  if (String(p.updated ?? "") <= doc.imported!.updated) return { state: same && (doc.imported!.rev ?? 1) < REV ? "mehr" : "da", doc };
+  return { state: same ? "neuer" : "beides", doc };
 }
 /** Hintere Schiene in Worten, für die Liste */
 export const caseText = (d: Plan) => { const c = d.items[0], b = d.parts[c.part].bay!; return `${d.parts[c.part].name}${railOf(c, b) === null ? "" : ", mit hinterer Schiene"}`; };

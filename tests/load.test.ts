@@ -78,3 +78,7 @@ test("Kurbelstativ: Die Warnung hängt am Auszug", () => {
   const parts = { ...P, hoch: tall }, items = [it("s", "hoch", [0, 0, 0]), it("a", "adapter", [0, 1000, 0]), it("b", "box", [0, 1050, 0])], list = stretches(axesOf("s", items, parts)[0], items, parts)!;
   assert.deepEqual(list.map((s) => s.alarm), ["warn", "over"]); assert.ok(Math.abs(list[0].to - 1500) <= 2);
 });
+test("Traglast je Loch: Es zählt die Stellung des Flugpunkts", () => {
+  const frame = { ...P.motor, id: "rahmen", motion: [{ id: "loch", type: "slide", name: "Loch", origin: [0, 0, 0], axis: [0, 0, 1], min: 0, max: 250, zero: 0 }], loads: [{ at: ["unten"], use: "hang", kg: 680, curve: { by: "joint", joint: "loch", points: [[30, 430], [140, 680], [250, 260]] } }] } as unknown as Part;
+  const at = (v: number) => of(loads([{ ...it("m", "rahmen", [0, 3000, 0]), joints: { loch: v } }, it("x", "last", [0, 2000, 0])], { ...P, rahmen: frame }), "m")!; assert.deepEqual([0, 31, 200].map((v) => [at(v).limit, at(v).state]), [[430, "fits"], [680, "fits"], [260, "over"]]);
+});

@@ -28,6 +28,8 @@ Vision summiert auf, was an jedem Teil hängt oder auf ihm steht, und vergleicht
 Genauer ist `loads`, die Traglast je Anschluss (Library `docs/traglasten.md`). Sie geht vor `loadKg`:
 - Nach Höhe oder Ausladung (`curve`): Zwischen zwei belegten Werten rechnet Vision nicht, sondern meldet es als offen. Weiter draußen als der
   letzte Wert gilt als Überlast.
+- Nach Stellung (`by: "joint"`), zum Beispiel je Loch am Flugrahmen: `points` sind `[bis, kg]` am Gelenk `joint`, gemessen wie am Regler. Zwischen den
+  Werten gibt es keine Lücke, es gilt der erste, dessen Ende nicht überschritten ist.
 - Falsche Richtung (stehend statt hängend), unterschrittene Mindestlast und kleinere Werte über Personen stehen als offen dabei.
 
 Weitere Felder: #55. Danach kommen Fangseile (#56), Podeste, Bodenlast und Kippen (#57).

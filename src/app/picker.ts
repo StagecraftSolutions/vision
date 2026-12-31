@@ -42,7 +42,11 @@ export interface PickerEvents {
   hint(): string;
 }
 
+/** Statt hinzuzufügen genau ein Teil wählen, das andere ersetzt. `same`: gleiche Teile im Plan, die mit ersetzt werden können */
+export interface Swap { title: string; name: string; same: number; go(part: Part, all: boolean): void }
+
 export class Picker {
+  private swap: Swap | null = null; private title = h("h1", {}, "Teil hinzufügen");
   private folder: string | null = null;
   private open = new Set<string>();
   private text = "";
@@ -59,7 +63,7 @@ export class Picker {
   constructor(box: HTMLDialogElement, lib: Library, viewer: Viewer, on: PickerEvents) {
     this.box = box; this.lib = lib; this.viewer = viewer; this.on = on;
     const search = h("div", { className: "pk-search" }, icon("suche", 14, 2), this.input);
-    box.replaceChildren(h("header", {}, h("h1", {}, "Teil hinzufügen"), h("button", { type: "button", className: "pk-close", "aria-label": "Schließen", onclick: () => box.close() }, icon("zu", 16, 2))),
+    box.replaceChildren(h("header", {}, this.title, h("button", { type: "button", className: "pk-close", "aria-label": "Schließen", onclick: () => box.close() }, icon("zu", 16, 2))),
       h("div", { className: "pk-head" }, search, this.fold), this.tree, this.list, this.foot);
     this.input.oninput = () => { this.text = this.input.value; this.folders(false); this.rows(); };
     this.fold.onclick = () => this.folders(this.fold.getAttribute("aria-expanded") !== "true");
@@ -68,7 +72,8 @@ export class Picker {
   }
 
   /** `folder` öffnet gleich diesen Ordner, sonst bleibt der zuletzt gewählte */
-  show(folder?: string) {
+  show(folder?: string, swap: Swap | null = null) {
+    this.swap = swap; this.title.textContent = swap?.title ?? "Teil hinzufügen"; this.box.setAttribute("aria-label", this.title.textContent); this.box.classList.toggle("one", !!swap);
     this.picked.clear(); this.text = this.input.value = "";
     if (folder) { this.folder = folder; this.open = new Set(folder.split("/").map((_, i, a) => a.slice(0, i + 1).join("/"))); }
     if (!this.box.open) this.box.showModal();
@@ -78,7 +83,7 @@ export class Picker {
   refresh() { if (this.box.open) this.draw(true); }
 
   private get chosen() { return this.lib.entries.flatMap((e) => (e.part && this.picked.has(e.id) ? [{ part: e.part, count: Math.min(MAX, Math.max(1, parseInt(this.picked.get(e.id)!, 10) || 1)) }] : [])); }
-  private add() { const l = this.chosen; if (!l.length) return; this.box.close(); this.on.add(l); }
+  private add(all = false) { const l = this.chosen; if (!l.length) return; this.box.close(); if (this.swap) this.swap.go(l[0].part, all); else this.on.add(l); }
   private draw(keep = false) {
     const all = folders(this.lib.tree, this.lib.entries), find = (fs: Folder[]): Folder | undefined => { for (const f of fs) { const x = f.id === this.folder ? f : find(f.kids); if (x) return x; } return undefined; };
     const cur = this.folder === null ? undefined : find(all); if (!cur) this.folder = null;
@@ -123,12 +128,12 @@ export class Picker {
     const info = [h("b", {}, e.name), about && h("small", {}, about), path && h("small", {}, path), p ? h("small", { className: "pk-more" }, [size && `${size} mm`, e.kg && kilo(e.kg)].filter(Boolean).join(" · ")) : h("small", {}, "Maße fehlen in der Library, lässt sich noch nicht setzen")];
     if (!p) return h("tr", { className: "off" }, h("td"), h("td", { className: "opt" }, h("span", { className: "pk-thumb" })), h("td", {}, ...info), h("td", { className: "r opt" }, "–"), h("td", { className: "r opt" }, e.kg ? kilo(e.kg) : "–"), h("td"));
     const on = this.picked.has(e.id), box = h("input", { type: "checkbox", checked: on, "aria-label": e.name }), qty = h("input", { type: "text", inputMode: "numeric", className: "pk-qty", value: this.picked.get(e.id) ?? "", "aria-label": `Menge ${e.name}` });
-    const set = (v: string | null) => { if (v === null) this.picked.delete(e.id); else this.picked.set(e.id, v); tr.classList.toggle("on", v !== null); box.checked = v !== null; if (qty !== document.activeElement || v === null) qty.value = v ?? ""; this.sum(); };
+    const set = (v: string | null) => { if (this.swap && v !== null && !this.picked.has(e.id)) { this.picked.clear(); for (const x of this.list.querySelectorAll("tr.on")) { x.classList.remove("on"); x.querySelector<HTMLInputElement>("input")!.checked = false; } } if (v === null) this.picked.delete(e.id); else this.picked.set(e.id, v); tr.classList.toggle("on", v !== null); box.checked = v !== null; if (qty !== document.activeElement || v === null) qty.value = v ?? ""; this.sum(); };
     const tr = h("tr", { className: on ? "on" : "", onclick: (ev: Event) => {
       if (ev.target === qty) return;
       const now = !this.picked.has(e.id); set(now ? "1" : null);
       // Klick auf die Zeile führt gleich zur Menge, das Kästchen behält die Tastatur
-      if (now && ev.target !== box && mouse()) { qty.focus(); qty.select(); }
+      if (now && !this.swap && ev.target !== box && mouse()) { qty.focus(); qty.select(); }
     } }, h("td", {}, box), h("td", { className: "opt" }, h("span", { className: "pk-thumb", "data-row": i, "aria-hidden": true })), h("td", {}, ...info),
       h("td", { className: "r opt" }, size), h("td", { className: "r opt" }, e.kg ? kilo(e.kg) : "–"), h("td", { className: "r" }, qty));
     qty.oninput = () => { qty.value = qty.value.replace(/\D/g, "").slice(0, 2); set(qty.value || null); };
@@ -140,6 +145,7 @@ export class Picker {
     if (src) at.replaceChildren(h("img", { src, alt: "" }));
   }
   private sum() {
+    if (this.swap) { const s = this.swap, one = this.chosen[0]; this.foot.replaceChildren(h("p", { className: "muted" }, one ? `${s.name} → ${one.part.name}` : `Wähle das neue Teil für „${s.name}“.`), s.same > 1 && h("button", { type: "button", id: "swap-all", disabled: !one, onclick: () => this.add(true) }, `Alle ${s.same} gleichen`) || "", h("button", { type: "button", className: "main", disabled: !one, onclick: () => this.add() }, "Ersetzen (Enter)")); return; }
     const l = this.chosen, n = l.reduce((s, x) => s + x.count, 0), kg = l.reduce((s, x) => s + (x.part.weightKg ?? 0) * x.count, 0), open = l.some((x) => !x.part.weightKg);
     this.foot.replaceChildren(...(n ? [h("span", { role: "status" }, h("b", {}, n), ` ausgewählt${kg ? ` · ${open ? "mindestens " : ""}${kilo(kg)}` : ""}`), h("button", { type: "button", onclick: () => { this.picked.clear(); this.draw(true); } }, "Auswahl leeren")] : [h("p", { className: "muted" }, this.on.hint())]),
       h("button", { type: "button", className: "main", disabled: !n, onclick: () => this.add() }, "Hinzufügen (Enter)"));

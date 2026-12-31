@@ -2,6 +2,7 @@
 import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, goodsOf, type Article } from "../core/parts.ts";
+import type { Mode } from "../core/patch.ts";
 import type { Goods } from "../core/order.ts";
 import type { Sysboxx } from "../core/sysboxx.ts";
 import { withDolly } from "../core/rack.ts";
@@ -33,6 +34,8 @@ export class Library {
   keys = new Map<string, Key>();
   /** Artikelnummern, Bezugsquellen und Richtpreise */
   goods = new Map<string, Goods>(); /** Kleinmaterial für Racks */ small: Goods[] = [];
+  /** DMX-Modi der Lampen */
+  modes = new Map<string, Mode[]>();
   /** Anschlüsse der Geräte */
   private io = new Map<string, Io>(); private views = new Map<string, DeviceView | null>(); private wires: Promise<Wiring> | null = null;
   tree: Category[] = [];
@@ -43,6 +46,7 @@ export class Library {
   private use(d: Data) {
     this.from = [...d.articles.flatMap(entries), ...EXAMPLES.map(ownEntry)]; this.mix();
     this.tree = d.taxonomy ?? []; this.keys = rackKeys(d.articles); this.io = new Map(d.articles.flatMap((a) => (a.io ? [[a.id, a.io]] : []))); this.views.clear();
+    this.modes = new Map(d.articles.flatMap((a) => { const l = (a.dmx?.modes ?? []).filter((m) => m.name && m.footprint > 0).map((m) => ({ name: m.name, n: m.footprint })); return l.length ? [[a.id, l] as const] : []; }));
     this.goods = new Map(d.articles.flatMap(goodsOf).map((g) => [g.id, g])); this.small = [...this.keys].flatMap(([k, x]) => (k.startsWith("acc:") && this.goods.has(x.id) ? [this.goods.get(x.id)!] : []));
     this.commit = d.commit; this.date = d.commitDate;
   }

@@ -305,3 +305,18 @@ dialog.broad { width: min(1080px, calc(100vw - 32px)) } .goods { margin: 0 } .go
 #order-sum { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline } #order-sum b { font-size: 22px } #order-shops details { padding: 6px 0; border-bottom: 1px solid var(--sc-line) } #order-shops summary { cursor: pointer } #order-shops summary span { margin-left: 8px } #extras input, #extra-n { width: 72px } #extra-add { flex-wrap: wrap } #extra-pick { flex: 1; width: auto; min-width: 0 } #request { font-size: 13px; margin-top: 8px } .stack { display: grid; gap: 4px; margin: 8px 0 } dialog h3 { margin: 10px 0 2px; font-size: 13px }
 @media (max-width: 760px) { .goods li { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); padding: 10px 0 } .goods .n { grid-row: 1 } .goods .what { grid-column: 2 / 4 } .goods .sum { text-align: left } .goods li > :nth-child(3) { grid-column: 2 } .goods li > :nth-child(5) { grid-column: 2 } .goods li > label { grid-column: 2 / 4 } }
 @media print { .goods input { border: 0; padding: 0; background: none } .goods li { break-inside: avoid } .goods label, #order-shops { display: none } }
+/* Patchliste: füllt die Fläche der 3D-Ansicht */
+#patch { position: absolute; inset: 0; isolation: isolate; padding: 12px 16px 64px; overflow: auto; background: var(--sc-panel) } #patch[hidden] { display: none }
+.patch-sum { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 13px }
+.patch-head, .patch-row { display: grid; grid-template-columns: 70px minmax(140px, 1.4fr) minmax(130px, 1fr) 80px 90px 80px; gap: 4px 10px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--sc-line) }
+.patch-head { position: sticky; top: -12px; z-index: 1; background: var(--sc-panel); font-size: 12px; color: var(--sc-muted) }
+.patch-row.on { background: var(--sc-accent-soft) } .patch-row label small { display: none } .patch-row input, .patch-row select { width: 100%; min-width: 0 } .patch-row .link { padding: 4px 0; border: 0; background: none; text-align: left; justify-content: flex-start }
+.p-text { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--sc-muted) } .patch-row.bad .p-text { color: var(--sc-bad) }
+.patch-paper { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px } .patch-paper th, .patch-paper td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--sc-line); text-align: left; vertical-align: top } .patch-paper tr { break-inside: avoid }
+@media (max-width: 900px) {
+  /* Listen in 2D bekommen auf dem Handy das ganze Bild statt eines Ausschnitts über den Spalten */
+  body.sheet { height: 100dvh; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) } body.sheet #left, body.sheet #right { display: none }
+  #patch { padding: 10px 10px 110px } .patch-head { display: none } .patch-row { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 6px } .patch-row label small { display: block; font-size: 12px; color: var(--sc-muted) }
+  .p-no { grid-area: 1 / 1 } .patch-row .p-name { grid-area: 1 / 2 / auto / -1; align-self: end; font-weight: 600 } .p-mode { grid-column: 1 / -1 } .p-n { grid-column: 1 / 2 } .p-u { grid-column: 2 / 4 } .p-text { grid-column: 1 / -1 }
+}
+.picker.one .c-qty, .picker.one .pk-qty { visibility: hidden }

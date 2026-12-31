@@ -39,6 +39,7 @@ export interface Article {
   /** Anschlüsse vorn und hinten */
   io?: Io | null;
   sound?: Omit<Sound, "max"> | null;
+  dmx?: { modes?: { name: string; footprint: number }[] } | null;
   loads?: Rated[] | null;
   motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number | [number, number]; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;

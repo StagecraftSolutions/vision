@@ -15,6 +15,7 @@ import { loads, stretches, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
+import { swap } from "../core/swap.ts";
 import { attach, clashes, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
@@ -39,6 +40,7 @@ import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts"
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
+import { address, PatchView } from "./patchview.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { compare, freshen, plain, START, TEMPLATES } from "../core/filing.ts";
 import { Conflict, download, meta, Store, type Rec } from "./store.ts";
@@ -94,6 +96,10 @@ function setFace(id: string, face: Face) { edit(() => { const i = plan.items.fin
 /** Eigene Ansicht für ein Line-Array. Sie liegt über dem Raum, darunter bleibt alles stehen, wie es war */
 const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, dialog: (t, ...kids) => frame(t, ...kids), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
+/** Patchliste statt der 3D-Ansicht, nur im Design */
+let patchOn = false;
+const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes: () => lib.modes, say, save: (name, text) => saveAs(name, text, "text/csv"), dialog: (t, ...kids) => frame(t, ...kids) });
+function openPatch() { if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Loch am Flugrahmen statt Millimeter, wo der Hersteller die Löcher zählt */
 const label = (a: Axis) => (a.step ? a.control?.joints[0].label : undefined), count = (a: Axis, v: number) => Math.round((v - a.min) / a.step!) + 1;
 const flatNow = () => (plan.level === "komponente" ? flatOn && partOf(plan).make?.kind === "blende" : !!flatItem);
@@ -163,7 +169,7 @@ function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(befo
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -436,6 +442,17 @@ function duplicate() {
   if (next && !cargo([s.item.id], activeItems(plan), plan.parts).length) { const c = { ...copies([s.item], [0, 0, 0])[0], ...next }; edit(() => { plan.items.push(c); sel = [c.id]; }); return; }
   const copy = copies(loaded(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); if (plan.level) renumber(plan.items, newId); sel = copy.map((i) => i.id); });
 }
+/** Ersetzt die ausgewählten Teile durch ein anderes aus der Library, auf Wunsch alle gleichen im Plan */
+function exchange() {
+  const items = chosen().filter((i) => !slotOf(i, activeItems(plan), plan.parts)), kind = items[0]?.part; if (!items.length || items.some((i) => i.part !== kind)) return;
+  if (held(items)) return; if (items.some((i) => i.asm)) { say("Das Teil gehört zu einer Baugruppe. Dort lässt es sich ersetzen"); return; }
+  const ids = new Set(items.map((i) => i.id)), old = plan.parts[kind], same = activeItems(plan).filter((i) => i.part === kind && !i.locked && !i.asm), folder = lib.entries.find((e) => e.id === kind)?.folder;
+  picker.show(folder, { title: "Teil ersetzen", name: old.name, same: same.length > items.length ? same.length : 0, go(part, all) {
+    if (part.id === kind) return; const list = (all ? same : items).map((i) => i.id); let loose = 0;
+    edit(() => { if (!plan.parts[part.id]) { plan.parts[part.id] = structuredClone(part); bring(part); } for (const id of list) { const r = swap(plan.items, activeItems(plan), plan.parts, id, plan.parts[part.id]); if (r.has < r.had) loose++; } sel = [...ids]; });
+    say(`${list.length === 1 ? "Ersetzt" : `${list.length} Teile ersetzt`}${loose ? `. ${loose === 1 && list.length === 1 ? "Es sitzt" : `${loose} davon sitzen`} nicht mehr an allem, woran vorher etwas saß, bitte prüfen` : ""}`);
+  } });
+}
 /** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
 function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
 function ungroup() { const ids = new Set(chosen().filter((i) => i.group).map((i) => i.group)); if (ids.size) edit(() => { for (const i of plan.items) if (ids.has(i.group)) delete i.group; }); }
@@ -481,7 +498,7 @@ function menu(x: number, y: number) {
     ...(under && items.length > 1 && items.some((i) => i.id === under && i.group) ? [entry("Nur dieses Teil auswählen", "", () => { sel = [under]; show(); })] : []),
     entry("Spiegeln", "", () => copyAs(true)), entry("Vervielfältigen", "", () => copyAs(false)),
     h("hr"), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Von Punkt zu Punkt verschieben", "P", pointToPoint, items.some((i) => i.locked)),
-    h("hr"), entry("Kopieren", "D", duplicate), entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove, locked),
+    h("hr"), entry("Kopieren", "D", duplicate), entry("Ersetzen", "E", exchange, locked || !items.every((i) => i.part === items[0].part) || !!mounted()), entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove, locked),
   ] : [entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; }), !plan.items.some((i) => i.locked))]));
   menuBox.hidden = false; const b = menuBox.getBoundingClientRect();
   menuBox.style.left = `${Math.max(4, Math.min(x, innerWidth - b.width - 4))}px`; menuBox.style.top = `${Math.max(4, Math.min(y, innerHeight - b.height - 4))}px`;
@@ -500,13 +517,13 @@ const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"
 function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
-    ...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v && !two ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two, onclick: () => setView(v) }, n)),
-    h("button", { disabled: true, title: "Kommt mit Etappe 3: Lampen und Patch" }, "Patch"));
+    ...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
+    ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Nummern, Modi und DMX-Adressen aller Lampen", onclick: openPatch }, "Patch")]));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
 }
 let before: View = "3d";
 function setView(v: View) {
-  flatOn = false; flatItem = "";
+  flatOn = false; flatItem = ""; patchOn = false;
   if (v === "live" && viewer.view !== "live") {
     if (!Viewer.live(viewer)) { frame("Live-Ansicht", h("p", { className: "note" }, "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen. Nötig ist WebGL 2 mit Gleitkomma-Bildern.")); return; }
     before = viewer.view;
@@ -581,7 +598,7 @@ function updates(): HTMLElement[] | null {
     ...c.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${x.fields.join(", ")}${x.fields.includes("Maße") ? ` (${x.old.size.join(" × ")} → ${x.now.size.join(" × ")} mm)` : ""}`, c.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
     h("button", { className: "main", onclick: () => take(c.map((x) => x.now)) }, c.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
-async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
+async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (patchOn || cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
 /** Ein Beispiel ohne eigene Änderungen folgt der Library von selbst */
 function renewExample() {
   const f = store.filed(plan.id); if (!f.example || f.dirty || dragged || undo.length || redo.length) return;
@@ -644,8 +661,9 @@ function right() {
     if (!fixed && !slot) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
-      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "mirror", title: "Zweites Exemplar spiegelbildlich, wird gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegeln"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "mirror", title: "Zweites Exemplar spiegelbildlich, wird gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegeln"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
     out.push(...twinPanel(items));
+    if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
     out.push(...effectPanel(ctx, false), ...lampPanel(ctx));
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
@@ -682,11 +700,12 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); left(); right();
+  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
 function bar() {
+  if (patchOn) { $("bar").replaceChildren(...patch.bar()); return; }
   if (flatNow() && flat.sheet) { $("bar").replaceChildren(...flatBar(flat).filter((c): c is Node => c instanceof Node)); return; }
   if (viewer.view === "live") { $("bar").replaceChildren(...[...fireBar(ctx), ...lookBar(ctx, (t) => { $("hint").textContent = t; })].filter((c): c is Node => c instanceof Node)); return; }
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
@@ -825,11 +844,11 @@ addEventListener("keydown", (e) => {
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
   if (viewer.view === "live" && fireKey(ctx, e)) { e.preventDefault(); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
-  if (flatNow() && !VIEWS[+k - 1] && k !== "l") return;
+  if ((flatNow() || patchOn) && !VIEWS[+k - 1] && k !== "l") return;
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite", from = viewer.view === "hinten" ? -1 : 1;
   const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s * from, 0, 0], arrowright: side ? [0, 0, -s] : [s * from, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
   if (plan.level === "komponente" && !v && k !== "f") return;
-  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r" && mounted()) turnOver(mounted()!); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (mounted() && go[k]) { if (/up|down/.test(k)) hop(mounted()!, k.endsWith("up"), e.shiftKey ? 1 : 0.5); } else if (go[k] && sel.length) shift(go[k]); else return;
+  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r" && mounted()) turnOver(mounted()!); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "e" && !mounted()) exchange(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (mounted() && go[k]) { if (/up|down/.test(k)) hop(mounted()!, k.endsWith("up"), e.shiftKey ? 1 : 0.5); } else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
 $("save").onclick = () => void saveFile(); $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");

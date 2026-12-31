@@ -3,6 +3,7 @@
 // Im Design bleiben ihre Teile einzelne Objekte. Materialliste, Einrasten und Licht müssen dafür nichts Neues können.
 import { Box3, Quaternion, Vector3 } from "three";
 import { emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
+import { setPatch } from "./patch.ts";
 import { moved } from "./snap.ts";
 
 const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
@@ -59,7 +60,7 @@ export function slim(plan: Plan): Plan {
 export function template(name: string, kind: Kind, from: Plan, items: Item[]): { doc: Plan; origin: Vector3 } {
   const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
-  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, twin, ...i }) => ({ ...i, id: newId() }));
+  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, twin, patch, ...i }) => ({ ...i, id: newId() }));
   relink(doc.items, new Map(items.map((i, k) => [i.id, doc.items[k].id])));
   doc.files = from.files; if (from.buy) doc.buy = structuredClone(from.buy); const out = slim(doc);
   return { doc: out, origin };
@@ -72,7 +73,7 @@ export function adopt(plan: Plan, items: Item[], doc: Plan): void {
 }
 /** Stand der Vorlage ins Design übernehmen. Teile, die das Design schon kennt, behalten ihren Stand */
 function remember(plan: Plan, doc: Plan) {
-  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, twin, ...i }) => i) };
+  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, twin, patch, ...i }) => i) };
   for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
   if (doc.files) plan.files = { ...doc.files, ...plan.files };
   if (doc.buy) plan.buy = { ...doc.buy, ...plan.buy };
@@ -85,7 +86,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   relink(made, new Map(made.map((i) => [i.asm!.src, i.id]))); plan.items.push(...made); return made;
 }
 
-const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, twin, ...i }) => i)]);
+const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, twin, patch, ...i }) => i)]);
 /** Verwendete Baugruppen, deren Vorlage neuer ist */
 export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
   return docs.flatMap((doc) => {
@@ -95,7 +96,7 @@ export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }
   });
 }
 /** Was am einzelnen Exemplar im Design eingestellt sein kann */
-const OWN = ["finish", "aim", "color", "light", "joints", "hitch", "rail", "face", "shot"] as const;
+const OWN = ["finish", "aim", "color", "light", "joints", "hitch", "rail", "face", "shot", "patch"] as const;
 /** Bringt alle Exemplare auf den Stand der Vorlage. Lage im Design und dort Eingestelltes (Licht, Farbe …) bleiben */
 export function update(plan: Plan, doc: Plan): void {
   const old = plan.assemblies?.[doc.id]; if (!old) return;
@@ -133,7 +134,7 @@ export function copies(items: Item[], by: Vec3): Item[] {
   const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
   const out = items.map((i) => {
     const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
-    delete c.locked; delete c.twin; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    delete c.locked; delete c.twin; if (c.patch) setPatch(c, { no: undefined, u: undefined, a: undefined }); if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
     return c;
   });
   relink(out, new Map(items.map((i, k) => [i.id, out[k].id]))); return out;

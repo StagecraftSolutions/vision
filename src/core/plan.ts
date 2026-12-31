@@ -9,6 +9,7 @@ import { validBuy, validExtras, type Extra, type Own } from "./order.ts";
 import { validWires, type Wire } from "./wiring.ts";
 import type { Sound } from "./sound.ts";
 import { validMake, type Make } from "./make.ts";
+import { validPatch, type Patch } from "./patch.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
 export type Vec3 = [number, number, number];
@@ -154,6 +155,8 @@ export interface Item {
   light?: Light;
   /** Einstellung des Effektgeräts: Reichweite, Dauer, Taste */
   shot?: Shot;
+  /** DMX: Nummer, Modus, Universum und Adresse (src/core/patch.ts) */
+  patch?: Patch;
   /** Stellung der beweglichen Teile, Weg ab gezeichneter Lage */
   joints?: Record<string, number>;
   /** Gewählte Anschlagart */
@@ -262,6 +265,7 @@ export function readPlan(text: string): Plan {
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.extra !== undefined && !validExtras(i.extra)))) throw new Error("Der Plan enthält unlesbares Kleinmaterial.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => (i?.drawer !== undefined && !validDrawer(i.drawer)) || (i?.lids !== undefined && !validLids(i.lids))))) throw new Error("Der Plan enthält ein unlesbares Rack.");
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
+  if (p.items.some((i) => i.patch !== undefined && !validPatch(i.patch))) throw new Error("Der Plan enthält unlesbare DMX-Adressen.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");

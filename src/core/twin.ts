@@ -3,6 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from "three";
 import { link, linked } from "./axes.ts";
 import { clampsOf, docksOf } from "./joints.ts";
 import { extent, newId, type Item, type Part, type Plan, type Quat, type Twin, type Vec3 } from "./plan.ts";
+import { setPatch } from "./patch.ts";
 import { cargo } from "./rack.ts";
 import { mates, type Mate } from "./snap.ts";
 
@@ -61,6 +62,8 @@ export function align(plan: Plan, of: string, lead: number, ns?: number[]): void
     for (const [s, i] of have) if (!src.has(s)) drop.add(i.id);
     for (const [s, i] of src) {
       const old = have.get(s), c: Item = { ...structuredClone(i), id: old?.id ?? newId(), twin: { of, n, src: s } }, d = n - lead; delete c.links; to.set(i.id, c.id);
+      // Nummer und Adresse hat jedes Exemplar für sich, den Modus gemeinsam
+      if (c.patch || old?.patch) setPatch(c, { no: old?.patch?.no, u: old?.patch?.u, a: old?.patch?.a });
       if (t.mirror) Object.assign(c, mirrored(i, plan.parts[i.part], step.clone().normalize(), v(t.at))); else { c.pos = clean(v(i.pos).addScaledVector(step, d).toArray(), 100) as Vec3; if (i.aim) c.aim = clean(v(i.aim).addScaledVector(step, d).toArray(), 1) as Vec3; }
       const tag = (x: string) => `${x.split("~")[0]}${n ? `~${of.slice(0, 8)}.${n}` : ""}`; if (c.group) c.group = tag(c.group); if (c.asm) c.asm = { ...c.asm, id: tag(c.asm.id) };
       if (old) { for (const k of Object.keys(old)) delete (old as unknown as Record<string, unknown>)[k]; Object.assign(old, c); } else born.push(c);

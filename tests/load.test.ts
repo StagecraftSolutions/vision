@@ -34,9 +34,24 @@ test("Zwei Motoren teilen nach dem Schwerpunkt, bei drei bleibt es offen", () =>
   const even = loads([it("a", "motor", [-1000, 3100, 0]), it("b", "motor", [1000, 3100, 0]), it("t", "balken", [0, 3000, 0])], P); assert.deepEqual(even.map((l) => [l.kg, l.state]), [[50, "fits"], [50, "fits"]]);
   const three = loads([-1000, 0, 1000].map((x) => it(`m${x}`, "motor", [x, 3100, 0])).concat(it("t", "balken", [0, 3000, 0])), P); assert.ok(three.every((l) => l.guess && l.state === "open"));
 });
-test("Vorlage L: Das Array hängt am Flugrahmen, der Schäkel ohne Angabe bleibt offen", () => {
+test("Vorlage L: Das Array hängt am Flugrahmen, der Bügel ohne Angabe bleibt offen, nichts ist überlastet", () => {
   const plan = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")), items = activeItems(plan), l = loads(items, plan.parts), by = (part: string) => l.find((x) => items.find((i) => i.id === x.ids[0])!.part === part)!;
-  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("form_schaekel").state, "open"); assert.equal(l.filter((x) => x.truss).length, 1);
+  assert.deepEqual([by("dbtechnologies_drk_208").kg, by("dbtechnologies_drk_208").limit, by("dbtechnologies_drk_208").state], [108.6, 260, "fits"]); assert.equal(by("greenpin_g4161_2000").state, "fits"); assert.equal(by("dbtechnologies_vb_2x6_buegel").state, "open"); assert.ok(l.every((x) => x.state !== "over")); assert.equal(l.filter((x) => x.truss).length, 1);
+});
+test("Traglast nach Höhe: zwischen den belegten Höhen bleibt es offen, bei vollem Auszug ist es Überlast", () => {
+  const tall = { ...P.stativ, id: "hoch", loadKg: 3, motion: [{ id: "a", type: "slide", name: "Höhe", origin: [0, 0, 0], axis: [0, 1, 0], min: 0, max: 2000 }], docks: [{ ...P.stativ.docks[0], part: "a" }], loads: [{ at: ["o"], use: "top", kg: 40, curve: { by: "height", origin: [0, 0, 0], axis: [0, 1, 0], points: [[3000, 3]] } }] } as unknown as Part, parts = { ...P, hoch: tall };
+  const at = (up: number, load: string) => of(loads([{ ...it("s", "hoch", [0, 0, 0]), joints: { a: up } }, it("a", "adapter", [0, 1000 + up, 0]), it("b", load, [0, 1050 + up, 0])], parts), "s")!;
+  assert.deepEqual([at(500, "box").state, at(500, "box").open.length], ["open", 1]); assert.equal(at(2000, "box").state, "over"); assert.equal(at(500, "schwer").state, "over");
+});
+test("Ausladung am Gabellift: weiter draußen trägt er weniger, zu weit ist unzulässig, zu leicht bleibt offen", () => {
+  const lift = (points: [number, number][], minKg?: number) => ({ ...P.motor, id: "arm", weightKg: 100, docks: [{ ...hook("unten", 500, true), origin: [0, 500, 600] }], loads: [{ at: ["unten"], use: "any", kg: 400, ...(minKg ? { minKg } : {}), curve: { by: "reach", origin: [0, 0, 0], axis: [0, 0, 1], points } }] }) as unknown as Part;
+  const run = (l: Part) => of(loads([it("m", "arm", [0, 1500, 0]), it("x", "last", [0, 1000, 600])], { ...P, arm: l }), "m")!;
+  assert.deepEqual([run(lift([[500, 350], [700, 320]])).limit, run(lift([[500, 350], [700, 320]])).state], [350, "fits"]);
+  assert.equal(run(lift([[500, 350], [700, 200]])).state, "open"); assert.equal(run(lift([[500, 250], [700, 200]])).state, "over"); assert.equal(run(lift([[400, 350], [500, 350]])).state, "over"); assert.equal(run(lift([[500, 350], [700, 320]], 310)).state, "open");
+});
+test("Falsche Richtung und Last über Personen bleiben offen", () => {
+  const m = (loads: object[]) => ({ ...P.motor, loads }) as unknown as Part, run = (l: object[]) => of(loads([it("m", "motor", [0, 3000, 0]), it("x", "last", [0, 2000, 0])], { ...P, motor: m(l) }), "m")!;
+  assert.equal(run([{ at: ["unten"], use: "hang", kg: 500 }]).state, "fits"); assert.equal(run([{ at: ["unten"], use: "top", kg: 500 }]).state, "open"); assert.equal(run([{ at: ["unten"], use: "hang", kg: 500, overPeopleKg: 250 }]).state, "open"); assert.equal(run([{ at: ["anders"], use: "hang", kg: 500 }]).state, "open"); assert.equal(run([{ at: ["unten"], use: "hang", kg: null }]).state, "open");
 });
 for (const [name, lifts] of [["distanzstange", 0], ["gabellift", 2]] as const) test(`Beispiel ${name}: alles sitzt aneinander, die Last kommt unten an`, () => {
   const plan = readPlan(readFileSync(new URL(`../public/vorlagen/beispiel_${name}.json`, import.meta.url), "utf8")), items = activeItems(plan), l = loads(items, plan.parts), of = (part: string) => l.filter((x) => items.find((i) => i.id === x.ids[0])!.part === part);

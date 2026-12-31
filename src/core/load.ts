@@ -1,7 +1,7 @@
 // Lasten im Plan: Was hängt oder steht an welchem Teil, und passt das zur Traglast des Herstellers? Beschreibung: docs/lasten.md
 import { Quaternion, Vector3 } from "three";
 import { hitchOf, slides } from "./joints.ts";
-import { extent, type Item, type Part } from "./plan.ts";
+import { extent, type Item, type Part, type Rated } from "./plan.ts";
 import { mates, worldDocks, type End, type Mate } from "./snap.ts";
 
 type Parts = Record<string, Part>;
@@ -13,6 +13,8 @@ export interface Load {
   /** Last ohne das Teil selbst. Fehlen Gewichte, ist es ein Mindestwert */
   kg: number; missing: number;
   limit?: number; note?: string;
+  /** Was die Beurteilung offen lässt: Höhe, Ausladung, Richtung, Mindestlast */
+  open: string[];
   /** Last verteilt sich auf drei oder mehr Punkte, hier nur gleichmäßig angesetzt */
   guess: boolean;
   /** Der Schwerpunkt liegt außerhalb der beiden Haltepunkte */
@@ -20,6 +22,24 @@ export interface Load {
   state: State;
 }
 const STRUCTURE = /^(truss-|frame-|oeffnung-)/;
+const rank = { over: 0, open: 1, fits: 2 }, tidy = (kg: number) => Math.round(kg * 10) / 10;
+/** Vergleicht mit der Angabe für einen Anschluss. `center`: Schwerpunkt der Last, `at`: der Anschluss, `whole`: Die Last sitzt nur hier */
+function judge(x: Rated, item: Item, l: Load, center: Vector3, at: Vector3, whole: boolean): Load {
+  const size = (v: number) => `${(v / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, local = (v: Vector3) => v.clone().sub(new Vector3(...item.pos)).applyQuaternion(new Quaternion(...item.rot).invert());
+  if (x.note) l.note = x.note.replace(/\.$/, "");
+  if (x.kg === null) return { ...l, state: "open" };
+  let cap = x.kg, over = false;
+  if (x.curve) {
+    const c = x.curve, far = local(c.by === "height" ? at : whole ? center : at).sub(new Vector3(...c.origin)).dot(new Vector3(...c.axis)), points = [...c.points].sort((a, b) => a[0] - b[0]), past = points.filter((p) => p[0] <= far + 0.5), next = points[past.length];
+    if (past.length) cap = Math.min(cap, past.at(-1)![1]);
+    if (c.by === "reach" && !next && past.length && far > past.at(-1)![0] + 0.5) { over = true; l.open.push(`der Schwerpunkt liegt ${size(far)} vor dem Mast, zulässig sind ${size(past.at(-1)![0])}`); }
+    else if (next && l.kg > next[1] && l.kg <= cap) l.open.push(c.by === "height" ? `belegt sind nur ${next[1]} kg bei ${size(next[0])} Höhe, für die eingestellte Höhe nennt der Hersteller nichts` : `ab ${size(next[0])} Ausladung gelten nur ${next[1]} kg, dazwischen ist nichts belegt`);
+  }
+  if (l.kg && x.use !== "any" && (center.y < at.y) !== (x.use === "hang")) l.open.push(x.use === "hang" ? "die Angabe gilt nur für hängende Last" : "die Angabe gilt nur für stehende Last");
+  if (x.minKg && !l.missing && l.kg < x.minKg) l.open.push(`der Hersteller verlangt mindestens ${x.minKg} kg`);
+  if (x.overPeopleKg && l.kg > x.overPeopleKg) l.open.push(`über Personen sind nur ${x.overPeopleKg} kg zulässig`);
+  over ||= l.kg > cap; return { ...l, limit: cap, state: over ? "over" : l.missing || l.guess || l.tips || l.open.length ? "open" : "fits" };
+}
 interface Mass { kg: number; missing: number; at: Vector3; guess: boolean; tips: boolean }
 
 export function loads(items: Item[], parts: Parts, all = mates(items, parts)): Load[] {
@@ -31,19 +51,19 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
   for (const [id, on] of grabs) if (on.size > 1) for (const x of on) join(id, x);
 
   // Wer hält wen? Bei Haken und Klammern steht es fest, bei Steckverbindungen hält die Seite, die selbst schon gehalten wird
-  const holders = new Map<string, Map<string, Vector3[]>>(), hold = (by: string, what: string, at: Vector3) => { const h = holders.get(what) ?? holders.set(what, new Map()).get(what)!; (h.get(by) ?? h.set(by, []).get(by)!).push(at); };
+  const holders = new Map<string, Map<string, Vector3[]>>(), ends = new Map<string, Set<string>>(), hold = (by: string, what: string, at: Vector3, end: string) => { (ends.get(`${by}>${what}`) ?? ends.set(`${by}>${what}`, new Set()).get(`${by}>${what}`)!).add(end); const h = holders.get(what) ?? holders.set(what, new Map()).get(what)!; (h.get(by) ?? h.set(by, []).get(by)!).push(at); };
   const loose: Mate[] = [], hangs = all.filter((m) => m.system === "hang"), axis = new Map(worldDocks(items, parts).map((d) => [`${d.item}/${d.dock.id}`, d.axis])), hung = new Set<string>();
-  for (const m of hangs) { const down = axis.get(`${m.a.item}/${m.a.id}`)!.y < 0, [by, what] = down ? [m.a, m.b] : [m.b, m.a]; hung.add(what.item); if (root(by.item) !== root(what.item)) hold(root(by.item), root(what.item), m.at); }
+  for (const m of hangs) { const down = axis.get(`${m.a.item}/${m.a.id}`)!.y < 0, [by, what] = down ? [m.a, m.b] : [m.b, m.a]; hung.add(what.item); if (root(by.item) !== root(what.item)) hold(root(by.item), root(what.item), m.at, by.id); }
   for (const m of all) {
     if (m.system === "hang" || root(m.a.item) === root(m.b.item)) continue;
     if (!tube(m)) { loose.push(m); continue; }
     const carries = fork(m.a) || (!!part(m.a.item).hitches && hung.has(m.a.item));   // Gabel oder Schlinge, die selbst am Haken hängt
-    hold(root(carries ? m.a.item : m.b.item), root(carries ? m.b.item : m.a.item), m.at);
+    hold(root(carries ? m.a.item : m.b.item), root(carries ? m.b.item : m.a.item), m.at, carries ? m.a.id : m.b.id);
   }
   const low = new Map<string, number>();
   for (const i of items) { const { min, max } = extent(part(i.id)), q = new Quaternion(...i.rot); let y = Infinity; for (let k = 0; k < 8; k++) y = Math.min(y, new Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).applyQuaternion(q).y + i.pos[1]); low.set(root(i.id), Math.min(y, low.get(root(i.id)) ?? Infinity)); }
-  const next = new Map<string, { to: string; at: Vector3 }[]>(); for (const m of loose) for (const [a, b] of [[m.a, m.b], [m.b, m.a]]) (next.get(root(a.item)) ?? next.set(root(a.item), []).get(root(a.item))!).push({ to: root(b.item), at: m.at });
-  const held = new Set<string>(), spread = (start: string[]) => { let step = start.filter((x) => !held.has(x)); for (const x of step) held.add(x); while (step.length) { const seen = new Set<string>(); for (const x of step) for (const n of next.get(x) ?? []) if (!held.has(n.to)) { hold(x, n.to, n.at); seen.add(n.to); } for (const x of seen) held.add(x); step = [...seen]; } };
+  const next = new Map<string, { to: string; at: Vector3; end: string }[]>(); for (const m of loose) for (const [a, b] of [[m.a, m.b], [m.b, m.a]]) (next.get(root(a.item)) ?? next.set(root(a.item), []).get(root(a.item))!).push({ to: root(b.item), at: m.at, end: a.id });
+  const held = new Set<string>(), spread = (start: string[]) => { let step = start.filter((x) => !held.has(x)); for (const x of step) held.add(x); while (step.length) { const seen = new Set<string>(); for (const x of step) for (const n of next.get(x) ?? []) if (!held.has(n.to)) { hold(x, n.to, n.at, n.end); seen.add(n.to); } for (const x of seen) held.add(x); step = [...seen]; } };
   spread([...low].filter(([id, y]) => y < 60 || holders.has(id)).map(([id]) => id));
   for (const [id] of [...low].filter(([id]) => next.has(id)).sort((a, b) => a[1] - b[1])) spread([id]);   // schwebt noch: Das Unterste hält
 
@@ -69,8 +89,20 @@ export function loads(items: Item[], parts: Parts, all = mates(items, parts)): L
   for (const [id, ids] of bodies) {
     if (!children.has(id)) continue;
     const m = borne(id), i = byId.get(ids[0])!, p = parts[i.part], truss = ids.some((x) => part(x).docks.some((d) => d.system.startsWith("truss-"))) || (ids.length === 1 && p.rails.length > 0 && !p.clamps); if (ids.length > 1 && !truss) continue;
-    const limit = truss ? undefined : hitchOf(p, i)?.loadKg ?? p.loadKg, kg = Math.round(m.kg * 10) / 10;
-    out.push({ ids, truss, kg, missing: m.missing, ...(limit ? { limit } : {}), ...(p.loadNote && !truss && !p.hitches ? { note: p.loadNote } : {}), guess: m.guess, tips: m.tips, state: limit && kg > limit ? "over" : !limit || m.missing || m.guess || m.tips ? "open" : "fits" });
+    const kg = tidy(m.kg), base = { ids, truss, kg, missing: m.missing, guess: m.guess, tips: m.tips }, vague = !!m.missing || m.guess || m.tips;
+    if (truss || p.hitches || !p.loads) {
+      const limit = truss ? undefined : hitchOf(p, i)?.loadKg ?? p.loadKg;
+      out.push({ ...base, open: [], ...(limit ? { limit } : {}), ...(p.loadNote && !truss && !p.hitches ? { note: p.loadNote } : {}), state: limit && kg > limit ? "over" : !limit || vague ? "open" : "fits" }); continue;
+    }
+    // Traglast je Anschluss: Was an den genannten Punkten zusammenkommt, zählt. Der schlechteste Wert steht für das Teil
+    const kids = children.get(id)!, found: Load[] = [], seen = new Set<string>();
+    for (const x of p.loads) {
+      const mine = kids.filter((c) => [...ends.get(`${id}>${c}`)!].some((e) => x.at.includes(e))); if (!mine.length) continue; for (const c of mine) seen.add(c);
+      const sum = add(mine.map((c) => share(c, id))), at = mine.flatMap((c) => holders.get(c)!.get(id)!).reduce((t, v) => t.add(v), new Vector3()).divideScalar(mine.reduce((n, c) => n + holders.get(c)!.get(id)!.length, 0));
+      found.push(judge(x, i, { ...base, kg: tidy(sum.kg), missing: sum.missing, guess: sum.guess, tips: sum.tips, open: [], state: "fits" }, sum.at, at, mine.every((c) => holders.get(c)!.size === 1)));
+    }
+    if (kids.some((c) => !seen.has(c))) found.push({ ...base, open: ["für diesen Anschluss ist keine Traglast hinterlegt"], state: "open" });
+    out.push(found.sort((a, b) => rank[a.state] - rank[b.state] || b.kg - a.kg)[0]);
   }
-  const rank = { over: 0, open: 1, fits: 2 }; return out.sort((a, b) => rank[a.state] - rank[b.state] || (b.limit ? b.kg / b.limit : 0) - (a.limit ? a.kg / a.limit : 0) || b.kg - a.kg);
+  return out.sort((a, b) => rank[a.state] - rank[b.state] || (b.limit ? b.kg / b.limit : 0) - (a.limit ? a.kg / a.limit : 0) || b.kg - a.kg);
 }

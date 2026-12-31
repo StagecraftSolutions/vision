@@ -121,7 +121,7 @@ test("Steelflex sitzt auf zwei Gurten, dreht sich zur Traverse, und Angehängtes
   const s = findSnap([{ id: "s", part: S, pos: [30, 3100, 40], rot: [0, 0, 0, 1] }], [quer], p.parts, { reach: 200, grid: 100 });
   assert.ok(s); const sling = { id: "s", part: S, ...s.poses.get("s")! } as Item;
   assert.equal(sling.pos[1], 3120); assert.ok(connected("s", [quer, sling], p.parts).has("t"));
-  const drop = worldDocks([sling], p.parts)[0].at, low: Item = { id: "k", part: "form_schaekel", pos: drop.toArray() as Vec3, rot: [0, 0, 0, 1] };
+  const drop = worldDocks([sling], p.parts)[0].at, low: Item = { id: "k", part: "greenpin_g4161_2000", pos: drop.toArray() as Vec3, rot: [0, 0, 0, 1] };
   const go = follow(sling, { ...sling, hitch: "geschnuert" }, [quer, sling, low], p.parts);
   assert.deepEqual([...go.keys()], ["k"]); assert.equal(Math.round(go.get("k")!.pos[1] - low.pos[1]), 280 - 803);
 });

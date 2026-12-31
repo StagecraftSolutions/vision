@@ -241,7 +241,7 @@ addEventListener("pointerdown", (e) => { if (!askBox.contains(e.target as Node))
 const kilo = (n: number) => `${n.toLocaleString("de", { maximumFractionDigits: 1 })} kg`;
 const PROOF = "Vergleich mit Herstellerangaben, ruhende Last. Ersetzt keinen Standsicherheitsnachweis.";
 /** Was an der Zahl fehlt oder angenommen ist */
-const gaps = (l: Load) => [l.missing && `${l.missing} ${l.missing === 1 ? "Teil" : "Teile"} ohne Gewichtsangabe`, l.truss ? "Traversen werden noch nicht geprüft" : !l.limit && "keine Traglast hinterlegt", l.guess && "Verteilung auf mehr als zwei Punkte ist nur gleichmäßig angesetzt", l.tips && "der Schwerpunkt liegt außerhalb der Haltepunkte"].filter(Boolean).join(", ");
+const gaps = (l: Load) => [l.missing && `${l.missing} ${l.missing === 1 ? "Teil" : "Teile"} ohne Gewichtsangabe`, l.truss ? "Traversen werden noch nicht geprüft" : !l.limit && "keine Traglast hinterlegt", l.guess && "Verteilung auf mehr als zwei Punkte ist nur gleichmäßig angesetzt", l.tips && "der Schwerpunkt liegt außerhalb der Haltepunkte", ...l.open].filter(Boolean).join(", ");
 const carried = (l: Load) => `${l.missing ? "mindestens " : ""}${kilo(l.kg)}${l.limit ? ` von ${kilo(l.limit)}, ${Math.round((l.kg / l.limit) * 100)} %` : ""}`;
 function loadOf(one: Item, list: Load[]): Child[] {
   const l = list.find((x) => x.ids.includes(one.id)); if (!l) return [];
@@ -251,7 +251,7 @@ function loadOf(one: Item, list: Load[]): Child[] {
 function loadPanel(list: Load[]): Child[] {
   if (!list.length) return [];
   const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
-  const rows = (state: Load["state"]) => h("ul", { className: "loads" }, ...group(state).map(([name, ls]) => { const top = ls.reduce((a, b) => (b.limit ? b.kg / b.limit : b.kg) > (a.limit ? a.kg / a.limit : a.kg) ? b : a); return h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ls.flatMap((l) => l.ids); show(); } }, `${ls.length > 1 ? `${ls.length} × ` : ""}${name}`), h("small", { className: "muted" }, `${ls.length > 1 ? `${ls.some((l) => l.kg !== top.kg) ? "höchstens belastet: " : "je "}` : ""}${carried(top)}${state === "open" ? `. Offen: ${gaps(top)}` : ""}`)); }));
+  const rows = (state: Load["state"]) => h("ul", { className: "loads" }, ...group(state).map(([name, ls]) => { const top = ls.reduce((a, b) => (b.limit ? b.kg / b.limit : b.kg) > (a.limit ? a.kg / a.limit : a.kg) ? b : a); return h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ls.flatMap((l) => l.ids); show(); } }, `${ls.length > 1 ? `${ls.length} × ` : ""}${name}`), h("small", { className: "muted" }, `${ls.length > 1 ? `${ls.some((l) => l.kg !== top.kg) ? "höchstens belastet: " : "je "}` : ""}${carried(top)}${gaps(top) ? `. ${state === "open" ? "Offen" : "Dazu"}: ${gaps(top)}` : ""}`)); }));
   const n = (s: Load["state"]) => list.filter((l) => l.state === s).length, over = n("over"), open = n("open"), fits = n("fits");
   return [h("h2", {}, "Lasten"), over ? h("div", { className: "note", id: "overload" }, h("b", {}, over === 1 ? "Ein Teil ist überlastet" : `${over} Teile sind überlastet`), rows("over")) : null,
     open ? h("details", { open: loadsOpen, ontoggle: (e: Event) => { loadsOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, `${open} nicht beurteilbar`), rows("open")) : null,

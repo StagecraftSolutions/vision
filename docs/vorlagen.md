@@ -12,7 +12,7 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
   wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
 - Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
   Die Elemente hängen an ihren Punkten mit 1, 2, 3 und dann 4° Winkel, das Loch am Flugrahmen ist so gewählt, dass er fast waagerecht hängt.
-- Neben der Bühne stehen als Demo VIO X206 (Schwenkbügel, TV-Zapfen, Manfrotto 126 BSU) und VIO X205 (Boxenadapter, K&M 21436), abschaltbar unter `choices`, `stativ`.
+- Neben der Bühne stehen als Demo VIO X206 (Schwenkbügel, TV-Zapfen, Manfrotto 087NWB) und VIO X205 (Boxenadapter, K&M 21436), abschaltbar unter `choices`, `stativ`.
 - Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.

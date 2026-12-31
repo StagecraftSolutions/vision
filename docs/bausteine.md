@@ -15,13 +15,15 @@ Vision selbst (TypeScript, three.js).
 ## Komponenten selbst anlegen
 - Einfache Teile nach Maß erzeugt Vision selbst, zum Beispiel eine Rackblende mit Höheneinheiten und Ausschnitten.
 - Kompliziertere Teile werden in einem CAD konstruiert (SolidCraft, Fusion) und als 3D-Datei importiert.
-- Offen: wo eigene Komponenten liegen (nur im Plan, lokaler Ordner, StageCraft, Beitrag zur Library) und welche
-  Formate zuerst gehen (Vorschlag: glTF, STEP später).
+- Eigene Komponenten liegen zuerst nur lokal und im Plan, später in StageCraft oder der Library.
+- Vorschlag zu den Formaten: zuerst glTF, STEP später.
 
 ## Baugruppen
 - Vorschlag: Eine Baugruppe hat eigene Verbindungspunkte (die freien ihrer Teile) und rastet wie ein einzelnes Teil ein.
 - In der Materialliste zählen weiter ihre Komponenten.
-- Offen: Ändern sich gesetzte Baugruppen mit, wenn man die Vorlage ändert?
+- Ändert sich die Vorlage, bleiben gesetzte Baugruppen, wie sie sind, und werden per Knopf aktualisiert.
+- Eine **Gruppe** ist etwas anderes: Sie hält Teile nur im Plan zusammen und wird nicht wiederverwendet.
+- Gesperrtes lässt sich weder verschieben noch drehen oder löschen.
 
 ## Raum aus der Venue-Spec
 - Der Raum ist Grundlage, nicht Material: Seine Traversen und Flugpunkte zählen nicht in die Materialliste.

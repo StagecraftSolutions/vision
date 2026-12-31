@@ -41,5 +41,5 @@ docker compose up -d --build      # danach http://<server>:8760
 ```
 
 Der Port lässt sich mit `VISION_PORT` ändern. Den öffentlichen Zugriff (DynDNS, TLS) übernimmt der Reverse Proxy
-des Servers. Server bauen aus dem Zweig `release`; er rückt nur nach ausdrücklicher Freigabe vor, ein Push auf
-`main` allein ändert nichts.
+des Servers. Server bauen die höchste Version (Tag `vX.Y.Z`, daraus entsteht ein GitHub-Release), solange es keine
+gibt den Zweig `release`. Beides rückt nur nach ausdrücklicher Freigabe vor, ein Push auf `main` allein ändert nichts.

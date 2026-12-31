@@ -26,3 +26,14 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
   Rack als glTF ausgeben. Kommt mit #21.
 
 Beides braucht noch die Schnittstelle in StageCraft.
+
+## Weitere Punkte (31.12.2026)
+
+| Thema | Issues |
+|---|---|
+| Bedienung: Auswahl deutlich hervorheben, Escape, Sperren, Verschieben und Drehen in allen Achsen | #37, #39, #40 |
+| Gruppieren, von Punkt zu Punkt verschieben | #38, #41 |
+| Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
+| Line-Array: Dreipunktaufnahme, Winkel, Flugmechanik mit zwei Motoren | #42, #43 |
+| Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |
+| Später prüfen: SolidCraft als Teile-Editor | #36 |

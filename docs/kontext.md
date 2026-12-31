@@ -1,24 +1,30 @@
 # Kontext zum Bauen
 
 Stand 30.12.2026. Zuerst lesen, dann das Issue. „Vorschlag“ heißt: noch nicht entschieden.
-Gebaut ist nur eine Vorschauseite (`public/index.html`). Etappe 1 (Bühne) beginnt noch nicht.
+Gebaut ist ein erster durchgehender Stand: Podeste, Traversen und Lampen setzen, einrasten und speichern.
+Was da ist und was folgt, steht in [fahrplan.md](fahrplan.md), das Einrasten in [andocken.md](andocken.md).
 
 ## Ziel
 Bühnenplaner und Visualisierung in einem Werkzeug. Einzeln im Browser nutzbar (wie die Rack-Manufaktur) und fest in
 StageCraft eingebaut (abschaltbares Modul), gemeinsam mit der Library. Später Previs mit Art-Net, Live-Ansicht und
 Editor, ähnlich wie Capture, möglichst Open Source und im Browser.
 
+Vorbilder für die Bedienung, nicht für das Aussehen: Capture (Traversen in orthografischen Ansichten einrasten, Live-Bild
+neben dem Plan), Fusion 360 (genaue Maße, bewegliche Verbindungen), Vectorworks (Ebenen, Pläne zum Ausgeben).
+
 ## Aufbau (Vorschlag)
 - TypeScript und three.js. Kern (Viewer, Editor, Abgleich) als Paket, das die eigenständige App und StageCraft mit
   fester Version einbinden. Kein Submodul, kein StageCraft-Plugin (das wäre ein eigener Dienst zum Einrichten).
-- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert in eine Projektdatei.
+- `src/core/` ist dieser Kern (Datenformat, Einrasten, Teile) und bleibt frei von Browserfunktionen. `src/app/` ist die
+  eigenständige App mit Zeichenfläche, Ablage und Oberfläche.
+- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert im Browser und in einem
+  wählbaren lokalen Ordner, je Plan eine Datei (wie der Projektordner der Rack-Manufaktur).
 
 ## Aussehen
 Vision sieht aus wie StageCraft. Farben, Schrift und Ecken kommen von dort (`apps/web/src/tokens.css`) und stehen als
-erzeugter Block `LOOK` in `public/index.html` (`node scripts/look.mjs sync ../Vision` in StageCraft); hier nicht von Hand
+erzeugter Block `LOOK` in `src/style.css` (`node scripts/look.mjs sync ../Vision` in StageCraft); hier nicht von Hand
 ändern. `node scripts/look.mjs` meldet neue eigene Farben, Schriften, Größen und Ecken, auch im CI. Die Zeichenfläche bleibt
 in beiden Themen dunkel, ihre Farben heißen `--vis-*`. Regeln: `docs/06-frontend-design.md` in StageCraft.
-Wird aus der Seite eine TypeScript-App, wandert der Block in eine CSS-Datei; `block` und `scan` in `look.json` anpassen.
 
 ## Sync
 Die Liste sagt, was und wie viel, der Plan sagt, wo. Jedes Unterprojekt kann einen Plan bekommen.
@@ -47,7 +53,8 @@ Festgelegt:
   (`article.library_id`). Maße am Artikel in cm. Räume haben Fläche und Bühne als Text, keinen Grundriss.
 - **[Library](https://github.com/StagecraftSolutions/Library):** Artikel unter `data/articles/`, Maße in mm
   (`dimensions`), 3D-Modelle über `media.model`, Formen in `data/meta/models3d.json`, Format in `docs/data-format.md`.
-  API: `https://library.stagecraft.solutions/api/v1/`. Bühnenteile und Traversen fehlen noch.
+  API: `https://library.stagecraft.solutions/api/v1/`. Bühnenteile liegen auf `main`, Traversen sind in Arbeit.
+  Der Plan merkt sich je Teil den verwendeten Stand. Ändert sich der Artikel, fragt Vision, bevor es ihn übernimmt.
 - **[Rack-Manufaktur](https://github.com/StagecraftSolutions/Rackmanufactur):** eine Datei `public/index.html`,
   three.js, lädt alle Produktdaten aus der Library.
 - **GDTF:** Die Anbindung an GDTF-Share entsteht in StageCraft; hier nicht neu bauen. Keine GDTF-Dateien ins Repo,

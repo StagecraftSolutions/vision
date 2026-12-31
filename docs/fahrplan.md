@@ -1,0 +1,26 @@
+# Fahrplan
+
+Vision wächst nicht Bereich für Bereich, sondern überall gleichzeitig: erst dünn, dann immer genauer. So ist das große
+Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt das Fenster „Fahrplan“ (`src/app/roadmap.ts`) dasselbe in Kurzform.
+
+**Schwerpunkt zuerst:** Bühnenplatten, Traversen, Lampen positionieren.
+
+| Bereich | Schon da | Als Nächstes | Später |
+|---|---|---|---|
+| Bühne | setzen, einrasten, Höhe | Füße, Geländer, Treppen berechnen (#6, #7) | Abgleich mit StageCraft (#8 bis #14, #31) |
+| Traversen | Beispielsystem, einrasten | Systeme und Bühnenvorlagen aus der Library (#20) | bewegliche Teile (`motion`) |
+| Licht | Beispiellampe hängen, Lichtkegel | ausrichten | GDTF, Patch, MVR (#24 bis #26) |
+| Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
+| Racks und Geräte | Library-Geräte als Modell oder Kasten (#19) | | geplante Racks als fertige Objekte (#21) |
+| Live | | | Art-Net, Live-Ansicht (#27 bis #30) |
+| Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
+| Library | laden, Änderungen übernehmen | | |
+
+## Vorbereitet für StageCraft
+
+- **Raum der Location:** `room.source` im Plan nimmt den Verweis auf die Venue und ihr 3D-Modell auf. Länge, Breite und Höhe
+  bleiben als Rückfall. Laden kommt mit #22.
+- **Geplante Racks:** Ein Rack ist ein Teil mit Maßen und 3D-Modell, Ebene „Racks“. Die Rack-Manufaktur muss dafür das fertige
+  Rack als glTF ausgeben. Kommt mit #21.
+
+Beides braucht noch die Schnittstelle in StageCraft.

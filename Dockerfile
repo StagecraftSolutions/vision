@@ -1,12 +1,12 @@
-# 1. Stand (Commit und Datum) in die Seite schreiben
+# 1. Bauen
 FROM node:22-alpine AS build
 WORKDIR /src
-RUN apk add --no-cache git
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
-RUN v=$(git -c safe.directory=/src log -1 --format='%h vom %cd' --date=format:'%d.%m.%Y %H:%M' 2>/dev/null || echo unbekannt); \
-    sed -i "s/__VERSION__/$v/" public/index.html
+RUN npm run build
 
 # 2. Ausliefern
 FROM nginx:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /src/public/ /usr/share/nginx/html/
+COPY --from=build /src/dist/ /usr/share/nginx/html/

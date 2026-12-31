@@ -6,12 +6,30 @@ StageCraft eingebaut, zusammen mit der [Library](https://github.com/StagecraftSo
 
 Die Materialliste sagt, **was und wie viel**, der Plan sagt, **wo**. Beide bleiben synchron.
 
-Geplant ist eine Web-App (TypeScript, three.js). Der Stand steht in den
-[Issues](https://github.com/StagecraftSolutions/vision/issues), gegliedert in vier Etappen.
+Vision wächst Schritt für Schritt, jeder Stand ist benutzbar. Was schon geht und was folgt, steht im
+[Fahrplan](docs/fahrplan.md), die Aufgaben in den [Issues](https://github.com/StagecraftSolutions/vision/issues).
+
+Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachweis**.
+
+## Bedienung
+
+- Teil links anklicken setzt es in den Plan. Ist ein passendes Teil ausgewählt, rastet das neue gleich daran ein.
+- In den Ansichten **Oben**, **Vorn** und **Seite** (Tasten 1 bis 4) rasten gezogene Teile an freien Verbindungspunkten ein.
+  Alt setzt das aus.
+- R dreht, D kopiert, Entf löscht, F zeigt alles, Pfeile schieben. Doppelklick wählt alles Verbundene.
+- **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost).
+
+## Entwickeln
+
+```bash
+npm ci
+npm run dev        # http://localhost:5173
+npm test && npm run build && npm run look
+```
+
+`?library=http://localhost:8752/api/v1/` nimmt eine andere Library (wird gemerkt), `?library=default` stellt zurück.
 
 ## Betrieb
-
-Zurzeit gibt es nur eine Vorschauseite (Skizze, ohne Funktion).
 
 ```bash
 docker compose up -d --build      # danach http://<server>:8760

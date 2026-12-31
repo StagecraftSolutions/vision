@@ -1,0 +1,67 @@
+// Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
+import type { Dock, Layer, Part, Rail, Vec3 } from "./plan.ts";
+
+/** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
+export interface Article {
+  id: string; name: string; category: string; kind: string; weightKg?: number | null;
+  dimensions?: { w?: number | null; h?: number | null; d?: number | null };
+  mount?: { fits?: string[]; provides?: { system: string }[] };
+  specs?: { legInset?: number | null };
+  media?: { model?: { file?: string } | null };
+  dock?: Dock[]; rails?: Rail[];
+}
+
+/** Punkte rund um ein Podest: an beiden Enden jeder Seite und alle 500 mm, damit auch halbe Platten versetzt passen */
+export function deckDocks(w: number, h: number, d: number, system: string): Dock[] {
+  const out: Dock[] = [], y = -h / 2;
+  const side = (id: string, len: number, at: (t: number) => Vec3, axis: Vec3) => {
+    const t = new Set<number>([-len / 2, len / 2]);
+    for (let x = 500; x < len; x += 500) { t.add(x - len / 2); t.add(len / 2 - x); }
+    [...t].sort((a, b) => a - b).forEach((x, i) => out.push({ id: `${id}${i}`, system, origin: at(x), axis, up: [0, 1, 0], turns: 1 }));
+  };
+  side("v", w, (t) => [t, y, d / 2], [0, 0, 1]); side("h", w, (t) => [t, y, -d / 2], [0, 0, -1]);
+  side("r", d, (t) => [w / 2, y, t], [1, 0, 0]); side("l", d, (t) => [-w / 2, y, t], [-1, 0, 0]);
+  return out;
+}
+
+const LAYER: [RegExp, Layer][] = [[/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"]];
+/** Ohne eigenen Platz im Raum: Füße rechnet Vision später aus, Stecker und Kabel gehören nicht in den Plan */
+const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "panel", "hardware", "rail", "accessory", "drawer", "carrier"]);
+
+export function fromArticle(a: Article): Part | null {
+  const { w, h, d } = a.dimensions ?? {};
+  if (SKIP.has(a.kind) || !w || !h || !d) return null;
+  const deck = a.kind === "stage_deck", frame = a.mount?.provides?.find((p) => p.system.startsWith("frame-"))?.system;
+  const file = a.media?.model?.file;
+  return {
+    id: a.id, name: a.name, layer: LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
+    ...(a.weightKg ? { weightKg: a.weightKg } : {}),
+    docks: a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : []), rails: a.rails ?? [],
+    ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : {}),
+    origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
+  };
+}
+
+// ---------- Beispielteile: neutrale Maße, kein Herstellerprodukt ----------
+const SYS = "truss-beispiel", TUBE = "tube-50", C = 120, ARM = 355;
+export const TRUSS = { chord: C, tube: 25 };
+const upFor = (a: Vec3): Vec3 => (Math.abs(a[1]) > 0.5 ? [0, 0, 1] : [0, 1, 0]);
+const end = (id: string, axis: Vec3, len: number): Dock => ({ id, system: SYS, origin: axis.map((x) => x * len + 0) as Vec3, axis, up: upFor(axis), turns: 4 });
+
+function straight(len: number): Part {
+  const x = len / 2, rails: Rail[] = [];
+  for (const y of [-C, C]) for (const z of [-C, C]) rails.push({ id: `gurt${rails.length + 1}`, system: TUBE, from: [-x, y, z], to: [x, y, z] });
+  return { id: `beispiel_traverse_${len}`, name: `Vierpunkt-Traverse ${(len / 1000).toLocaleString("de")} m`, layer: "traversen", size: [len, 290, 290], docks: [end("a", [1, 0, 0], x), end("b", [-1, 0, 0], x)], rails, model: { shape: "truss" }, origin: "center", source: "beispiel" };
+}
+const corner = (id: string, name: string, arms: Vec3[]): Part => ({
+  id: `beispiel_${id}`, name, layer: "traversen", size: [500, 500, 500], docks: arms.map((a, i) => end("abcdef"[i], a, ARM)), rails: [], model: { shape: "corner", arms }, origin: "center", source: "beispiel",
+});
+
+export const EXAMPLES: Part[] = [
+  straight(500), straight(1000), straight(2000), straight(3000),
+  corner("ecke_2", "Ecke 90°", [[1, 0, 0], [0, -1, 0]]),
+  corner("ecke_3", "Ecke 3-Wege", [[1, 0, 0], [0, 0, 1], [0, -1, 0]]),
+  corner("t_stueck", "T-Stück", [[1, 0, 0], [-1, 0, 0], [0, -1, 0]]),
+  { id: "beispiel_bodenplatte", name: "Bodenplatte", layer: "traversen", size: [700, 10, 700], docks: [{ id: "a", system: SYS, origin: [0, 10, 0], axis: [0, 1, 0], up: [0, 0, 1], turns: 4 }], rails: [], model: { shape: "base" }, origin: "bottom", source: "beispiel" },
+  { id: "beispiel_lampe", name: "Scheinwerfer", layer: "licht", size: [300, 420, 300], docks: [], rails: [], clamp: TUBE, model: { shape: "lamp" }, origin: "center", source: "beispiel" },
+];

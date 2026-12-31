@@ -1,0 +1,23 @@
+{
+  "name": "stagecraft-vision",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.ts",
+    "look": "node scripts/look.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/wicg-file-system-access": "^2023.10.7",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

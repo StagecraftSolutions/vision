@@ -1,0 +1,179 @@
+/* Farben, Schrift und Ecken kommen aus StageCraft (Block LOOK am Ende). Eigen sind nur die Farben der Zeichenfläche (--vis-*). */
+:root { --vis-stage: #0f131b; --vis-text: #e8eaeb; --vis-glass: rgb(15 19 27 / 0.72); color-scheme: light }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark } }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100% }
+body { display: grid; grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr) 290px; background: var(--sc-bg); color: var(--sc-fg); font: 14px/1.45 var(--sc-family-sans) }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 16px; background: var(--sc-panel); border-bottom: 1px solid var(--sc-line) }
+h1 { font-size: 22px; font-weight: 600 }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 6px }
+h2 small { font-weight: 400; color: var(--sc-muted) }
+button, input, select { font: inherit; color: inherit }
+button { cursor: pointer; padding: 5px 10px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
+button:hover:not(:disabled) { background: var(--sc-hover) }
+button:disabled { color: var(--sc-faint); cursor: default }
+button.main { background: var(--sc-accent-solid); border-color: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
+button.main:hover { background: var(--sc-accent-solid-hover) }
+:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 1px }
+input:not([type=range], [type=checkbox]), select { width: 100%; min-width: 0; padding: 5px 8px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
+#name { width: 240px; font-weight: 500 }
+#saved { font-size: 13px; color: var(--sc-muted) }
+.tabs { display: flex; margin: 0 auto; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); padding: 2px }
+.tabs button { border: 0; padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--sc-muted) }
+.tabs button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }
+.tabs button:disabled { color: var(--sc-faint) }
+aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
+#left { border-right: 1px solid var(--sc-line) } #right { border-left: 1px solid var(--sc-line) }
+#left > input { margin-top: 10px }
+.part { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 4px; text-align: left }
+.part small, .muted { color: var(--sc-muted); font-size: 12px }
+.stage { position: relative; min-height: 0; background: var(--vis-stage); overflow: hidden }
+.stage canvas { position: absolute; inset: 0; display: block; touch-action: none }
+.bar, #hint { z-index: 1 }
+.bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
+.bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
+#hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
+#hint:empty { display: none }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+ul { list-style: none }
+li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--sc-line) }
+li b { font-weight: 600; font-variant-numeric: tabular-nums }
+h2 label { display: flex; gap: 6px; align-items: center; cursor: pointer }
+.note { margin-top: 10px; padding: 8px 10px; font-size: 13px; background: var(--sc-warn-soft); color: var(--sc-warn); border-radius: var(--sc-radius-control) }
+.note.info { background: var(--sc-info-soft); color: var(--sc-info) }
+.note button { margin: 6px 6px 0 0 }
+.note button:not(.main) { color: var(--sc-fg) }
+dialog { margin: auto; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 16px 20px 20px; color: var(--sc-fg); background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) }
+dialog::backdrop { background: var(--vis-glass) }
+dialog header { padding: 0 0 8px; justify-content: space-between } dialog h1 { font-size: 22px }
+dialog li { align-items: center } dialog li > span:first-child { flex: 1 }
+.road { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 24px }
+.tag { padding: 1px 8px; font-size: 12px; border-radius: var(--sc-radius-control); background: var(--sc-sunken); color: var(--sc-muted) }
+.tag.da { background: var(--sc-ok-soft); color: var(--sc-ok) } .tag.jetzt { background: var(--sc-accent-soft); color: var(--sc-accent) }
+@media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #right { order: 2; border: 0 } #left { order: 3; border: 0; max-height: 60vh } .tabs { margin: 0 } }
+/* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */
+:root {
+  --sc-bg: #f3f6fb;
+  --sc-panel: #ffffff;
+  --sc-sunken: #f0f3f7;
+  --sc-hover: #eef3fa;
+  --sc-line: #b3bcc4;
+  --sc-line-strong: #8a9399;
+  --sc-fg: #2a2c2d;
+  --sc-fg-2: #35454c;
+  --sc-muted: #4f5b61;
+  --sc-faint: #626d73;
+  --sc-nav: #363839;
+  --sc-nav-2: #45484a;
+  --sc-nav-sub: #27292a;
+  --sc-nav-fg: #ffffff;
+  --sc-nav-muted: #b4b8ba;
+  --sc-accent: #0d5fc8;
+  --sc-accent-hover: #0b52ad;
+  --sc-accent-fg: #ffffff;
+  --sc-accent-soft: #e8f1fd;
+  --sc-accent-line: #b3d0f6;
+  --sc-accent-solid: #1171e4;
+  --sc-accent-solid-hover: #0c5fc4;
+  --sc-accent-solid-fg: #ffffff;
+  --sc-ok: #17703c;
+  --sc-ok-soft: #e3f4ea;
+  --sc-warn: #a35700;
+  --sc-warn-soft: #fdf0dd;
+  --sc-bad: #b32424;
+  --sc-bad-soft: #fde9e9;
+  --sc-bad-solid: #b32424;
+  --sc-info: #0a6a8a;
+  --sc-info-soft: #e0f2f8;
+  --sc-series-1: #257de0;
+  --sc-series-2: #00b894;
+  --sc-series-3: #f47230;
+  --sc-family-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sc-family-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --sc-radius-control: 4px;
+  --sc-radius-layer: 8px;
+  --sc-shadow: none;
+  --sc-shadow-lg: 0 10px 30px -10px rgb(30 40 50 / 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sc-series-1: #338ced;
+    --sc-series-2: #00a888;
+    --sc-series-3: #e76624;
+    --sc-bg: #17191b;
+    --sc-panel: #212426;
+    --sc-sunken: #1c1f21;
+    --sc-hover: #2a2e31;
+    --sc-line: #34383b;
+    --sc-line-strong: #464b4f;
+    --sc-fg: #e8eaeb;
+    --sc-fg-2: #c9cfd2;
+    --sc-muted: #9aa3a8;
+    --sc-faint: #939ca1;
+    --sc-nav: #101213;
+    --sc-nav-2: #24272a;
+    --sc-nav-sub: #1c1f22;
+    --sc-nav-fg: #f2f3f4;
+    --sc-nav-muted: #8d9498;
+    --sc-accent: #4b94f0;
+    --sc-accent-hover: #6aa8f3;
+    --sc-accent-fg: #06142a;
+    --sc-accent-soft: #172a44;
+    --sc-accent-line: #29497a;
+    --sc-accent-solid: #1a73e0;
+    --sc-accent-solid-hover: #1666d0;
+    --sc-accent-solid-fg: #ffffff;
+    --sc-ok: #4fcf83;
+    --sc-ok-soft: #12291c;
+    --sc-warn: #f2b13b;
+    --sc-warn-soft: #2d2311;
+    --sc-bad: #f37474;
+    --sc-bad-soft: #301717;
+    --sc-bad-solid: #c42b2b;
+    --sc-info: #5cc6e6;
+    --sc-info-soft: #102a33;
+    --sc-shadow: none;
+    --sc-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.65);
+  }
+}
+:root[data-theme="dark"] {
+  --sc-series-1: #338ced;
+  --sc-series-2: #00a888;
+  --sc-series-3: #e76624;
+  --sc-bg: #17191b;
+  --sc-panel: #212426;
+  --sc-sunken: #1c1f21;
+  --sc-hover: #2a2e31;
+  --sc-line: #34383b;
+  --sc-line-strong: #464b4f;
+  --sc-fg: #e8eaeb;
+  --sc-fg-2: #c9cfd2;
+  --sc-muted: #9aa3a8;
+  --sc-faint: #939ca1;
+  --sc-nav: #101213;
+  --sc-nav-2: #24272a;
+  --sc-nav-sub: #1c1f22;
+  --sc-nav-fg: #f2f3f4;
+  --sc-nav-muted: #8d9498;
+  --sc-accent: #4b94f0;
+  --sc-accent-hover: #6aa8f3;
+  --sc-accent-fg: #06142a;
+  --sc-accent-soft: #172a44;
+  --sc-accent-line: #29497a;
+  --sc-accent-solid: #1a73e0;
+  --sc-accent-solid-hover: #1666d0;
+  --sc-accent-solid-fg: #ffffff;
+  --sc-ok: #4fcf83;
+  --sc-ok-soft: #12291c;
+  --sc-warn: #f2b13b;
+  --sc-warn-soft: #2d2311;
+  --sc-bad: #f37474;
+  --sc-bad-soft: #301717;
+  --sc-bad-solid: #c42b2b;
+  --sc-info: #5cc6e6;
+  --sc-info-soft: #102a33;
+  --sc-shadow: none;
+  --sc-shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.65);
+}
+/* LOOK:END */

@@ -1,10 +1,10 @@
-name: Aussehen prüfen
+name: Prüfen
 on:
   push:
     branches: [main]
   pull_request:
 jobs:
-  look:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,3 +12,6 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/look.mjs
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

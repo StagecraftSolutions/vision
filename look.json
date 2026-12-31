@@ -1,22 +1,22 @@
 {
   "kind": "css",
   "scan": [
-    "public/index.html"
+    "src/style.css"
   ],
   "block": [
-    "public/index.html"
+    "src/style.css"
   ],
   "own": [
     "--vis-"
   ],
   "hint": "Bitte die Variablen aus StageCraft nehmen (var(--sc-panel), var(--sc-muted), var(--sc-accent), var(--sc-family-sans) …). Neue Farben gehören nach StageCraft, apps/web/src/tokens.css. Farben der Zeichenfläche heißen --vis-*.",
   "baseline": {
-    "public/index.html": {
-      "border-radius:99px": true,
-      "border-radius:var(--sc-radius-control)": true,
-      "font-size:12px": true,
-      "font-size:13px": true,
-      "font-size:22px": true
+    "src/style.css": {
+      "border-radius: var(--sc-radius-control)": true,
+      "border-radius: var(--sc-radius-layer)": true,
+      "font-size: 12px": true,
+      "font-size: 13px": true,
+      "font-size: 22px": true
     }
   }
 }

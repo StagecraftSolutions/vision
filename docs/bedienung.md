@@ -1,0 +1,22 @@
+# Bedienung im Plan
+
+## Auswählen
+- Ausgewähltes ist blau eingefärbt und kräftig umrandet, Gesperrtes orange. Escape hebt die Auswahl auf, auch aus einem Feld heraus.
+- Umschalt wählt dazu, Doppelklick wählt alles Verbundene, Strg A alles. Ein Rechtsklick öffnet das Menü.
+- **Gruppe** (G, auflösen mit Umschalt G): Teile mit derselben `item.group` werden zusammen ausgewählt, bewegt und kopiert.
+  Sie gilt nur in diesem Plan. Wiederverwendet wird die Baugruppe ([bausteine.md](bausteine.md)).
+- **Sperren** (S): `item.locked` schützt vor Verschieben, Drehen, Verstellen und Löschen. Ist ein Teil der Auswahl gesperrt,
+  bleibt die ganze Auswahl stehen. Beim Löschen bleibt nur das Gesperrte.
+
+## Bewegen
+- Griffe an der Auswahl: Pfeil = eine Achse, Fläche = eine Ebene, Bogen = drehen (15°, mit Umschalt 1°). Rot links/rechts,
+  grün Höhe, blau vorn/hinten. „Achsen: Teil“ richtet sie bei einem einzelnen Teil nach ihm aus.
+- Zieht man das Teil selbst, bewegt es sich in 3D waagerecht, sonst in der Bildebene. Netz, Lot zum Boden und die Zeile oben
+  zeigen Ebene, Höhe und Weg. X, Y oder Z beim Ziehen beschränken auf eine Achse, Escape bricht ab.
+- **Einrasten in 3D:** Es zählt, was im Bild übereinander liegt. Liegen mehrere Ziele hintereinander, gewinnt das nächste zur
+  gezogenen Lage. Mit Griff oder Achstaste rastet nur, was auf der Achse oder in der Ebene liegt. Das Ziel wird grün umrandet.
+- **Von Punkt zu Punkt** (P): erst einen Punkt am ausgewählten Teil anklicken, dann den Zielpunkt. Verbindungspunkte sind orange,
+  Ecken, Mitten und Rohrenden hell; auf Rohren geht jede Stelle im Raster. Es wird nur verschoben, nicht gedreht.
+- Pfeiltasten schieben 10 mm (Umschalt 100), Bild auf/ab die Höhe, R dreht passend zur Ansicht.
+
+Code: `src/app/gizmo.ts` (Griffe), `src/app/viewer.ts` (Ziehen), `src/core/build.ts` (Zusammenhalt), `src/core/points.ts` (Punkte).

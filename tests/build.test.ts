@@ -52,9 +52,17 @@ test("Lampen in einer Baugruppe zeigen mit", () => {
   assert.deepEqual(made[0].aim, [5000 - origin.x, 800 - origin.y, -origin.z]);
 });
 test("Kopien, Auflösen und Aufräumen", () => {
-  const { plan, items } = start(), c = copies(items);
+  const { plan, items } = start(), c = copies(items, [500, 0, 0]);
   assert.equal(new Set(c.map((i) => i.asm!.id)).size, 1); assert.notEqual(c[0].asm!.id, items[0].asm!.id);
   for (const i of plan.items) delete i.asm; prune(plan); assert.equal(plan.assemblies, undefined);
+});
+test("Gruppe mit einer Baugruppe darin hält ganz zusammen, Gruppe und Sperre bleiben beim Aktualisieren", () => {
+  const { plan, doc, items } = start(), lamp = plan.items.find((i) => i.part === "beispiel_lampe")!;
+  lamp.group = items[0].group = "g"; for (const i of items) i.locked = true;
+  assert.equal(whole([lamp.id], plan.items).length, 5); assert.equal(whole([items[3].id], plan.items).length, 5);
+  update(plan, newer(doc, (d) => { d.items[1].pos[0] += 50; })); const set = plan.items.filter((i) => i.asm);
+  assert.ok(set.every((i) => i.locked)); assert.equal(set.filter((i) => i.group).length, 1);
+  assert.ok(template("x", "rack", plan, set).doc.items.every((i) => !i.locked && !i.group && !i.asm));
 });
 test("Fehlt die Datei der Baugruppe, entsteht sie aus dem Design", () => {
   const { plan, doc } = start(), r = again(restore(plan, doc.id));

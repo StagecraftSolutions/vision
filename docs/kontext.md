@@ -2,7 +2,8 @@
 
 Stand 30.12.2026. Zuerst lesen, dann das Issue. „Vorschlag“ heißt: noch nicht entschieden.
 Gebaut ist ein erster durchgehender Stand: Podeste, Traversen und Lampen setzen, einrasten und speichern.
-Was da ist und was folgt, steht in [fahrplan.md](fahrplan.md), das Einrasten in [andocken.md](andocken.md).
+Was da ist und was folgt, steht in [fahrplan.md](fahrplan.md), das Einrasten in [andocken.md](andocken.md), Auswählen und
+Bewegen in [bedienung.md](bedienung.md).
 
 ## Ziel
 Bühnenplaner und Visualisierung in einem Werkzeug. Einzeln im Browser nutzbar (wie die Rack-Manufaktur) und fest in

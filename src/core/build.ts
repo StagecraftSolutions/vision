@@ -1,3 +1,4 @@
+// Zusammenhalt von Teilen: Gruppen und Baugruppen. Gruppen halten Teile nur im Plan zusammen.
 // Baugruppen: aus einer Auswahl anlegen, in ein Design setzen, per Knopf auf den Stand der Vorlage bringen.
 // Im Design bleiben ihre Teile einzelne Objekte. Materialliste, Einrasten und Licht müssen dafür nichts Neues können.
 import { Box3, Quaternion, Vector3 } from "three";
@@ -7,10 +8,13 @@ import { moved } from "./snap.ts";
 const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
 type Parts = Record<string, Part>;
 
-/** Erweitert eine Auswahl auf ganze Baugruppen */
+/** Was gemeinsam ausgewählt, bewegt und kopiert wird: Gruppen und gesetzte Baugruppen */
+const ties = (i: Item) => [...(i.group ? [`g${i.group}`] : []), ...(i.asm ? [`a${i.asm.id}`] : [])];
+/** Erweitert eine Auswahl auf alles, was zusammengehört. Eine Gruppe kann Baugruppen enthalten */
 export function whole(ids: Iterable<string>, items: Item[]): string[] {
-  const on = new Set(ids), asm = new Set(items.flatMap((i) => (on.has(i.id) && i.asm ? [i.asm.id] : [])));
-  return asm.size ? items.filter((i) => on.has(i.id) || (i.asm && asm.has(i.asm.id))).map((i) => i.id) : [...on];
+  const on = new Set(ids), all = new Set<string>();
+  for (let n = -1; n !== all.size;) { n = all.size; for (const i of items) if (on.has(i.id) || ties(i).some((t) => all.has(t))) { on.add(i.id); for (const t of ties(i)) all.add(t); } }
+  return [...on];
 }
 /** Die eine Baugruppe, zu der alle Teile gehören, sonst null */
 export function only(items: Item[]): { id: string; of: string } | null {
@@ -49,7 +53,7 @@ export function slim(plan: Plan): Plan {
 export function template(name: string, kind: Kind, from: Plan, items: Item[]): { doc: Plan; origin: Vector3 } {
   const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
-  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, ...i }) => ({ ...i, id: newId() }));
+  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, ...i }) => ({ ...i, id: newId() }));
   doc.files = from.files; const out = slim(doc);
   return { doc: out, origin };
 }
@@ -61,7 +65,7 @@ export function adopt(plan: Plan, items: Item[], doc: Plan): void {
 }
 /** Stand der Vorlage ins Design übernehmen. Teile, die das Design schon kennt, behalten ihren Stand */
 function remember(plan: Plan, doc: Plan) {
-  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, ...i }) => i) };
+  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, ...i }) => i) };
   for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
   if (doc.files) plan.files = { ...doc.files, ...plan.files };
 }
@@ -73,7 +77,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   plan.items.push(...made); return made;
 }
 
-const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, ...i }) => i)]);
+const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, ...i }) => i)]);
 /** Verwendete Baugruppen, deren Vorlage neuer ist */
 export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
   return docs.flatMap((doc) => {
@@ -98,7 +102,7 @@ export function update(plan: Plan, doc: Plan): void {
     const { a, b, r } = seen.reduce((m, x) => (agree(x) > agree(m) ? x : m)), at = (list: Item[]) => carry(list, r, v(b.pos), v(a.pos));
     const before = new Map(at(old.items).map((i) => [i.id, i])), have = new Map(set.map((i) => [i.asm!.src, i])), same = set.every((i) => JSON.stringify(i.option) === JSON.stringify(a.option));
     const next = at(now).map((n) => {
-      const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}) };
+      const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, near = mine ?? a, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}), ...(near.group ? { group: near.group } : {}), ...(near.locked ? { locked: true as const } : {}) };
       if (mine && base) for (const k of OWN) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
       return item;
     });
@@ -111,10 +115,14 @@ export function restore(plan: Plan, of: string): Plan {
   const a = plan.assemblies![of];
   return slim({ ...emptyPlan(a.name), id: of, updated: a.updated, level: "baugruppe", kind: a.kind, items: structuredClone(a.items), parts: structuredClone(pick(plan.parts, a.items.map((i) => i.part))), files: plan.files });
 }
-/** Kopien bekommen eigene Exemplare */
-export function copies(items: Item[]): Item[] {
-  const ids = new Map<string, string>();
-  return items.map((i) => ({ ...structuredClone(i), id: newId(), ...(i.asm ? { asm: { ...i.asm, id: ids.get(i.asm.id) ?? ids.set(i.asm.id, newId()).get(i.asm.id)! } } : {}) }));
+/** Kopien in neuen Gruppen und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
+export function copies(items: Item[], by: Vec3): Item[] {
+  const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
+  return items.map((i) => {
+    const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
+    delete c.locked; if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    return c;
+  });
 }
 /** Datei unter neuer Kennung öffnen, wenn es sie hier schon gibt */
 export function renew(doc: Plan): Plan {

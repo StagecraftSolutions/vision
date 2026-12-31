@@ -1,7 +1,7 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
 import type { Bay, CaseBody, Clamp, Dock, Hitch, Joint, Kit, Layer, Part, Rail, Rated, Strand, Vec3 } from "./plan.ts";
-import type { Side } from "./light.ts";
+import { GOBOS, STATICS, type Optics, type Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
 import { caseBox } from "./make.ts";
@@ -9,6 +9,10 @@ import { HE } from "./rack.ts";
 
 interface Hang { id: string; role: "up" | "down"; origin: Vec3; part?: string }
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
+/** Fähigkeiten eines Scheinwerfers, Library docs/licht.md */
+interface ArticleOptics extends Partial<Pick<Optics, "mix" | "wheel" | "gobos" | "statics" | "prism" | "iris" | "frost" | "strobe" | "cct" | "tungsten">> {
+  wheels?: { name: string; slots: { name: string; color?: string }[] }[]; emitters?: { name: string }[];
+}
 export interface Article {
   id: string; name: string; category: string; kind: string; weightKg?: number | null;
   manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
@@ -30,6 +34,7 @@ export interface Article {
   loads?: Rated[] | null;
   motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number | [number, number]; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;
+  optics?: ArticleOptics | null;
   hitches?: { id: string; name: string; loadKg?: number; clamps?: Clamp[]; hang: Hang[] }[] | null;
 }
 
@@ -85,10 +90,15 @@ const joint = ({ id, name, type, parent, origin, axis, min, max, step, zero, dri
 function lampOf(a: Article): Pick<Part, "beam" | "optics" | "rig"> | null {
   const b = a.beam, find = (id?: string) => { const j = a.motion?.find((x) => x.id === id); return j && joint(j); }, pan = find("drehung"), tilt = find("neigung"); if (!b || !pan || !tilt) return null;
   const [lo, hi] = b.angle, r = b.lens.d / 2, leaves = b.doors?.leaves.map((l) => ({ ...l, joint: find(l.part)! })) ?? [], turn = find(b.doors?.part), full = leaves.length === 4 && leaves.every((l) => l.joint);
+  const f = a.optics ?? {}, can = Object.fromEntries((["mix", "wheel", "gobos", "statics", "prism", "iris", "frost", "strobe", "cct"] as const).filter((k) => f[k]).map((k) => [k, f[k]])) as Partial<Optics>;
+  const paint = f.wheels?.find((w) => w.slots.slice(1).some((x) => x.color)), masks = f.wheels?.filter((w) => w !== paint) ?? [], colors = paint?.slots.slice(1).map((x) => [x.name, x.color ?? "#ffffff"] as [string, string]);
+  const motifs = masks.length ? ([GOBOS, STATICS].map((g, i) => Math.min(g.length, Math.max(0, (masks[i]?.slots.length ?? 1) - 1))) as [number, number]) : null;
+  // Eine LED in Amber neben Weiß bildet das Nachglühen einer Glühlampe nach
+  const warm = b.source === "halogen" || f.tungsten || (!f.mix && f.emitters?.some((e) => e.name === "Amber"));
   const each = <T>(f: (l: (typeof leaves)[number]) => T) => Object.fromEntries(leaves.map((l) => [l.side, f(l)])) as Record<Side, T>;
   return {
     beam: Math.round((lo + hi) / 2),
-    optics: { lm: b.lumens ?? 6000, zoom: [lo, hi], edge: b.edge === "hard" ? "hart" : "weich", pan: 180, tilt: 110, ...(b.source === "halogen" ? { tungsten: true, ...(b.kelvin ? { kelvin: b.kelvin } : {}) } : {}), ...(full ? { doors: { r, offset: b.doors!.offset, leaves: each((l) => ({ gap: l.joint.origin[2] - b.lens.origin[2], length: l.length })) } } : {}) },
+    optics: { lm: b.lumens ?? 6000, zoom: [lo, hi], edge: b.edge === "hard" ? "hart" : "weich", pan: Math.max(-pan.min, pan.max), tilt: 90 - tilt.min, ...(tilt.max - 90 !== 90 - tilt.min ? { low: 90 - tilt.max } : {}), ...can, ...(colors ? { colors } : {}), ...(motifs ? { motifs } : {}), ...(warm ? { tungsten: true } : {}), ...(!f.mix && b.kelvin ? { kelvin: b.kelvin } : {}), ...(full ? { doors: { r, offset: b.doors!.offset, leaves: each((l) => ({ gap: l.joint.origin[2] - b.lens.origin[2], length: l.length })) } } : {}) },
     rig: { pan, tilt, lens: { origin: b.lens.origin, r }, ...(full && turn ? { turn } : {}), ...(full ? { doors: each((l) => l.joint) } : {}) },
   };
 }

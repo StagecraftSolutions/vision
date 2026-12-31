@@ -1,5 +1,5 @@
 // Bedienung der Lampen: Auswahlliste, Einstellungen und das Bild der Live-Ansicht.
-import { cut, DEFAULT_COLOR, DOOR, GOBOS, lamps, LOOK, OPEN, optics, PRISMS, settings, SIDES, spread, STATICS, WHEEL, type Light, type Look } from "../core/light.ts";
+import { cut, DEFAULT_COLOR, DOOR, GOBOS, lamps, LOOK, OPEN, optics, PRISMS, settings, SIDES, spread, STATICS, lowest, wheelOf, type Light, type Look } from "../core/light.ts";
 import { activeItems, type Item, type Plan, type Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 import { drawGobo } from "./gobos.ts";
@@ -33,7 +33,7 @@ export function lampList(c: Ctx): Child[] {
     ...kinds.map((p) => { const mine = all.filter((l) => l.part === p), ids = mine.map((l) => l.item.id), full = ids.every((i) => sel.has(i));
       return h("section", {}, h("h2", {}, p.name), h("div", { className: "chips" }, h("button", { className: full ? "on" : "", "aria-pressed": full, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...sel, ...ids])] : ids) }, "Alle"),
         ...mine.map((l) => { const on = sel.has(l.item.id), s = settings(l.item, p), b = h("button", { className: on ? "on" : "", "aria-pressed": on, title: `${p.name} ${l.no}, ${s.dim} %. Umschalt wählt dazu`, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? (on ? [...sel].filter((x) => x !== l.item.id) : [...sel, l.item.id]) : [l.item.id]) }, h("i"), l.no);
-          const dot = b.firstElementChild as HTMLElement; dot.style.background = s.wheel ? WHEEL[s.wheel - 1][1] : l.item.color ?? DEFAULT_COLOR; dot.style.opacity = String(0.15 + 0.85 * (s.dim / 100)); return b; }))); })];
+          const dot = b.firstElementChild as HTMLElement; dot.style.background = s.wheel ? wheelOf(optics(p)!)[s.wheel - 1][1] : optics(p)!.mix ? l.item.color ?? DEFAULT_COLOR : "#fff4e0"; dot.style.opacity = String(0.15 + 0.85 * (s.dim / 100)); return b; }))); })];
 }
 
 /** Alle Einstellungen der ausgewählten Lampen. Bei mehreren gilt eine Änderung für alle, die sie können */
@@ -62,13 +62,13 @@ export function lampPanel(c: Ctx): Child[] {
     list.length > 1 && h("p", { className: "muted" }, "Änderungen gelten für alle ausgewählten Lampen, die das können."),
     h("h2", {}, "Helligkeit"), val("dim", "Dimmer", "%", [0, 100, 1], 100), val("strobe", "Strobe", "Hz", [0, 10, 0.5], 0, can((x) => x.strobe)),
     h("h2", {}, "Richtung"),
-    slider(c, "Pan", "°", head.pan, [-o.pan, o.pan, 1], 0, (v) => turn("pan", v)), slider(c, "Tilt", "°", head.tilt, [-o.tilt, o.tilt, 1], 0, (v) => turn("tilt", v)),
+    slider(c, "Pan", "°", head.pan, [-o.pan, o.pan, 1], 0, (v) => turn("pan", v)), slider(c, "Tilt", "°", head.tilt, [lowest(o), o.tilt, 1], 0, (v) => turn("tilt", v)),
     h("p", { className: "muted" }, aimed ? "Zeigt auf diesen Punkt, in mm. In der Live-Ansicht den Ring ziehen oder auf eine Stelle doppelklicken." : "Feste Kopfstellung. Ring ziehen oder doppelklicken setzt wieder einen Zielpunkt, hier in mm."),
     h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((t, k) => { const e = h("input", { type: "number", step: "100", value: String(aim[k]), onchange: () => { const v = e.valueAsNumber; if (Number.isFinite(v)) { const to = new Map(list.map((l) => [l.item.id, l.item.aim ?? (c.viewer.target(l.item)?.toArray().map(Math.round) as Vec3)])); c.edit(() => each((i) => { const a = [...to.get(i.id)!] as Vec3; a[k] = v; i.aim = a; })); } } }); return h("label", {}, t, e); })),
     (mix.length || cw.length || cct.length) && h("h2", {}, "Farbe"),
     mix.length && h("div", { className: "row" }, h("input", { type: "color", "aria-label": "Lichtfarbe mischen", title: "Frei mischen", value: mix[0].item.color ?? DEFAULT_COLOR, oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value, w = new Set(mix.map((l) => l.item.id)); c.drag(() => each((i) => { if (w.has(i.id)) i.color = v; })); }, onchange: () => c.commit() }),
       ...["#ffffff", "#ffd9a8", "#ff2a12", "#ff8a00", "#ffe000", "#18ff3c", "#00d8ff", "#1f3cff", "#8a2bff", "#ff2fa8"].map((v) => swatch(v, v, mix.every((l) => l.item.color === v), () => c.edit(() => { const w = new Set(mix.map((l) => l.item.id)); each((i) => { if (w.has(i.id)) i.color = v; }); })))),
-    cw.length && h("div", {}, h("p", { className: "muted" }, `Farbrad: ${settings(cw[0].item, cw[0].part).wheel ? WHEEL[settings(cw[0].item, cw[0].part).wheel - 1][0] : "offen"}`), h("div", { className: "row" }, ...[["offen", "#ffffff"], ...WHEEL].map(([n, v], i) => swatch(v, n, settings(cw[0].item, cw[0].part).wheel === i, () => c.edit(() => put({ wheel: i }, cw)))))),
+    cw.length && h("div", {}, h("p", { className: "muted" }, `Farbrad: ${settings(cw[0].item, cw[0].part).wheel ? wheelOf(optics(cw[0].part)!)[settings(cw[0].item, cw[0].part).wheel - 1][0] : "offen"}`), h("div", { className: "row" }, ...[["offen", "#ffffff"], ...wheelOf(optics(cw[0].part)!)].map(([n, v], i) => swatch(v, n, settings(cw[0].item, cw[0].part).wheel === i, () => c.edit(() => put({ wheel: i }, cw)))))),
     cct.length && slider(c, "Farbtemperatur", "K", settings(cct[0].item, cct[0].part).kelvin || 6500, [kr[0], kr[1], 100], 6500, (v) => put({ kelvin: v }, cct)),
     h("h2", {}, "Strahl"), angled("zoom", "Zoom", [zr[0], zr[1], 0.5], zoom[0]?.part.beam ?? 0, zoom), !zoom.length && h("p", { className: "muted" }, `Fester Winkel ${s.zoom}°`),
     val("focus", "Fokus", "%", [0, 100, 1], 100, g), val("iris", "Iris", "%", [5, 100, 1], 100, can((x) => x.iris)), val("frost", "Frost", "%", [0, 100, 1], 0, can((x) => x.frost)),

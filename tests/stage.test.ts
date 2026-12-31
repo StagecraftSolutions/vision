@@ -22,7 +22,7 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
     const p = load(s), beside = count(p); assert.deepEqual([beside.km_21436, beside.dbtechnologies_vio_x206, beside.dbtechnologies_vio_x205], [1, 1, 1]);
     p.choices!.find((c) => c.id === "stativ")!.active = 1; const n = count(p);
     assert.equal(n.km_21436, undefined); assert.equal(n.nivtec_podest_200x100, decks); assert.equal(feet(activeItems(p), p.parts).length, legs);
-    assert.equal(n.form_azor_s2, 4); assert.equal(n.form_mac_aura, 5); assert.equal(n.dbtechnologies_vio_s118r, subs);
+    assert.equal(n.cameo_azor_s2, 4); assert.equal(n.martin_mac_aura, 5); assert.equal(n.dbtechnologies_vio_s118r, subs);
     assert.equal(n.dbtechnologies_vio_l208, line); assert.equal(n.dbtechnologies_vio_x206, undefined);
     p.choices![0].active = 1; const m = count(p);
     assert.equal(m.dbtechnologies_vio_x206, tops); assert.equal(m.dbtechnologies_vb_2x6_haengend, tops); assert.equal(m.dbtechnologies_vio_l208, undefined); assert.equal(m.dbtechnologies_drk_208, undefined);
@@ -45,7 +45,7 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
   test(`Vorlage ${s.toUpperCase()}: Ton, Licht, Treppe und Steher stoßen nicht aneinander`, () => {
     for (const active of [0, 1]) {
       const p = load(s); p.choices![0].active = active;
-      const on = activeItems(p), solid = on.filter((i) => /^form_(azor|mac|wash|spot|blinder)|arri_650|dbtechnologies|gelaender_|treppe|nivtec_podest|hofkon_290_4_(\d|xhd)/.test(i.part)), b = solid.map((i) => ({ i, ...box(p, i) }));
+      const on = activeItems(p), solid = on.filter((i) => /^(cameo|martin|fos|arri)_|dbtechnologies|gelaender_|treppe|nivtec_podest|hofkon_290_4_(\d|xhd)/.test(i.part)), b = solid.map((i) => ({ i, ...box(p, i) }));
       for (const x of b) for (const y of b) {
         if (x.i.id >= y.i.id || [x, y].every((k) => /dbtechnologies_(vio_l|drk_)208/.test(k.i.part)) || ["hofkon", "nivtec_gelaender_"].some((k) => x.i.part.startsWith(k) && y.i.part.startsWith(k))) continue;
         if ([x, y].some((k) => /vb_2x6|sa_viox205/.test(k.i.part)) && Math.hypot(x.i.pos[0] - y.i.pos[0], x.i.pos[2] - y.i.pos[2]) < 90) continue;   // Topteil sitzt im eigenen Bügel

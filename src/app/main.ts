@@ -7,6 +7,7 @@ import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
 import { hitchOf, slides } from "../core/joints.ts";
 import { loads, stretches, type Load } from "../core/load.ts";
+import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { attach, follow, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { gridOf, plugList, stripTexts, type Plug, type Strip } from "../core/panel.ts";
@@ -72,10 +73,10 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins });
 let timer = 0, last = "";
 function edit(f: () => void) {
-  const before = dragged || state(); dragged = ""; f();
+  const before = dragged || state(); dragged = ""; f(); settled(before);
   prune(plan);
   if (state() === before) { show(); return; }
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; touch(); show();
@@ -123,9 +124,11 @@ function savedText() {
 }
 /** Ziehen an einem Regler: jede Bewegung ist sofort im Bild, Rückgängig nimmt sie als einen Schritt zurück */
 let dragged = "";
-function drag(f: () => void) { dragged ||= state(); f(); viewer.relight(); }
+function drag(f: () => void) { dragged ||= state(); f(); if (plan.twins) { const n = plan.items.length; settled(dragged); if (plan.items.length === n) viewer.repose(); } viewer.relight(); }
+/** Gleicht die übrigen Exemplare einer Vervielfältigung an */
+function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; delete plan.assemblies; delete plan.kind; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
 function openPlan(p: Plan, inside = false, view?: View) { if (!inside) trail = []; plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
@@ -376,6 +379,24 @@ function duplicate() {
 /** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
 function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
 function ungroup() { const ids = new Set(chosen().filter((i) => i.group).map((i) => i.group)); if (ids.size) edit(() => { for (const i of plan.items) if (ids.has(i.group)) delete i.group; }); }
+/** Legt ein gespiegeltes Exemplar oder eine Reihe an. Spiegelebene ist die Raummitte, wenn die Auswahl ganz auf einer Seite liegt */
+function copyAs(mirror: boolean) {
+  const items = movers(); if (!items.length) return; const b = bounds(items, plan.parts), size = b.getSize(new Vector3()), side = b.min.x > 0 || b.max.x < 0;
+  let r: ReturnType<typeof multiply> | null = null;
+  edit(() => { r = multiply(plan, items.map((i) => i.id), mirror ? { mirror, at: [side ? 0 : Math.ceil((b.max.x + 500) / 100) * 100, 0, 0], by: [1, 0, 0] } : { mirror, at: [0, 0, 0], by: [Math.max(500, Math.ceil((size.x + 200) / 100) * 100), 0, 0] }); if ("of" in r) sel = plan.items.filter((i) => i.twin?.of === (r as { of: string }).of && i.twin.n === 0).map((i) => i.id); });
+  say(r && "why" in r ? (r as { why: string }).why : mirror ? "Gespiegelt. Beide Seiten werden gemeinsam bearbeitet" : "Vervielfältigt. Abstand und Anzahl stehen rechts");
+}
+/** Abschnitt zur Vervielfältigung, wenn die Auswahl zu genau einer gehört */
+function twinPanel(items: Item[]): Child[] {
+  const of = items[0]?.twin?.of; if (!of || !items.every((i) => i.twin?.of === of)) return []; const t = plan.twins![of], n = items[0].twin!.n, one = items.every((i) => i.twin!.n === n), count = twinCount(plan, of), all = plan.items.filter((i) => i.twin?.of === of), v = new Vector3(...t.by).normalize();
+  const change = (f: () => void, ns?: number[]) => edit(() => { f(); align(plan, of, n, ns); const have = new Set(plan.items.map((i) => i.id)); sel = sel.filter((s) => have.has(s)); }), along = [0, 1, 2].find((k) => Math.abs(v.getComponent(k)) > 0.999), way = ["Links/rechts", "Höhe", "Vorn/hinten"];
+  const top = Math.max(...all.map((i) => i.twin!.n));
+  return [h("section", { id: "twin" }, h("h2", {}, t.mirror ? "Gespiegelt" : `${count} Exemplare in einer Reihe`), h("p", { className: "muted" }, "Werden gemeinsam bearbeitet. Was du an einem änderst, ansetzt oder löschst, gilt für alle."),
+    ...(t.mirror ? [h("div", { className: "choice" }, h("label", {}, "Spiegeln nach", h("select", { id: "mirror-way", onchange: (e: Event) => { const k = Number((e.target as HTMLSelectElement).value); change(() => { t.by = [0, 1, 2].map((j) => +(j === k)) as Vec3; if (!t.at[k]) { const b = bounds(all.filter((i) => i.twin!.n === n), plan.parts), lo = b.min.getComponent(k), hi = b.max.getComponent(k); if (lo <= 0 && hi >= 0) t.at[k] = Math.ceil((hi + 500) / 100) * 100; } }); } }, along === undefined ? h("option", { value: "", selected: true, disabled: true }, "schräg") : null, h("option", { value: "0", selected: along === 0 }, way[0]), h("option", { value: "2", selected: along === 2 }, way[2])))),
+      ...(along === undefined ? [] : [h("div", { className: "grid3" }, num("Mitte mm", t.at[along], (x) => change(() => { t.at[along] = x; })))])]
+      : [h("p", { className: "muted" }, "Abstand in mm"), h("div", { className: "grid3" }, ...way.map((l, k) => num(l, t.by[k], (x) => { if (t.by.some((y, j) => (j === k ? x : y))) change(() => { t.by[k] = x; }); else show(); }))), h("div", { className: "grid3" }, num("Anzahl", count, (x) => { const want = Math.max(2, Math.min(50, Math.round(x))), ns = [...new Set(all.map((i) => i.twin!.n))].sort((a, b) => a - b); while (ns.length > want) { ns.splice(ns.at(-1) === n ? ns.length - 2 : ns.length - 1, 1); } for (let k = top + 1; ns.length < want; k++) ns.push(k); change(() => {}, ns); }))]),
+    h("div", { className: "row" }, h("button", { onclick: () => { sel = all.map((i) => i.id); show(); } }, "Alle auswählen"), one && h("button", { id: "twin-one", title: "Löst dieses Exemplar heraus, die übrigen bleiben verbunden", onclick: () => { edit(() => split(plan, of, n)); say("Dieses Exemplar ist jetzt für sich"); } }, "Einzeln bearbeiten"), h("button", { title: "Alle Teile bleiben stehen, jedes Exemplar ist danach für sich", onclick: () => edit(() => split(plan, of)) }, "Verbund lösen")))];
+}
 /** Sperrt die Auswahl, oder gibt sie frei, wenn alles davon gesperrt ist */
 function lock() {
   const items = chosen(), ids = new Set(items.map((i) => i.id)), on = !items.every((i) => i.locked); if (!items.length) return;
@@ -397,6 +418,7 @@ function menu(x: number, y: number) {
     entry("Gruppe auflösen", "Umschalt G", ungroup, !items.some((i) => i.group)),
     ...(plan.level ? [] : [only(items) ? entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of)) : entry("Als Baugruppe speichern", "", saveAssembly, items.length < 2)]),
     ...(under && items.length > 1 && items.some((i) => i.id === under && i.group) ? [entry("Nur dieses Teil auswählen", "", () => { sel = [under]; show(); })] : []),
+    entry("Spiegeln", "", () => copyAs(true)), entry("Vervielfältigen", "", () => copyAs(false)),
     h("hr"), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Von Punkt zu Punkt verschieben", "P", pointToPoint, items.some((i) => i.locked)),
     h("hr"), entry("Kopieren", "D", duplicate), entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove, locked),
   ] : [entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; }), !plan.items.some((i) => i.locked))]));
@@ -534,7 +556,8 @@ function right() {
     if (!fixed && !slot) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
-      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "mirror", title: "Zweites Exemplar spiegelbildlich, wird gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegeln"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+    out.push(...twinPanel(items));
     out.push(...lampPanel(ctx));
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));

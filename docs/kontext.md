@@ -21,8 +21,8 @@ Komponente, Baugruppe, Design und Raum, dazu die geprüften CAD-Projekte: [baust
   fester Version einbinden. Kein Submodul. Für StageCraft ist Vision als Plugin angedacht, siehe [bausteine.md](bausteine.md).
 - `src/core/` ist dieser Kern (Datenformat, Einrasten, Teile) und bleibt frei von Browserfunktionen. `src/app/` ist die
   eigenständige App mit Zeichenfläche, Ablage und Oberfläche.
-- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb speichert im Browser und in einem
-  wählbaren lokalen Ordner, je Plan eine Datei (wie der Projektordner der Rack-Manufaktur).
+- Zugriff auf StageCraft nur über dessen API. Einzelbetrieb merkt Änderungen im Browser und speichert
+  in einen wählbaren lokalen Ordner, je Plan eine Datei: [speichern.md](speichern.md).
 
 ## Aussehen
 Vision sieht aus wie StageCraft. Farben, Schrift und Ecken kommen von dort (`apps/web/src/tokens.css`) und stehen als

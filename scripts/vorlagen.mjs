@@ -6,7 +6,9 @@ import { join } from "node:path";
 const lib = process.argv[2];
 if (!lib) { console.error("Aufruf: node scripts/vorlagen.mjs <Library-Ordner>"); process.exit(1); }
 const read = (f) => JSON.parse(readFileSync(join(lib, f), "utf8"));
-const { articles } = read("public/api/v1/articles.json");
+const { articles, commitDate } = read("public/api/v1/articles.json");
+/** Stand der Library, aus der die Vorlage entsteht. Ist die Library später neuer, übernimmt ein unverändertes Beispiel deren Teile */
+const dated = (plan) => JSON.stringify({ ...plan, updated: new Date(commitDate).toISOString() }) + "\n";
 
 /** Ausdehnung eines GLB in mm: Ecken aller Netze mit den Lagen ihrer Knoten */
 function bounds(file) {
@@ -37,7 +39,7 @@ ${rows.join("\n")}
 `);
 
 const { stage } = await import("../src/core/stage.ts");
-for (const size of ["m", "l"]) writeFileSync(`public/vorlagen/buehne_${size}.json`, JSON.stringify(stage(size, read(`data/templates/buehne_${size}.json`), articles)) + "\n");
+for (const size of ["m", "l"]) writeFileSync(`public/vorlagen/buehne_${size}.json`, dated(stage(size, read(`data/templates/buehne_${size}.json`), articles)));
 const { small } = await import("../src/core/small.ts");
-for (const which of ["distanzstange", "gabellift"]) writeFileSync(`public/vorlagen/beispiel_${which}.json`, JSON.stringify(small(which, articles)) + "\n");
+for (const which of ["distanzstange", "gabellift"]) writeFileSync(`public/vorlagen/beispiel_${which}.json`, dated(small(which, articles)));
 console.log(`${rows.length} Ausdehnungen, 4 Vorlagen`);

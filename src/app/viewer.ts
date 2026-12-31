@@ -18,13 +18,15 @@ import { parseGlb } from "./own.ts";
 import { adjust, axesOf, rigid, type Axis as Motion } from "../core/axes.ts";
 import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
 import { Live } from "./live.ts";
+import type { Connectors, Face } from "../core/panel.ts";
+import { dressed, dressOf } from "./plugs.ts";
 import { LOOK } from "../core/light.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
 import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
 
-export type View = "live" | "3d" | "oben" | "vorn" | "seite";
+export type View = "live" | "3d" | "oben" | "vorn" | "seite" | "hinten";
 const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
-  oben: { look: [0, -1, 0], up: [0, 0, -1] }, vorn: { look: [0, 0, -1], up: [0, 1, 0] }, seite: { look: [-1, 0, 0], up: [0, 1, 0] },
+  oben: { look: [0, -1, 0], up: [0, 0, -1] }, vorn: { look: [0, 0, -1], up: [0, 1, 0] }, seite: { look: [-1, 0, 0], up: [0, 1, 0] }, hinten: { look: [0, 0, 1], up: [0, 1, 0] },
 };
 const FAR = 60000;
 /** Kräftige Umrandung: heller Strich auf dunklem Grund, damit sie sich von jedem Hintergrund abhebt */
@@ -58,7 +60,7 @@ export interface ViewerEvents {
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
 
 export class Viewer {
   view: View = "3d";
@@ -147,7 +149,7 @@ export class Viewer {
       const d = Math.max(s.y, Math.max(s.x, s.z) / asp, this.small(200, 1500)) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
       this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
     } else {
-      const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "vorn" ? [s.x, s.y] : [s.z, s.y];
+      const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "seite" ? [s.z, s.y] : [s.x, s.y];
       const half = Math.max(h, w / asp, this.small(100, 1000)) * 0.6;
       this.ortho.top = half; this.ortho.bottom = -half; this.ortho.zoom = 1; this.ortho.position.copy(c).addScaledVector(look, -FAR); this.c2!.target.copy(c); this.resize(); this.c2!.update();
     }
@@ -201,9 +203,9 @@ export class Viewer {
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
     const on = new Set(activeItems(plan).map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
     for (const i of plan.items) {
-      const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass; let o = this.objs.get(i.id);
+      const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass + (i.face ? JSON.stringify(i.face) : ""); let o = this.objs.get(i.id);
       if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
-      if (!o) { o = this.build(part, i.finish, rail, glass); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
+      if (!o) { o = this.build(part, i.finish, rail, glass, i.face); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
     this.feet(); this.refresh();
@@ -240,12 +242,13 @@ export class Viewer {
     o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
     aimLamp(o, part, i, this.beams);
   }
-  private build(part: Part, finish?: string, rail: number | null = null, glass = false): Group {
+  private build(part: Part, finish?: string, rail: number | null = null, glass = false, face?: Face): Group {
     const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
     if (m && "file" in m) void this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.refresh(o); } });   // bis dahin und ohne Netz: Kasten nach Maß
-    if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(o); } });
+    if (m && "view" in m) void Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null)]).then(([t, back]) => { if (t) { body.clear(); body.add(device(part, t, back)); this.refresh(o); } });
     const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl()) : part.bay?.body ? drawnCase(part, rail, glass) : null;
+    const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; void dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors()).then((x) => { o.add(x); this.refresh(o); }, () => {}); }
     void drawn?.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.refresh(o); } }); o.userData.drawn = drawn;
     return o;
   }
@@ -497,7 +500,7 @@ export class Viewer {
         text = `Drehen um die Achse ${WAY[grip.axis]}: ${deg.toLocaleString("de").replace("-", "−")}°. Umschalt: 1°-Schritte, Alt: frei`;
       } else {
         // Weg: entlang einer Achse, in einer Ebene oder in der Bildebene
-        const flat: Axis = grip ? grip.axis : view3 || this.view === "oben" ? 1 : this.view === "vorn" ? 2 : 0, dir = dirOf(flat);
+        const flat: Axis = grip ? grip.axis : view3 || this.view === "oben" ? 1 : this.view === "seite" ? 0 : 2, dir = dirOf(flat);
         if (grip?.kind === "move") {
           const a = onAxis(held.ray, held.at, dir), b = onAxis(ray.ray, held.at, dir); if (a === null || b === null) { this.on.hint("Diese Achse zeigt genau auf dich, bitte die Ansicht drehen"); return; }
           d.copy(dir).multiplyScalar(b - a);

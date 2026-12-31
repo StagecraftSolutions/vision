@@ -2,6 +2,7 @@
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
 import type { Imported } from "./rackfile.ts";
+import { validFace, type Face } from "./panel.ts";
 import { validMake, type Make } from "./make.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
@@ -137,6 +138,8 @@ export interface Item {
   hitch?: string;
   /** Rackgehäuse: Abstand der hinteren Schiene in mm ab der vorderen, 0 = ohne. Ohne Angabe gilt der Zustand ab Werk */
   rail?: number;
+  /** Library-Blende: Stecker in den Löchern oder Texte des Beschriftungsstreifens */
+  face?: Face;
   /** Fest verbunden mit, steht nur an einem der beiden Teile */
   links?: Link[];
   /** Gehört zu einer gesetzten Baugruppe: Exemplar, Vorlage (`Plan.assemblies`) und Teil der Vorlage */
@@ -212,6 +215,7 @@ export function readPlan(text: string): Plan {
   for (const x of Object.values(p.parts)) if (x.make !== undefined && !validMake(x.make)) throw new Error("Der Plan enthält eine unlesbare eigene Komponente.");
   for (const x of Object.values(p.parts)) if (x.bay !== undefined && !validBay(x.bay)) throw new Error("Der Plan enthält ein unlesbares Rackgehäuse.");
   if (p.items.some((i) => i.rail !== undefined && !(Number.isFinite(i.rail) && i.rail >= 0))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.items.some((i) => i.face !== undefined && !validFace(i.face)) || Object.values(p.assemblies ?? {}).some((a) => a?.items?.some?.((i) => i?.face !== undefined && !validFace(i.face)))) throw new Error("Der Plan enthält ein unlesbares Steckerfeld.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");
   for (const i of p.items) if (i.asm && (typeof i.asm.id !== "string" || typeof i.asm.src !== "string" || !Object.hasOwn(p.assemblies ?? {}, i.asm.of))) throw new Error("Der Plan enthält ein Objekt ohne seine Baugruppe.");

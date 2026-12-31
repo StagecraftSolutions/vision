@@ -94,10 +94,11 @@ function speaker(p: Part): Group {
 }
 
 /** Rackgerät: Frontplatte mit der Ansicht aus der Library, dahinter das schmalere Gehäuse */
-export function device(p: Part, front: Texture): Group {
+export function device(p: Part, front: Texture, rear?: Texture | null): Group {
   const g = new Group(), [w, h, d] = p.size, rack = w > 480, plate = rack ? 3 : d, face = new MeshStandardMaterial({ map: front, roughness: 0.7 }), y = h / 2;
   g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), CASE), new Mesh(new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6), face));
   if (rack) g.add(new Mesh(new BoxGeometry(w - 32, h - 1.2, d - plate).translate(0, y, -plate / 2), CASE));
+  if (rear) g.add(new Mesh(new PlaneGeometry(w, h).rotateY(Math.PI).translate(0, y, -d / 2 - 0.6), new MeshStandardMaterial({ map: rear, roughness: 0.7, transparent: true, alphaTest: 0.5 })));
   return g;
 }
 

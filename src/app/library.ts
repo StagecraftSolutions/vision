@@ -3,6 +3,7 @@ import type { Part } from "../core/plan.ts";
 import { entries, ownEntry, type Category, type Entry } from "../core/catalog.ts";
 import { EXAMPLES, type Article } from "../core/parts.ts";
 import { rackKeys, type Key } from "../core/rackfile.ts";
+import type { Connectors } from "../core/panel.ts";
 import { meta } from "./store.ts";
 
 const DEFAULT = "https://library.stagecraft.solutions/api/v1/";
@@ -56,6 +57,13 @@ export class Library {
       const d = await meta.get<Data>(key).catch(() => undefined);
       if (d) { this.use(d); this.state = "gemerkt"; } else this.state = "fehlt";
     }
+  }
+  private cons: Promise<Connectors> | null = null;
+  /** Steckverbinder mit Lochbild und Einbautiefe, geladen beim ersten Gebrauch und für den Betrieb ohne Netz gemerkt */
+  connectors(): Promise<Connectors> {
+    const url = `${this.base}rackmanufaktur/connectors.json`, key = `stecker:${this.base}`;
+    return (this.cons ??= fetch(url, { cache: "no-cache" }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const d = (await r.json()) as Connectors; if (!d?.connectors || !d.types) throw new Error("unlesbar"); await meta.set(key, d).catch(() => {}); return d; })
+      .catch(async (e) => { const d = await meta.get<Connectors>(key).catch(() => undefined); if (d) return d; this.cons = null; throw e; }));
   }
   /** Maße für die Zeichnung von Schubladen und Wannen */
   get drawUrl() { return `${this.base}rackmanufaktur/parts.json`; }

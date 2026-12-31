@@ -1,5 +1,5 @@
 // Bedienung der Ebenen: Listen für Komponenten und Baugruppen, Angaben einer eigenen Komponente.
-import { freeSpot, HE, partOf, problems, room, spread, type Cutout, type Make } from "../core/make.ts";
+import { partOf, type Make } from "../core/make.ts";
 import { KINDS, LAYERS, type Kind, type Layer, type Level, type Part, type Plan } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 
@@ -9,7 +9,7 @@ export interface Handlers {
   docs(): Plan[];
   filter(): Kind | ""; setFilter(k: Kind | ""): void;
   edit(d: Plan): void; insert(d: Plan): void; copy(d: Plan): void; remove(d: Plan): void;
-  rack(): void; load(): void; assembly(): void; panel(): void; housing(): void; box(): void; model(f: File): void;
+  rack(): void; load(): void; examples(): void; assembly(): void; panel(): void; housing(): void; box(): void; model(f: File): void;
 }
 const he = (v: number) => `${v.toLocaleString("de")} HE`;
 const about = (d: Plan) => {
@@ -23,7 +23,7 @@ export function shelf(level: Level, on: Handlers): Child[] {
   return [
     h("h2", {}, group ? "Baugruppen" : "Eigene Komponenten"),
     h("p", { className: "muted" }, group ? "Mehrere Teile als Ganzes, zum Beispiel ein Rack oder ein Traversensystem. Aus einem Design entsteht eine Baugruppe über die Auswahl, rechts mit „Als Baugruppe speichern“." : "Einzelne Teile, die es in der Library nicht gibt. In der Teileauswahl stehen sie unter „Eigene Komponenten“."),
-    h("div", { className: "row" }, ...(group ? [h("button", { className: "main", id: "new-rack", onclick: on.rack }, "Neues Rack"), h("button", { onclick: on.assembly }, "Neue Baugruppe"), h("button", { id: "load-racks", title: "Projekte der Rack-Manufaktur als Racks übernehmen", onclick: on.load }, "Aus der Rack-Manufaktur")] : [h("button", { className: "main", onclick: on.panel }, "Neue Rackblende"), h("button", { onclick: on.housing }, "Rackgehäuse nach Maß"), h("button", { onclick: on.box }, "Kasten nach Maß"), h("button", { title: "GLB mit Maßen in Metern, zum Beispiel aus Fusion über Blender", onclick: () => file.click() }, "3D-Datei (GLB)"), file])),
+    h("div", { className: "row" }, ...(group ? [h("button", { className: "main", id: "new-rack", onclick: on.rack }, "Neues Rack"), h("button", { onclick: on.assembly }, "Neue Baugruppe"), h("button", { id: "example-racks", title: "Fertige Racks mit Stageboxen, Endstufen, Funk, Licht oder Video", onclick: on.examples }, "Beispielracks"), h("button", { id: "load-racks", title: "Projekte der Rack-Manufaktur als Racks übernehmen", onclick: on.load }, "Aus der Rack-Manufaktur")] : [h("button", { className: "main", onclick: on.panel }, "Neue Rackblende"), h("button", { onclick: on.housing }, "Rackgehäuse nach Maß"), h("button", { onclick: on.box }, "Kasten nach Maß"), h("button", { title: "GLB mit Maßen in Metern, zum Beispiel aus Fusion über Blender", onclick: () => file.click() }, "3D-Datei (GLB)"), file])),
     (all.length > 0 || !!kind) && h("div", { className: "choice shelf-kind" }, h("label", {}, "Art", h("select", { id: "kind-filter", onchange: (e: Event) => on.setFilter((e.target as HTMLSelectElement).value as Kind | "") }, h("option", { value: "" }, "Alle"), ...kinds(kind)))),
     ...list.map((d) => h("section", { className: "own" }, h("b", {}, d.name), h("small", { className: "muted" }, `${KINDS[d.kind ?? "sonstiges"]}, ${about(d)}`),
       h("div", { className: "row" }, h("button", { disabled: !d.items.length, onclick: () => on.insert(d) }, "Einsetzen"), h("button", { onclick: () => on.edit(d) }, "Bearbeiten"), h("button", { onclick: () => on.copy(d) }, "Kopieren"),
@@ -38,8 +38,7 @@ export interface MakeEvents { make(m: Make): void; part(p: Partial<Pick<Part, "l
 export function maker(doc: Plan, on: MakeEvents): Child[] {
   const p = partOf(doc), m = p.make!, out: Child[] = [];
   // Erst wenn der Fokus im nächsten Feld ist, neu zeichnen. `data-key` findet das Feld danach wieder
-  let part = "";
-  const num = (label: string, value: number, min: number, max: number, set: (v: number) => void, step = 1) => h("label", {}, label, h("input", { type: "number", "data-key": `${part}${label}`, value: String(value), min: String(min), max: String(max), step: String(step), onchange: (e: Event) => { const i = e.target as HTMLInputElement, v = i.valueAsNumber; if (Number.isFinite(v)) setTimeout(() => set(Math.min(max, Math.max(min, v)))); else i.value = String(value); } }));
+  const num = (label: string, value: number, min: number, max: number, set: (v: number) => void, step = 1) => h("label", {}, label, h("input", { type: "number", "data-key": label, value: String(value), min: String(min), max: String(max), step: String(step), onchange: (e: Event) => { const i = e.target as HTMLInputElement, v = i.valueAsNumber; if (Number.isFinite(v)) setTimeout(() => set(Math.min(max, Math.max(min, v)))); else i.value = String(value); } }));
   const choice = <T extends string>(label: string, id: string, options: HTMLElement[], set: (v: T) => void) => h("div", { className: "choice" }, h("label", {}, label, h("select", { id, onchange: (e: Event) => set((e.target as HTMLSelectElement).value as T) }, ...options)));
   out.push(h("h2", {}, m.kind === "blende" ? "Rackblende" : m.kind === "gehaeuse" ? "Rackgehäuse" : m.kind === "kasten" ? "Kasten nach Maß" : "3D-Datei"), h("p", { className: "muted" }, `${p.size.map((x) => x.toLocaleString("de")).join(" × ")} mm${m.kind === "datei" ? `, aus ${m.name}` : ""}`),
     choice<Kind>("Art", "make-kind", kinds(doc.kind ?? "sonstiges"), on.kind), choice<Layer>("Ebene in der Materialliste", "make-layer", (Object.keys(LAYERS) as Layer[]).map((l) => h("option", { value: l, selected: l === p.layer }, LAYERS[l])), (layer) => on.part({ layer })));
@@ -55,18 +54,6 @@ export function maker(doc: Plan, on: MakeEvents): Child[] {
   } else if (m.kind === "datei") out.push(h("div", { className: "grid3" }, kilo));
   else {
     out.push(h("div", { className: "grid3" }, num("Höhe HE", m.he, 0.5, 20, (v) => on.make({ ...m, he: Math.round(v * 2) / 2 }), 0.5), num("Stärke mm", m.thick, 0.5, 20, (v) => on.make({ ...m, thick: v }), 0.5), kilo));
-    const put = (cutouts: Cutout[]) => on.make({ ...m, cutouts });
-    const add = (type: Cutout["type"], w: number, hh: number) => { const c = { id: crypto.randomUUID(), type, w, h: hh, label: "" }, [x, y] = freeSpot(m, c); put([...m.cutouts, { ...c, x, y }]); };
-    out.push(h("h2", {}, "Ausschnitte ", h("small", {}, m.cutouts.length)), h("p", { className: "muted" }, `Lage in mm ab der linken oberen Ecke der Front, bis zur Mitte des Ausschnitts. Mitte der Höhe: ${(Math.round(m.he * HE * 5) / 10).toLocaleString("de")} mm.`),
-      h("div", { className: "row" }, h("button", { onclick: () => add("d", 24, 24) }, "D-Loch"), h("button", { onclick: () => add("rund", 20, 20) }, "Rund"), h("button", { onclick: () => add("eckig", 40, 20) }, "Eckig"), h("button", { disabled: m.cutouts.length < 2, onclick: () => put(spread(m)) }, "Gleichmäßig verteilen")));
-    for (const t of problems(m)) out.push(h("p", { className: "note" }, t));
-    m.cutouts.forEach((c, i) => {
-      part = `${c.id}:`;
-      const set = (v: Partial<Cutout>) => put(m.cutouts.map((x) => (x === c ? { ...c, ...v } : x))), name = c.type === "d" ? "D-Loch" : c.type === "rund" ? "Rund" : "Eckig", [w] = room(c);
-      out.push(h("section", { className: "own" }, h("div", { className: "head" }, h("b", {}, `${i + 1}. ${name}`), h("button", { "aria-label": `Ausschnitt ${i + 1} löschen`, onclick: () => put(m.cutouts.filter((x) => x !== c)) }, "Löschen")),
-        h("input", { value: c.label, placeholder: "Beschriftung, z. B. Mic 1", "aria-label": `Beschriftung Ausschnitt ${i + 1}`, "data-key": `${part}name`, onchange: (e: Event) => { const label = (e.target as HTMLInputElement).value.trim(); setTimeout(() => set({ label })); } }),
-        h("div", { className: "grid3" }, num("von links", c.x, w / 2, 482.6, (x) => set({ x }), 0.5), num("von oben", c.y, 0, m.he * HE, (y) => set({ y }), 0.5), ...(c.type === "rund" ? [num("Ø", c.w, 1, 400, (v) => set({ w: v, h: v }), 0.5)] : []), ...(c.type === "eckig" ? [num("Breite", c.w, 1, 450, (v) => set({ w: v }), 0.5), num("Höhe", c.h, 1, 800, (v) => set({ h: v }), 0.5)] : []))));
-    });
   }
   return out;
 }

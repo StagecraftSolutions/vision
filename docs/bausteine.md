@@ -15,7 +15,7 @@ Vision selbst (TypeScript, three.js).
 Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Manufaktur: [rack-manufaktur.md](rack-manufaktur.md).
 
 ## Komponenten selbst anlegen
-- Einfache Teile nach Maß erzeugt Vision selbst, zum Beispiel eine Rackblende mit Höheneinheiten und Ausschnitten.
+- Einfache Teile nach Maß erzeugt Vision selbst, zum Beispiel eine Rackblende mit Höheneinheiten, Steckern und Texten.
 - Kompliziertere Teile werden in einem CAD konstruiert (SolidCraft, Fusion) und als 3D-Datei importiert.
 - Eigene Komponenten liegen zuerst nur lokal und im Plan, später in StageCraft oder der Library.
 - Vorschlag zu den Formaten: zuerst glTF, STEP später.

@@ -1,21 +1,32 @@
 // Eigene Komponenten: aus wenigen Angaben entsteht ein Teil. Ohne Browser nutzbar.
 import type { Bay, Kind, Layer, Part, Plan, Vec3 } from "./plan.ts";
+import { D, D_HOLES, footprint, roughSize, validHole, validText, type Box, type Connector, type Hole, type Text } from "./panel.ts";
 import { FRONT, HE } from "./rack.ts";
 
 export { FRONT, HE };
 /** Seitlicher Rand für die Rackschienen, hier darf kein Ausschnitt liegen */
 export const EAR = 17;
 /** Ausschnitt einer Rackblende. x und y sind die Mitte ab der linken oberen Ecke der Front, wie im Steckerfeld-Editor der Rack-Manufaktur */
-export interface Cutout { id: string; type: "d" | "rund" | "eckig"; x: number; y: number; w: number; h: number; label: string }
+export interface Cutout {
+  id: string;
+  /** flansch: Stecker mit eigenem Lochbild, w und h sind sein Flansch und `cut` die Löcher */
+  type: "d" | "rund" | "eckig" | "flansch"; x: number; y: number; w: number; h: number; label: string;
+  /** Eingebauter Stecker: Schlüssel in der Library und sein Name */
+  con?: string; name?: string; mount?: "hinten"; cut?: Hole[];
+}
 export type Make =
-  | { kind: "blende"; he: number; thick: number; cutouts: Cutout[] }
+  | { kind: "blende"; he: number; thick: number; cutouts: Cutout[]; texts?: Text[] }
   | { kind: "kasten"; size: Vec3 }
   /** Rackgehäuse: Außenbreite und -tiefe, Rand über und unter der Öffnung, nutzbare Tiefe */
   | { kind: "gehaeuse"; he: number; w: number; d: number; pad: number; use: number; rear: Bay["rear"]; free: boolean }
   | { kind: "datei"; name: string; size: Vec3; box: { min: Vec3; max: Vec3 }; file: string };
 
-/** Einbaumaß der D-Form: Flansch 26 × 31 mm, Loch 24 mm, zwei Schrauben schräg gegenüber */
-export const D = { w: 26, h: 31, hole: 24, screw: 3.2, dx: 9.5, dy: 12 };
+/** Alle Löcher eines Ausschnitts, ab seiner Mitte */
+export const holesOf = (c: Cutout): Hole[] => (c.type === "d" ? D_HOLES : c.type === "rund" ? [{ t: "c", d: c.w }] : c.type === "eckig" ? [{ t: "r", w: c.w, h: c.h }] : c.cut ?? []);
+/** Angaben eines Ausschnitts für diesen Stecker */
+export function socket(key: string, c: Connector): Pick<Cutout, "type" | "w" | "h" | "con" | "name"> & { cut?: Hole[] } {
+  const f = footprint(c), name = c.art || c.n; return c.fit === "fp" ? { type: "flansch", w: f.w, h: f.h, cut: f.cut, con: key, name } : { type: "d", w: 24, h: 24, con: key, name };
+}
 /** Platz, den ein Ausschnitt auf der Blende braucht */
 export const room = (c: Cutout): [number, number] => (c.type === "d" ? [D.w, D.h] : c.type === "rund" ? [c.w, c.w] : [c.w, c.h]);
 
@@ -23,7 +34,9 @@ const num = (v: unknown, min: number, max: number) => typeof v === "number" && N
 const vec = (v: unknown, min: number, max: number) => Array.isArray(v) && v.length === 3 && v.every((x) => num(x, min, max));
 export function validMake(m: Make): boolean {
   if (m?.kind === "blende") return num(m.he, 0.5, 20) && num(m.thick, 0.5, 20) && Array.isArray(m.cutouts) && m.cutouts.length <= 500
-    && m.cutouts.every((c) => typeof c?.id === "string" && typeof c.label === "string" && ["d", "rund", "eckig"].includes(c.type) && num(c.x, -1000, 1000) && num(c.y, -1000, 1000) && num(c.w, 0.5, 1000) && num(c.h, 0.5, 1000));
+    && m.cutouts.every((c) => typeof c?.id === "string" && typeof c.label === "string" && ["d", "rund", "eckig", "flansch"].includes(c.type) && num(c.x, -1000, 1000) && num(c.y, -1000, 1000) && num(c.w, 0.5, 1000) && num(c.h, 0.5, 1000)
+      && [c.con, c.name].every((x) => x === undefined || typeof x === "string") && [undefined, "hinten"].includes(c.mount) && (c.type === "flansch" ? Array.isArray(c.cut) && c.cut.length > 0 && c.cut.length <= 50 && c.cut.every(validHole) : c.cut === undefined))
+    && (m.texts === undefined || (Array.isArray(m.texts) && m.texts.length <= 500 && m.texts.every(validText)));
   if (m?.kind === "kasten") return vec(m.size, 1, 50000);
   if (m?.kind === "gehaeuse") return num(m.he, 1, 60) && num(m.w, FRONT, 2000) && num(m.d, 50, 3000) && num(m.pad, 0, 500) && num(m.use, 50, 3000) && ["keine", "optional", "serie"].includes(m.rear) && typeof m.free === "boolean";
   return m?.kind === "datei" && typeof m.name === "string" && typeof m.file === "string" && vec(m.size, 0, 1e6) && vec(m.box?.min, -1e6, 1e6) && vec(m.box?.max, -1e6, 1e6);
@@ -74,17 +87,27 @@ export function spread(m: Extract<Make, { kind: "blende" }>): Cutout[] {
   const at = new Map(list.map((c, i) => [c.id, Math.round((EAR + step * (i + 0.5)) * 10) / 10]));
   return m.cutouts.map((c) => ({ ...c, x: at.get(c.id)! }));
 }
-/** Was an der Blende nicht passt, in Worten */
-export function problems(m: Make): string[] {
+/** Was an der Blende nicht passt, in Worten, mit den betroffenen Elementen. `size` misst einen Text */
+export function issues(m: Make, size: (t: Text) => [number, number] = roughSize): { text: string; ids: string[] }[] {
   if (m.kind !== "blende") return [];
-  const out: string[] = [], H = m.he * HE, name = (c: Cutout) => c.label || `Ausschnitt ${m.cutouts.indexOf(c) + 1}`;
+  const out: { text: string; ids: string[] }[] = [], H = m.he * HE, name = (c: Cutout) => c.label || (c.name ? `${c.name} (${m.cutouts.indexOf(c) + 1})` : `Ausschnitt ${m.cutouts.indexOf(c) + 1}`);
   m.cutouts.forEach((c, i) => {
     const [w, h] = room(c);
-    if (c.x - w / 2 < EAR || c.x + w / 2 > FRONT - EAR || c.y - h / 2 < 1.5 || c.y + h / 2 > H - 1.5) out.push(`„${name(c)}“ ragt über den nutzbaren Bereich der Blende.`);
-    for (const o of m.cutouts.slice(i + 1)) if (overlap(c, o)) out.push(`„${name(c)}“ und „${name(o)}“ überlappen.`);
+    if (c.x - w / 2 < EAR || c.x + w / 2 > FRONT - EAR || c.y - h / 2 < 1.5 || c.y + h / 2 > H - 1.5) out.push({ text: `„${name(c)}“ ragt über den nutzbaren Bereich der Blende${h > H - 3 ? `, dafür braucht sie mindestens ${Math.ceil((h + 3) / HE)} HE` : ""}.`, ids: [c.id] });
+    for (const o of m.cutouts.slice(i + 1)) if (overlap(c, o)) out.push({ text: `„${name(c)}“ und „${name(o)}“ überlappen.`, ids: [c.id, o.id] });
   });
+  for (const t of m.texts ?? []) {
+    if (!t.s.trim()) continue; const [w, h] = size(t), title = `Der Text „${t.s.split("\n")[0]}“`;
+    if (t.x - w / 2 < EAR || t.x + w / 2 > FRONT - EAR || t.y - h / 2 < 1 || t.y + h / 2 > H - 1) out.push({ text: `${title} ragt über den nutzbaren Bereich der Blende.`, ids: [t.id] });
+    const c = m.cutouts.find((o) => { const [ow, oh] = room(o); return Math.abs(o.x - t.x) < (w + ow) / 2 - 0.01 && Math.abs(o.y - t.y) < (h + oh) / 2 - 0.01; }); if (c) out.push({ text: `${title} liegt unter „${name(c)}“.`, ids: [t.id, c.id] });
+  }
   return out;
 }
+/** Ausschnitte und Texte mit Mitte und Größe */
+export const boxes = (m: Extract<Make, { kind: "blende" }>, size: (t: Text) => [number, number] = roughSize): Map<string, Box> => new Map([
+  ...m.cutouts.map((c): [string, Box] => { const [w, h] = room(c); return [c.id, { x: c.x, y: c.y, w, h }]; }),
+  ...(m.texts ?? []).map((t): [string, Box] => { const [w, h] = size(t); return [t.id, { x: t.x, y: t.y, w: Math.max(4, w), h }]; }),
+]);
 
 /** Prüft eine GLB-Datei. Sie muss alles selbst enthalten: Verweise nach außen würden beim Öffnen eines fremden Plans Daten nachladen */
 export function checkGlb(b: ArrayBuffer): void {

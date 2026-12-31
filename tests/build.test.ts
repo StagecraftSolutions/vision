@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adopt, copies, insert, only, outdated, prune, renew, restore, slim, template, update, whole } from "../src/core/build.ts";
-import { build, checkGlb, component, freeSpot, partOf, problems, spread, type Cutout, type Make } from "../src/core/make.ts";
+import { build, checkGlb, component, freeSpot, partOf, issues, spread, type Cutout, type Make } from "../src/core/make.ts";
 import { examplePlan } from "../src/core/example.ts";
 import { changedParts, emptyPlan, materials, readPlan, type Plan, type Vec3 } from "../src/core/plan.ts";
 import { findSnap } from "../src/core/snap.ts";
@@ -79,9 +79,9 @@ test("Rackblende: Maße, Platz für Ausschnitte und Prüfung", () => {
   const m: Extract<Make, { kind: "blende" }> = { kind: "blende", he: 1, thick: 2, cutouts: [] };
   assert.deepEqual(partOf(component("B", "rack", "racks", m)).size, [482.6, 44.45, 2]);
   for (let i = 0; i < 12; i++) { const c = hole(`Mic ${i + 1}`, 0), [x, y] = freeSpot(m, c); m.cutouts.push({ ...c, x, y }); }
-  assert.deepEqual(problems(m), []);
-  m.cutouts = spread(m); assert.deepEqual(problems(m), []); assert.ok(Math.abs(m.cutouts[0].x + m.cutouts[11].x - 482.6) < 0.2);
-  assert.equal(problems({ ...m, cutouts: [hole("a", 20), hole("b", 40)] }).length, 2);
+  assert.deepEqual(issues(m), []);
+  m.cutouts = spread(m); assert.deepEqual(issues(m), []); assert.ok(Math.abs(m.cutouts[0].x + m.cutouts[11].x - 482.6) < 0.2);
+  assert.equal(issues({ ...m, cutouts: [hole("a", 20), hole("b", 40)] }).length, 2);
 });
 test("Eigene Komponente: speichern, umbenannt öffnen, Änderung im Design melden", () => {
   const c = again(component("Kasten", "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 300] })), p = partOf(c), r = renew(c);

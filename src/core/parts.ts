@@ -6,6 +6,10 @@ import { GEAR } from "./gear.ts";
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
 export interface Article {
   id: string; name: string; category: string; kind: string; weightKg?: number | null;
+  manufacturer?: string; partNumber?: string | null; categoryNames?: string[];
+  /** Rackgeräte haben Höheneinheiten oder einen Anteil der Rackbreite statt eigener Maße */
+  rack?: { mount?: string; units?: number | null; fraction?: number | null; width?: number | null; height?: number | null; depth?: number | null } | null;
+  view?: { front?: boolean } | null; rackmanufaktur?: { extra?: { col?: string } | null } | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
   specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null };
@@ -37,11 +41,18 @@ const hole = (id: string, x: number, z: number, up: number): Dock => ({ id, syst
 /** Anschlagpunkte (hang) rasten wie andere Punkte ein: `up` hängt an `down`, Drehung um die Hochachse frei in 15°-Schritten */
 const hangDocks = (a: Article): Dock[] => (a.hang ?? []).map((k) => ({ id: k.id, system: "hang", origin: k.origin, axis: [0, k.role === "up" ? 1 : -1, 0], up: [0, 0, 1], turns: 24 }));
 
+/** Hat das Teil einen eigenen Platz im Raum? Bolzen, Adapter und Verbinder gehören zum Geländer */
+export const placeable = (a: Article) => !SKIP.has(a.kind) || (a.kind === "stage_connector" && a.specs?.function === "Geländer");
+/** Außenmaße eines Rackgeräts, gerechnet wie in der Rack-Manufaktur */
+function rackSize(a: Article): (number | null | undefined)[] {
+  const r = a.rack, part = r?.fraction ? Math.round(r.fraction * 432) : null;
+  return a.kind !== "device19" && a.kind !== "device" || !r ? [] : r.mount === "rack" ? [482.6, r.units ? Math.round(r.units * 444.5 - 8) / 10 : null, r.depth] : [r.width ?? part, r.height ?? (part ? 41 : null), r.depth];
+}
+
 export function fromArticle(a: Article): Part | null {
-  const rail = a.kind === "stage_connector" && a.specs?.function === "Geländer";   // Bolzen, Adapter und Verbinder gehören zum Geländer
-  if (SKIP.has(a.kind) && !rail) return null;
+  if (!placeable(a)) return null;
   // Fehlen Maße, zählt die Ausdehnung des 3D-Modells
-  const b = BOUNDS[a.id], [w, h, d] = (["w", "h", "d"] as const).map((k, i) => a.dimensions?.[k] || (b ? Math.max(1, b[i + 3] - b[i]) : 0));
+  const b = BOUNDS[a.id], rack = rackSize(a), [w, h, d] = (["w", "h", "d"] as const).map((k, i) => a.dimensions?.[k] || rack[i] || (b ? Math.max(1, b[i + 3] - b[i]) : 0));
   if (!w || !h || !d) return null;
   const deck = a.kind === "stage_deck", frame = a.mount?.provides?.find((p) => p.system.startsWith("frame-"))?.system;
   const file = a.media?.model?.file, inset = a.specs?.legInset ?? 60, post = a.specs?.system === "Nivtec" && a.specs.form === "Geländer" ? (a.specs.length ?? 0) / 2 : 0;
@@ -52,7 +63,8 @@ export function fromArticle(a: Article): Part | null {
     id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
-    ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : {}),
+    ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
+    ...(a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
     ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(b ? { box: { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 } } : {}),
     origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { changedParts, emptyPlan, materials, readPlan, type Item, type Part, type Vec3 } from "../src/core/plan.ts";
 import { EXAMPLES, fromArticle } from "../src/core/parts.ts";
+import { entry, folders, search } from "../src/core/catalog.ts";
 import { examplePlan } from "../src/core/example.ts";
 import { attach, connected, findSnap, freeDocks } from "../src/core/snap.ts";
 
@@ -65,4 +66,24 @@ test("Geänderte Library-Teile werden gemeldet, unbenutzte nicht", () => {
 });
 test("Fremde und kaputte Dateien werden abgelehnt", () => {
   for (const s of ["x", "{}", "null", JSON.stringify({ ...emptyPlan(), version: 2 }), JSON.stringify({ ...emptyPlan(), items: [{ id: "a", part: "fehlt", pos: [0, 0, 0], rot: [0, 0, 0, 1] }] })]) assert.throws(() => readPlan(s));
+});
+
+test("Rackgeräte bekommen ihre Maße aus Höheneinheiten oder Rackanteil", () => {
+  const base = { name: "Gerät", category: "audio/endstufen", kind: "device19" };
+  const amp = fromArticle({ ...base, id: "amp", rack: { mount: "rack", units: 2, depth: 435 }, view: { front: true } })!;
+  assert.deepEqual([amp.size, amp.layer, amp.model], [[482.6, 88.1, 435], "ton", { view: "amp" }]);
+  assert.deepEqual(fromArticle({ ...base, id: "mini", kind: "device", rack: { mount: "bmd", fraction: 1 / 3, depth: 230 } })!.size, [144, 41, 230]);
+  assert.equal(fromArticle({ ...base, id: "ohne", rack: { mount: "rack", units: 2 } }), null);
+});
+test("Katalog: Ordner mit Anzahl, Suche über Hersteller und Ordner", () => {
+  const tree = [{ id: "rack", name: "Racks", children: [] }, { id: "audio", name: "Audio", icon: "audio", children: [{ id: "endstufen", name: "Endstufen" }, { id: "mikrofone", name: "Mikrofone" }] }];
+  const art = (id: string, name: string, category: string, kind = "device19") => ({ id, name, category, kind, manufacturer: "Muster", rack: { mount: "rack", units: 1, depth: 300 } });
+  const list = [art("b", "Amp 10", "audio/endstufen"), art("a", "Amp 9", "audio/endstufen"), art("c", "Kabel", "kabel/kabel", "cable"), { ...art("d", "Case 2,50 m", "neu/ordner"), rack: null }].map(entry).filter((e) => e !== null);
+  const f = folders(tree, list);
+  assert.deepEqual(f.map((x) => [x.id, x.count, x.kids.map((k) => k.id)]), [["audio", 2, ["audio/endstufen"]], ["neu", 1, ["neu/ordner"]]]);
+  assert.deepEqual(search(list, "muster endstufen", null).map((e) => e.id), ["a", "b"]);
+  assert.deepEqual(search(list, "2.5m", null).map((e) => [e.id, e.part]), [["d", null]]);
+  assert.deepEqual(search(list, "amp", "neu"), []);
+  const truss = ["Traverse 2,00 m", "Traverse 2,50 m", "Traverse 10 m"].map((name, i) => ({ ...list[0], id: String(i), name }));
+  assert.deepEqual([search(truss, "2 m", null).length, search(truss, "2,5m", null).length, search(truss, "10 m", null).length], [1, 1, 1]);
 });

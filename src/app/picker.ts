@@ -1,0 +1,147 @@
+// Teileauswahl: Ordnerbaum links, Suche und Liste rechts, mehrere Teile mit Menge auf einmal.
+// Aufbau und Aussehen wie die Geräteauswahl der Rack-Manufaktur und die Materialauswahl in StageCraft.
+import { folders, search, type Entry, type Folder } from "../core/catalog.ts";
+import type { Part } from "../core/plan.ts";
+import { h } from "./dom.ts";
+import { frontImage } from "./front.ts";
+import type { Library } from "./library.ts";
+import { thumb } from "./thumbs.ts";
+import type { Viewer } from "./viewer.ts";
+
+/** Zeichen je Bereich, dieselben wie im Katalog der Library */
+const ICON: Record<string, string> = {
+  alle: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
+  rack: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 8h16M4 13h16M7 5.5h.01M7 10.5h.01M7 15.5h.01"/>',
+  audio: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
+  funk: '<path d="M12 20v-8"/><circle cx="12" cy="10" r="2"/><path d="M8.5 6.5a5 5 0 0 0 0 7M15.5 6.5a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 13M18.5 3.5a9 9 0 0 1 0 13"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  licht: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3Z"/>',
+  netzwerk: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+  it: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  strom: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  rigging: '<path d="M12 3v6M8 21l4-12 4 12M6 21h12"/>',
+  buehne: '<path d="M3 8h18v3H3zM6 11v9M18 11v9M6 18l12-6"/>',
+  kabel: '<path d="M6 3v5a3 3 0 0 0 6 0V5M9 3v2M18 21v-5a3 3 0 0 0-6 0v3M15 21v-2M12 8v8"/>',
+  ordner: '<path d="M3 6.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V8.5A1.5 1.5 0 0 0 19.5 7H12L9.8 5H4.5A1.5 1.5 0 0 0 3 6.5Z"/>',
+  suche: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  pfeil: '<path d="m9 6 6 6-6 6"/>',
+  zu: '<path d="M6 6l12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+export function icon(k: string, size = 17, stroke = 1.8): Element {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Object.hasOwn(ICON, k) ? ICON[k] : ICON.ordner}</svg>`;
+  return t.content.firstElementChild!;
+}
+const MAX = 99, kilo = (v: number) => `${v.toLocaleString("de", { maximumFractionDigits: 1 })} kg`;
+const mouse = () => matchMedia("(hover: hover)").matches;
+
+export interface PickerEvents {
+  add(list: { part: Part; count: number }[]): void;
+  /** Hinweis in der Fußzeile, solange nichts gewählt ist */
+  hint(): string;
+}
+
+export class Picker {
+  private folder: string | null = null;
+  private open = new Set<string>();
+  private text = "";
+  /** Auswahl bleibt beim Wechsel des Ordners und beim Suchen bestehen. Menge so, wie sie getippt wurde */
+  private picked = new Map<string, string>();
+  private input = h("input", { type: "search", autocomplete: "off", placeholder: "Teil suchen, z. B. Podest, HOFKON, VIO …", "aria-label": "Teil suchen" });
+  private tree = h("nav", { className: "pk-tree", id: "pk-tree", "aria-label": "Ordner" });
+  private list = h("div", { className: "pk-list" });
+  private foot = h("div", { className: "pk-foot" });
+  private fold = h("button", { type: "button", className: "pk-fold", "aria-expanded": false, "aria-controls": "pk-tree" });
+  private seen: IntersectionObserver | null = null;
+  private box: HTMLDialogElement; private lib: Library; private viewer: Viewer; private on: PickerEvents;
+
+  constructor(box: HTMLDialogElement, lib: Library, viewer: Viewer, on: PickerEvents) {
+    this.box = box; this.lib = lib; this.viewer = viewer; this.on = on;
+    const search = h("div", { className: "pk-search" }, icon("suche", 14, 2), this.input);
+    box.replaceChildren(h("header", {}, h("h1", {}, "Teil hinzufügen"), h("button", { type: "button", className: "pk-close", "aria-label": "Schließen", onclick: () => box.close() }, icon("zu", 16, 2))),
+      h("div", { className: "pk-head" }, search, this.fold), this.tree, this.list, this.foot);
+    this.input.oninput = () => { this.text = this.input.value; this.folders(false); this.rows(); };
+    this.fold.onclick = () => this.folders(this.fold.getAttribute("aria-expanded") !== "true");
+    box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !(e.target as Element).closest("button")) { e.preventDefault(); this.add(); } });
+    box.addEventListener("close", () => this.seen?.disconnect());
+  }
+
+  /** `folder` öffnet gleich diesen Ordner, sonst bleibt der zuletzt gewählte */
+  show(folder?: string) {
+    this.picked.clear(); this.text = this.input.value = "";
+    if (folder) { this.folder = folder; this.open = new Set(folder.split("/").map((_, i, a) => a.slice(0, i + 1).join("/"))); }
+    if (!this.box.open) this.box.showModal();
+    this.folders(false); this.draw(); if (mouse()) this.input.focus(); else this.box.focus();
+  }
+  /** Neuer Library-Stand */
+  refresh() { if (this.box.open) this.draw(true); }
+
+  private get chosen() { return this.lib.entries.flatMap((e) => (e.part && this.picked.has(e.id) ? [{ part: e.part, count: Math.min(MAX, Math.max(1, parseInt(this.picked.get(e.id)!, 10) || 1)) }] : [])); }
+  private add() { const l = this.chosen; if (!l.length) return; this.box.close(); this.on.add(l); }
+  private draw(keep = false) {
+    const all = folders(this.lib.tree, this.lib.entries), find = (fs: Folder[]): Folder | undefined => { for (const f of fs) { const x = f.id === this.folder ? f : find(f.kids); if (x) return x; } return undefined; };
+    const cur = this.folder === null ? undefined : find(all); if (!cur) this.folder = null;
+    this.branches(all, cur?.name ?? "Alle Teile"); this.rows(keep); this.sum();
+  }
+  /** Handy: Ordnerbaum statt Liste */
+  private folders(open: boolean) { this.box.classList.toggle("folders", open); this.fold.setAttribute("aria-expanded", String(open)); }
+
+  private branches(all: Folder[], name: string) {
+    const top = this.tree.scrollTop, had = this.tree.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    const row = (id: string | null, name: string, sign: string, count: number, kids: boolean) => {
+      const on = this.folder === id, path = !on && id !== null && !!this.folder?.startsWith(`${id}/`), wide = id !== null && this.open.has(id);
+      return h("div", { className: `pk-node${on ? " on" : path ? " path" : ""}${id === null ? " all" : ""}` },
+        kids ? h("button", { type: "button", className: "pk-turn", "data-key": `auf:${id}`, "aria-expanded": wide, "aria-label": name, onclick: () => { if (wide) this.open.delete(id!); else this.open.add(id!); this.draw(true); } }, icon("pfeil", 14, 2.4)) : h("span", { className: "pk-turn" }),
+        h("button", { type: "button", className: "pk-open", "data-key": `ordner:${id ?? ""}`, ...(on ? { "aria-current": "true" } : {}), onclick: () => { this.folder = id; if (id) this.open.add(id); this.draw(); this.folders(false); } }, sign && icon(sign), h("span", { className: "nm" }, name), h("span", { className: "ct" }, count)));
+    };
+    const level = (fs: Folder[]): HTMLElement => h("ul", {}, ...fs.map((f) => h("li", {}, row(f.id, f.name, f.icon, f.count, f.kids.length > 0), f.kids.length > 0 && this.open.has(f.id) && level(f.kids))));
+    this.tree.replaceChildren(row(null, "Alle Teile", "alle", this.lib.entries.length, false), level(all)); this.tree.scrollTop = top;
+    if (had) [...this.tree.querySelectorAll<HTMLElement>("[data-key]")].find((b) => b.dataset.key === had)?.focus();
+    this.fold.replaceChildren(icon("ordner"), h("span", {}, "Ordner:"), h("b", {}, name), icon("pfeil", 14, 2.4));
+  }
+
+  private rows(keep = false) {
+    const top = keep ? this.list.scrollTop : 0, rows = search(this.lib.entries, this.text, this.folder); this.seen?.disconnect();
+    const note = this.lib.state === "laden" ? "Library wird geladen …" : this.lib.state === "fehlt" ? "Library nicht erreichbar. Es gibt nur die eingebauten Beispielteile." : "";
+    if (!rows.length) {
+      const more = this.folder !== null && this.text.trim() ? search(this.lib.entries, this.text, null).length : 0;
+      this.list.replaceChildren(h("div", { className: "pk-none" }, h("p", {}, "Kein Teil gefunden."), more > 0 && h("button", { type: "button", onclick: () => { this.folder = null; this.draw(); } }, "In allen Ordnern suchen ", h("b", {}, more))));
+      return;
+    }
+    const seen = this.seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); void this.picture(e.target as HTMLElement, rows[Number((e.target as HTMLElement).dataset.row)].part!); } }, { root: this.list, rootMargin: "200px" });
+    const col = (c: string, t: string) => h("th", { className: c, scope: "col" }, t);
+    this.list.replaceChildren(note && h("p", { className: "note info" }, note), h("table", {},
+      h("thead", {}, h("tr", {}, h("th", { className: "c-pick", "aria-label": "Auswahl" }), col("c-view opt", "Ansicht"), col("", "Teil"), col("c-size r opt", "B × H × T in mm"), col("c-kg r opt", "Gewicht"), col("c-qty r", "Menge"))),
+      h("tbody", {}, ...rows.map((e, i) => this.row(e, i)))));
+    this.list.scrollTop = top;
+    for (const t of this.list.querySelectorAll(".pk-thumb[data-row]")) seen.observe(t);
+  }
+  private row(e: Entry, i: number): HTMLElement {
+    const p = e.part, size = p ? p.size.map((x) => Math.round(x)).join(" × ") : "", path = e.folder !== this.folder ? e.path.join(" › ") : "";
+    const about = [e.maker && !e.name.includes(e.maker) && e.maker, e.no, p?.source === "beispiel" && "eingebaute Form"].filter(Boolean).join(" · ");
+    const info = [h("b", {}, e.name), about && h("small", {}, about), path && h("small", {}, path), p ? h("small", { className: "pk-more" }, [size && `${size} mm`, e.kg && kilo(e.kg)].filter(Boolean).join(" · ")) : h("small", {}, "Maße fehlen in der Library, lässt sich noch nicht setzen")];
+    if (!p) return h("tr", { className: "off" }, h("td"), h("td", { className: "opt" }, h("span", { className: "pk-thumb" })), h("td", {}, ...info), h("td", { className: "r opt" }, "–"), h("td", { className: "r opt" }, e.kg ? kilo(e.kg) : "–"), h("td"));
+    const on = this.picked.has(e.id), box = h("input", { type: "checkbox", checked: on, "aria-label": e.name }), qty = h("input", { type: "text", inputMode: "numeric", className: "pk-qty", value: this.picked.get(e.id) ?? "", "aria-label": `Menge ${e.name}` });
+    const set = (v: string | null) => { if (v === null) this.picked.delete(e.id); else this.picked.set(e.id, v); tr.classList.toggle("on", v !== null); box.checked = v !== null; if (qty !== document.activeElement || v === null) qty.value = v ?? ""; this.sum(); };
+    const tr = h("tr", { className: on ? "on" : "", onclick: (ev: Event) => {
+      if (ev.target === qty) return;
+      const now = !this.picked.has(e.id); set(now ? "1" : null);
+      // Klick auf die Zeile führt gleich zur Menge, das Kästchen behält die Tastatur
+      if (now && ev.target !== box && mouse()) { qty.focus(); qty.select(); }
+    } }, h("td", {}, box), h("td", { className: "opt" }, h("span", { className: "pk-thumb", "data-row": i, "aria-hidden": true })), h("td", {}, ...info),
+      h("td", { className: "r opt" }, size), h("td", { className: "r opt" }, e.kg ? kilo(e.kg) : "–"), h("td", { className: "r" }, qty));
+    qty.oninput = () => { qty.value = qty.value.replace(/\D/g, "").slice(0, 2); set(qty.value || null); };
+    return tr;
+  }
+  private async picture(at: HTMLElement, p: Part) {
+    const front = p.model && "view" in p.model ? await frontImage(this.lib.viewUrl(p.model.view), p) : null;
+    const src = front?.src ?? (await thumb(`${this.lib.commit}:${p.id}`, p, (x) => this.viewer.object(x)));
+    if (src) at.replaceChildren(h("img", { src, alt: "" }));
+  }
+  private sum() {
+    const l = this.chosen, n = l.reduce((s, x) => s + x.count, 0), kg = l.reduce((s, x) => s + (x.part.weightKg ?? 0) * x.count, 0), open = l.some((x) => !x.part.weightKg);
+    this.foot.replaceChildren(...(n ? [h("span", { role: "status" }, h("b", {}, n), ` ausgewählt${kg ? ` · ${open ? "mindestens " : ""}${kilo(kg)}` : ""}`), h("button", { type: "button", onclick: () => { this.picked.clear(); this.draw(true); } }, "Auswahl leeren")] : [h("p", { className: "muted" }, this.on.hint())]),
+      h("button", { type: "button", className: "main", disabled: !n, onclick: () => this.add() }, "Hinzufügen (Enter)"));
+  }
+}

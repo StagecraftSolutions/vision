@@ -1,6 +1,7 @@
 // Verbindung zur Library: Artikel laden, für den Betrieb ohne Netz merken.
 import type { Part } from "../core/plan.ts";
-import { EXAMPLES, fromArticle, type Article } from "../core/parts.ts";
+import { entry, ownEntry, type Category, type Entry } from "../core/catalog.ts";
+import { EXAMPLES, type Article } from "../core/parts.ts";
 import { meta } from "./store.ts";
 
 const DEFAULT = "https://library.stagecraft.solutions/api/v1/";
@@ -13,27 +14,33 @@ function base(): string {
     return localStorage.getItem("vision.library") ?? DEFAULT;
   } catch { return DEFAULT; }
 }
-interface Data { commit: string; commitDate: string; articles: Article[] }
+interface Data { commit: string; commitDate: string; articles: Article[]; taxonomy?: Category[] }
 
 export class Library {
   readonly base = base();
   parts = new Map<string, Part>(EXAMPLES.map((p) => [p.id, p]));
+  /** Alles für die Teileauswahl, auch Artikel ohne Maße */
+  entries: Entry[] = EXAMPLES.map(ownEntry);
+  tree: Category[] = [];
   commit = ""; date = ""; checked = 0;
   state: "laden" | "aktuell" | "gemerkt" | "fehlt" = "laden";
 
   private use(d: Data) {
-    this.parts = new Map(EXAMPLES.map((p) => [p.id, p]));
-    for (const a of d.articles) { const p = fromArticle(a); if (p) this.parts.set(p.id, p); }
+    this.entries = [...d.articles.map(entry).filter((e) => e !== null), ...EXAMPLES.map(ownEntry)];
+    this.parts = new Map(this.entries.flatMap((e) => (e.part ? [[e.id, e.part]] : [])));
+    this.tree = d.taxonomy ?? [];
     this.commit = d.commit; this.date = d.commitDate;
   }
   async load() {
     this.checked = Date.now();
     const key = `library:${this.base}`;
     try {
-      const r = await fetch(`${this.base}articles.json`, { cache: "no-cache" });
+      const [r, c] = await Promise.all([fetch(`${this.base}articles.json`, { cache: "no-cache" }), fetch(`${this.base}categories.json`, { cache: "no-cache" }).catch(() => null)]);
       if (!r.ok) throw new Error(String(r.status));
       const d = (await r.json()) as Data;
       if (!Array.isArray(d.articles)) throw new Error("unlesbar");
+      const tree = c?.ok ? ((await c.json().catch(() => null)) as { taxonomy?: Category[] } | null)?.taxonomy : null;
+      if (Array.isArray(tree)) d.taxonomy = tree;
       this.use(d); this.state = "aktuell";
       await meta.set(key, d).catch(() => {});
     } catch {
@@ -42,5 +49,6 @@ export class Library {
     }
   }
   modelUrl(file: string) { return `${this.base}media/${encodeURIComponent(file)}`; }
+  viewUrl(id: string) { return `${this.base}views/${encodeURIComponent(id)}.json`; }
   get hasDecks() { return [...this.parts.values()].some((p) => p.origin === "top"); }
 }

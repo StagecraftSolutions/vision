@@ -1,5 +1,5 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
-import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
@@ -63,6 +63,16 @@ function speaker(p: Part): Group {
   const g = new Group(), [w, h, d] = p.size, e = extent(p), y = p.model && "shape" in p.model && p.model.shape === "speaker" && p.clamp ? -HOOK - h / 2 : (e.min[1] + e.max[1]) / 2;
   g.add(new Mesh(new BoxGeometry(w, h, d - 14).translate(0, y, -7), CASE), new Mesh(new BoxGeometry(w - 16, h - 16, 14).translate(0, y, d / 2 - 7), GRILLE));
   if (p.clamp) g.add(new Mesh(mergeGeometries([new BoxGeometry(60, HOOK + 20, 50).translate(0, -HOOK / 2 + 10, 0), new BoxGeometry(w * 0.8, 10, 60).translate(0, -HOOK + 5, 0)]), BLACK));
+  return g;
+}
+
+/** Rackgerät: Frontplatte mit der Ansicht aus der Library, dahinter das schmalere Gehäuse */
+export function device(p: Part, front: Texture): Group {
+  const g = new Group(), [w, h, d] = p.size, rack = w > 480, plate = rack ? 3 : d, face = new MeshStandardMaterial({ map: front, roughness: 0.7 }), y = h / 2;
+  // Die Live-Ansicht kennt noch keine Bilder auf Flächen. Sie überspringt Material in Listen und zeigt dort die schlichte Front
+  const print = new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6); print.addGroup(0, Infinity, 0);
+  g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), CASE), new Mesh(print, [face]));
+  if (rack) g.add(new Mesh(new BoxGeometry(w - 32, h - 1.2, d - plate).translate(0, y, -plate / 2), CASE));
   return g;
 }
 

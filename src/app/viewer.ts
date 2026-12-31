@@ -5,9 +5,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { feet } from "../core/feet.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
+import { frontTexture } from "./front.ts";
 import { Live } from "./live.ts";
 import { LOOK } from "../core/light.ts";
-import { aimLamp, blacken, FINISH, legs, shape } from "./shapes.ts";
+import { aimLamp, blacken, device, FINISH, legs, shape } from "./shapes.ts";
 
 export type View = "live" | "3d" | "oben" | "vorn" | "seite";
 const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
@@ -24,6 +25,9 @@ export interface ViewerEvents {
   /** Zielpunkte aus der Live-Ansicht, `done` nach dem Loslassen */
   aim(points: Map<string, Vec3>, done: boolean): void;
 }
+
+/** Woher Modelle und Frontansichten kommen */
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string }
 
 export class Viewer {
   view: View = "3d";
@@ -44,10 +48,10 @@ export class Viewer {
   private live: Live | null = null; private overlay = new Scene(); private kept: { pos: Vector3; target: Vector3 } | null = null;
   private models = new Map<string, Promise<Object3D | null>>();
   private queued = false;
-  private host: HTMLElement; private url: (file: string) => string; private on: ViewerEvents;
+  private host: HTMLElement; private src: Source; private on: ViewerEvents;
 
-  constructor(host: HTMLElement, url: (file: string) => string, on: ViewerEvents) {
-    this.host = host; this.url = url; this.on = on;
+  constructor(host: HTMLElement, src: Source, on: ViewerEvents) {
+    this.host = host; this.src = src; this.on = on;
     this.renderer = new WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.append(this.renderer.domElement);
@@ -186,11 +190,14 @@ export class Viewer {
     const o = new Group(), body = shape(part); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model;
     if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } this.refresh(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "view" in m) void frontTexture(this.src.viewUrl(m.view), part).then((t) => { if (t) { body.clear(); body.add(device(part, t)); this.refresh(); } });
     return o;
   }
+  /** Fertiges Teil für ein Vorschaubild */
+  async object(part: Part): Promise<Group> { const o = this.build(part); if (part.model && "file" in part.model) await this.model(part.model.file); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
   private model(file: string) {
     let p = this.models.get(file);
-    if (!p) { p = new GLTFLoader().loadAsync(this.url(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; }).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
+    if (!p) { p = new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; }).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
     return p;
   }
   private buildRoom() {

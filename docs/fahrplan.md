@@ -12,10 +12,10 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)) | | GDTF, Patch, MVR (#24 bis #26) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten | Winkel im Line-Array einstellen | |
 | Raum | Länge × Breite × Höhe | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
-| Racks und Geräte | Library-Geräte als Modell oder Kasten (#19) | | geplante Racks als fertige Objekte (#21) |
+| Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | geplante Racks als fertige Objekte (#21) |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern | mehrere Szenen je Plan | Art-Net, Live-Bild neben dem Plan (#27 bis #30) |
 | Ablage | Browser, lokaler Ordner, Datei (#3) | | StageCraft |
-| Library | laden, Änderungen übernehmen | | |
+| Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
 
 ## Vorbereitet für StageCraft
 

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from "three";
-import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
@@ -7,15 +7,16 @@ import { attach, moved, type Pose } from "../core/snap.ts";
 import { $, h, type Child } from "./dom.ts";
 import { lampList, lampPanel, lookBar, type Ctx } from "./lightpanel.ts";
 import { Library } from "./library.ts";
+import { icon, Picker } from "./picker.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Conflict, fileName, meta, Store } from "./store.ts";
 import { Viewer, type View } from "./viewer.ts";
 
 const store = new Store(), lib = new Library();
-let plan: Plan = emptyPlan(), sel: string[] = [], find = "", deckHeight = 800, conflict: Plan | null = null, storageError = "";
+let plan: Plan = emptyPlan(), sel: string[] = [], deckHeight = 800, conflict: Plan | null = null, storageError = "";
 let undo: string[] = [], redo: string[] = [];
 
-const viewer = new Viewer($("stage"), (f) => lib.modelUrl(f), {
+const viewer = new Viewer($("stage"), lib, {
   select(ids) { sel = ids; show(); },
   move(poses) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); },
   hint(t) { $("hint").textContent = t; },
@@ -51,21 +52,32 @@ function step(from: string[], to: string[]) { if (dragged) commit(); const s = f
 function openPlan(p: Plan) { plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; void meta.set("current", p.id).catch(() => {}); show(); viewer.start(); bar(); savedText(); }
 
 // ---------- Handgriffe ----------
-function add(part: Part) {
-  const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, parts = { ...plan.parts, [part.id]: plan.parts[part.id] ?? structuredClone(part) };
-  const at = sel.length === 1 ? plan.items.find((i) => i.id === sel[0]) : undefined;
-  const pose = at && attach(item, at, activeItems(plan), parts);
-  if (pose) Object.assign(item, pose);
-  else {
-    // frei stehend neben dem, was schon da ist
-    const reach = (i: Item, k: 0 | 2) => { const p = plan.parts[i.part].size, side = Math.abs(i.rot[1]) > 0.38 && Math.abs(i.rot[1]) < 0.93 ? 2 - k : k; return (p[side] + part.size[k]) / 2 - 1; };
-    const c = viewer.center(), busy = (x: number) => activeItems(plan).some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
-    let x = Math.round(c[0] / 500) * 500; while (busy(x)) x += 500;
-    // Lampen starten über der Bühne, damit man sie an eine Traverse ziehen kann
-    item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : -extent(part).min[1], z];
-  }
-  edit(() => { plan.parts[part.id] ??= structuredClone(part); plan.items.push(item); sel = [item.id]; });
+/** Setzt Teile in den Plan: an das ausgewählte Teil oder das zuletzt gesetzte, sonst frei daneben */
+function add(list: { part: Part; count: number }[]) {
+  const at = sel.length === 1 ? sel[0] : "", made: string[] = [];
+  edit(() => {
+    for (const { part, count } of list) {
+      plan.parts[part.id] ??= structuredClone(part);
+      for (let n = 0; n < count; n++) { const item = place(part, [made.at(-1), at]); plan.items.push(item); made.push(item.id); }
+    }
+    sel = made;
+  });
+  if (made.length > 1) say(`${made.length} Teile hinzugefügt`);
 }
+function place(part: Part, near: (string | undefined)[]): Item {
+  const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] };
+  for (const id of near) { const at = plan.items.find((i) => i.id === id), pose = at && attach(item, at, activeItems(plan), plan.parts); if (pose) return Object.assign(item, pose); }
+  // frei stehend neben dem, was schon da ist
+  const reach = (i: Item, k: 0 | 2) => { const p = plan.parts[i.part].size, side = Math.abs(i.rot[1]) > 0.38 && Math.abs(i.rot[1]) < 0.93 ? 2 - k : k; return (p[side] + part.size[k]) / 2 - 1; };
+  const c = viewer.center(), busy = (x: number) => activeItems(plan).some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
+  let x = Math.round(c[0] / 500) * 500; while (busy(x)) x += 500;
+  // Lampen starten über der Bühne, damit man sie an eine Traverse ziehen kann
+  item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : -extent(part).min[1], z];
+  return item;
+}
+let said = 0;
+/** Kurze Meldung über der Zeichenfläche */
+function say(t: string) { $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
 const chosen = () => activeItems(plan).filter((i) => sel.includes(i.id));
 function apply(poses: Map<string, Pose>) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
 function rotate(axis: Vector3, deg: number) {
@@ -94,29 +106,22 @@ function setView(v: View) {
 }
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
-const whole = new Set<Layer>();
+const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hint() {
+  const one = sel.length === 1 && plan.items.find((i) => i.id === sel[0]);
+  return one ? `Passende Teile rasten an „${plan.parts[one.part].name}“ ein.` : "Mehrere Teile auf einmal wählen, die Menge steht rechts in der Zeile.";
+} });
+/** Kurzwege in die Ordner, mit denen eine Bühne meistens anfängt */
+const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() {
   if (viewer.view === "live") { $("left").replaceChildren(...lampList(ctx).filter((c): c is Node => c instanceof Node)); return; }
-  const box = $("left"), focus = document.activeElement?.id === "find", q = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const list = [...lib.parts.values()].filter((p) => q.every((w) => p.name.toLowerCase().includes(w)));
-  const groups = (Object.keys(LAYERS) as Layer[]).map((l) => [l, list.filter((p) => p.layer === l).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }))] as const).filter((g) => g[1].length);
-  // Schwerpunkt sind Bühne, Traversen und Licht. Alles andere erscheint, sobald danach gesucht wird.
-  const focusLayers = new Set<Layer>(["buehne", "traversen", "licht"]);
-  const rest = q.length ? 0 : groups.filter((g) => !focusLayers.has(g[0])).reduce((s, g) => s + g[1].length, 0);
-  const input = h("input", { id: "find", type: "search", placeholder: "Teil suchen", value: find, "aria-label": "Teil suchen", oninput: (e: Event) => { find = (e.target as HTMLInputElement).value; left(); } });
   const text = { laden: "Library wird geladen …", aktuell: `Library-Stand ${lib.commit}${lib.date ? ` vom ${new Date(lib.date).toLocaleDateString("de")}` : ""}`, gemerkt: `Library nicht erreichbar, gemerkter Stand ${lib.commit}`, fehlt: "Library nicht erreichbar. Beispielteile gehen trotzdem." }[lib.state];
-  box.replaceChildren(input, ...(updates() ?? []),
-    ...groups.filter((g) => q.length || focusLayers.has(g[0])).map(([l, ps]) => {
-      const max = q.length ? 40 : whole.has(l) ? Infinity : 10;
-      return h("section", {}, h("h2", {}, LAYERS[l]),
-        ...ps.slice(0, max).map((p) => h("button", { className: "part", title: "In den Plan setzen. Ist ein passendes Teil ausgewählt, rastet das neue daran ein.", onclick: () => add(p) }, p.name, p.source === "beispiel" && h("small", {}, "Beispiel"))),
-        ps.length > max && (q.length ? h("p", { className: "muted" }, `${ps.length - max} weitere, bitte genauer suchen`) : h("button", { onclick: () => { whole.add(l); left(); } }, `Alle ${ps.length} zeigen`)));
-    }),
-    groups.length ? "" : h("p", { className: "muted" }, "Nichts gefunden."),
-    lib.state !== "laden" && !lib.hasDecks && !q.length ? h("p", { className: "note info" }, "Diese Library enthält noch keine Podeste. Online erscheinen sie nach dem nächsten Library-Update.") : "",
-    rest ? h("p", { className: "muted" }, `${rest} weitere Teile (Ton, Video, Racks) über die Suche`) : "",
+  const used = materials(plan).flatMap((g) => g.rows).reduce((m, r) => m.set(r.part.id, { part: r.part, count: (m.get(r.part.id)?.count ?? 0) + r.count }), new Map<string, { part: Part; count: number }>());
+  $("left").replaceChildren(h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
+    h("div", { className: "areas" }, ...AREAS.map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
+    ...(updates() ?? []),
+    h("h2", {}, "Schon im Plan"), used.size ? h("p", { className: "muted" }, "Klick setzt noch eins dazu, an das ausgewählte Teil, wenn es passt.") : h("p", { className: "muted" }, "Noch nichts. Fang mit Podesten oder Traversen an."),
+    ...[...used.values()].map(({ part, count }) => h("button", { className: "part", title: "Noch eins in den Plan setzen", onclick: () => add([{ part, count: 1 }]) }, h("span", {}, part.name), h("small", {}, count))),
     h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen")));
-  if (focus) { input.focus(); input.setSelectionRange(find.length, find.length); }
 }
 /** Hinweis, wenn verwendete Teile in der Library geändert wurden */
 function updates(): HTMLElement[] | null {
@@ -127,7 +132,7 @@ function updates(): HTMLElement[] | null {
     ...c.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${x.fields.join(", ")}${x.fields.includes("Maße") ? ` (${x.old.size.join(" × ")} → ${x.now.size.join(" × ")} mm)` : ""}`, c.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
     h("button", { className: "main", onclick: () => take(c.map((x) => x.now)) }, c.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
-async function refresh() { lib.state = "laden"; left(); await lib.load(); left(); }
+async function refresh() { lib.state = "laden"; left(); await lib.load(); left(); picker.refresh(); }
 
 const mm = (v: number) => Math.round(v * 10) / 10;
 function num(label: string, value: number, set: (v: number) => void, step = 10) {
@@ -220,7 +225,7 @@ async function plans(message = "") {
 
 // ---------- Tasten ----------
 addEventListener("keydown", (e) => {
-  if (dialog.open || (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
+  if (document.querySelector("dialog[open]") || (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, s = e.shiftKey ? 100 : 10;
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }
   if (mod && k === "y") { e.preventDefault(); step(redo, undo); return; }
@@ -229,7 +234,7 @@ addEventListener("keydown", (e) => {
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
   const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0] };
-  if (v) setView(v[0]); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "escape") { sel = []; show(); } else if (go[k] && sel.length) shift(go[k]); else return;
+  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "escape") { sel = []; show(); } else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");

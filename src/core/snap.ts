@@ -25,7 +25,9 @@ export function worldDocks(items: Item[], parts: Parts): World[] {
   });
 }
 
-const near = (a: World, b: World) => a.dock.system === b.dock.system && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < -0.99;
+/** Gleiches System, aber nicht Stecker auf Stecker */
+const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender === "m" && b.gender === "m");
+const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < -0.99;
 
 /** Verbindungspunkte, an denen noch nichts sitzt */
 export function freeDocks(items: Item[], parts: Parts): World[] {
@@ -76,7 +78,7 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
   const targets = freeDocks(fixed, parts), found: { score: number; snap: Snap }[] = [];
 
   for (const m of freeDocks(moving, parts)) for (const t of targets) {
-    if (m.dock.system !== t.dock.system || (view && Math.abs(t.axis.dot(view)) > 0.9)) continue;
+    if (!fit(m.dock, t.dock) || (view && Math.abs(t.axis.dot(view)) > 0.9)) continue;
     const d = gap(m.at, t.at);
     if (d > o.reach) continue;
     const r = turnTo(m, t), a = angle(r);
@@ -105,7 +107,7 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
 export function attach(item: Item, at: Item, all: Item[], parts: Parts): Pose | null {
   const mine = worldDocks([item], parts);
   for (const t of freeDocks(all, parts).filter((d) => d.item === at.id)) {
-    const fits = mine.filter((m) => m.dock.system === t.dock.system).map((m) => { const r = turnTo(m, t); return { m, r, a: angle(r) }; }).sort((a, b) => a.a - b.a)[0];
+    const fits = mine.filter((m) => fit(m.dock, t.dock)).map((m) => { const r = turnTo(m, t); return { m, r, a: angle(r) }; }).sort((a, b) => a.a - b.a)[0];
     if (!fits) continue;
     const poses = moved([item], fits.r, fits.m.at, t.at);
     if (!overlaps(poses, [item], all, parts)) return poses.get(item.id)!;

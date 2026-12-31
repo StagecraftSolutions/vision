@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from "three";
-import { changedParts, emptyPlan, LAYERS, materials, newId, readPlan, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { examplePlan } from "../core/example.ts";
+import { feet } from "../core/feet.ts";
 import { attach, moved, type Pose } from "../core/snap.ts";
 import { Library } from "./library.ts";
 import { ROADMAP } from "./roadmap.ts";
@@ -28,7 +29,7 @@ const viewer = new Viewer($("stage"), (f) => lib.modelUrl(f), {
 });
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes });
 let timer = 0, last = "";
 function edit(f: () => void) {
   const before = state(); f();
@@ -55,19 +56,19 @@ function openPlan(p: Plan) { plan = structuredClone(p); sel = []; undo = []; red
 function add(part: Part) {
   const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, parts = { ...plan.parts, [part.id]: plan.parts[part.id] ?? structuredClone(part) };
   const at = sel.length === 1 ? plan.items.find((i) => i.id === sel[0]) : undefined;
-  const pose = at && attach(item, at, plan.items, parts);
+  const pose = at && attach(item, at, activeItems(plan), parts);
   if (pose) Object.assign(item, pose);
   else {
     // frei stehend neben dem, was schon da ist
     const reach = (i: Item, k: 0 | 2) => { const p = plan.parts[i.part].size, side = Math.abs(i.rot[1]) > 0.38 && Math.abs(i.rot[1]) < 0.93 ? 2 - k : k; return (p[side] + part.size[k]) / 2 - 1; };
-    const c = viewer.center(), s = part.size, busy = (x: number) => plan.items.some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
+    const c = viewer.center(), busy = (x: number) => activeItems(plan).some((i) => Math.abs(i.pos[0] - x) < reach(i, 0) && Math.abs(i.pos[2] - z) < reach(i, 2)), z = Math.round(c[2] / 500) * 500;
     let x = Math.round(c[0] / 500) * 500; while (busy(x)) x += 500;
     // Lampen starten über der Bühne, damit man sie an eine Traverse ziehen kann
-    item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : part.origin === "center" ? s[1] / 2 : 0, z];
+    item.pos = [x, part.origin === "top" ? deckHeight : part.clamp ? 2500 : -extent(part).min[1], z];
   }
   edit(() => { plan.parts[part.id] ??= structuredClone(part); plan.items.push(item); sel = [item.id]; });
 }
-const chosen = () => plan.items.filter((i) => sel.includes(i.id));
+const chosen = () => activeItems(plan).filter((i) => sel.includes(i.id));
 function apply(poses: Map<string, Pose>) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
 function rotate(axis: Vector3, deg: number) {
   const items = chosen(); if (!items.length) return;
@@ -128,21 +129,33 @@ function right() {
   const items = chosen(), out: Child[] = [];
   if (conflict) out.push(h("div", { className: "note" }, "Im Ordner liegt eine andere, neuere Fassung dieses Plans.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.sync(); openPlan(t); } }, "Fassung aus dem Ordner laden"), h("button", { onclick: () => void save(true) }, "Mit meiner überschreiben")));
   if (storageError) out.push(h("div", { className: "note" }, storageError));
+  for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     out.push(h("h2", {}, one ? p!.name : `${items.length} Teile ausgewählt`));
-    if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.source === "beispiel" ? ", Beispielmaße" : ""}`));
+    if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
     if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
+    const lamps = items.filter((i) => plan.parts[i.part].beam), change = (f: (i: Item) => void) => edit(() => { for (const i of plan.items) if (lamps.includes(i)) f(i); });
+    if (lamps.length) {
+      const l = lamps[0], aim = l.aim ?? [l.pos[0], 0, l.pos[2]];
+      out.push(h("p", { className: "muted" }, "Leuchtet auf diesen Punkt, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((t, k) => num(t, aim[k], (v) => change((i) => { const a: Vec3 = i.aim ? [...i.aim] : [i.pos[0], 0, i.pos[2]]; a[k] = v; i.aim = a; }), 100))),
+        h("div", { className: "row" }, h("label", {}, "Lichtfarbe ", h("input", { type: "color", value: l.color ?? "#ffe2a6", onchange: (e: Event) => { const c = (e.target as HTMLInputElement).value; change((i) => { i.color = c; }); } })), h("button", { onclick: () => change((i) => { delete i.aim; }) }, "Nach unten")));
+    }
+    const truss = items.filter((i) => plan.parts[i.part].docks.some((k) => k.system.startsWith("truss-")));
+    if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "Traverse in Schwarz")));
     out.push(h("div", { className: "row" }, h("button", { title: "Taste R dreht passend zur Ansicht, mit Umschalt um 15°", onclick: () => rotate(new Vector3(0, 1, 0), 90) }, "Drehen"), !decks && h("button", { onclick: () => rotate(new Vector3(0, 0, 1), 90) }, "Aufstellen"), !decks && h("button", { onclick: () => rotate(new Vector3(1, 0, 0), 90) }, "Kippen"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), h("button", { title: "Entf", onclick: remove }, "Löschen")));
   } else out.push(h("h2", {}, "Raum"), h("div", { className: "grid3" }, ...([["Breite m", "width"], ["Tiefe m", "depth"], ["Höhe m", "height"]] as const).map(([l, k]) => num(l, plan.room[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { plan.room[k] = v * 1000; }); else show(); }, 0.5))),
     h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene, Umschalt wählt dazu."));
   const mats = materials(plan);
+  const stand = feet(activeItems(plan), plan.parts), heights = new Map<number, number>();
+  for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
-  out.push(h("h2", {}, "Material ", h("small", {}, `${plan.items.length} Teile`)));
-  for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name), h("b", {}, r.count)))));
-  if (mats.some((g) => g.layer === "buehne")) out.push(h("p", { className: "muted" }, "Füße sind gezeichnet, aber noch nicht gezählt."));
-  if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}`));
+  out.push(h("h2", {}, "Material ", h("small", {}, `${activeItems(plan).length} Teile`)));
+  for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
+    ...(g.layer === "buehne" ? [...heights].sort((a, b) => a[0] - b[0]).map(([mm, n]) => h("li", {}, h("span", {}, `Füße für ${(mm / 10).toLocaleString("de")} cm, berechnet`), h("b", {}, n))) : [])));
+  if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
+  for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node));
 }
 function show() {
@@ -166,10 +179,19 @@ const frame = (title: string, ...kids: Child[]) => { dialog.replaceChildren(h("h
 function roadmap() {
   frame("Fahrplan", h("p", { className: "muted" }, "Alle vier Bereiche wachsen nebeneinander. Jeder Stand ist benutzbar."), h("div", { className: "road" }, ...ROADMAP.map((r, i) => h("section", {}, h("h2", {}, `${i + 1}. ${r.title}`), h("ul", {}, ...r.items.map(([s, t]) => h("li", {}, h("span", {}, t), h("span", { className: `tag ${s}` }, s === "jetzt" ? "als Nächstes" : s))))))));
 }
+const TEMPLATES = [["buehne_m", "Bühne M, 7 × 5 m"], ["buehne_l", "Bühne L, 9 × 7 m"]] as const;
+/** Öffnet eine Vorlage als eigenen Plan, die Vorlage selbst bleibt unverändert */
+async function template(file: string) {
+  const r = await fetch(`/vorlagen/${file}.json`).catch(() => null);
+  if (!r?.ok) throw new Error("Die Vorlage ist nicht erreichbar.");
+  const p = readPlan(await r.text()); p.id = newId();
+  openPlan(p); last = ""; touch();
+}
 async function plans(message = "") {
   await save().catch(() => {});
   const all = await store.all().catch(() => []);
   const run = (f: () => Promise<unknown>) => async () => { try { await f(); await plans(); } catch (e) { if ((e as Error).name !== "AbortError") await plans(e instanceof Conflict ? "Im Ordner liegt eine neuere Fassung, siehe rechts." : (e as Error).message); } savedText(); };
+  const fromTemplate = (f: string) => async () => { try { await template(f); dialog.close(); } catch (e) { await plans((e as Error).message); } };
   const sync = async () => { const t = (await store.sync()).find((p) => p.id === plan.id); if (t) openPlan(t); storageError = ""; };
   const folder = !store.canPick ? h("p", { className: "note info" }, "Ein lokaler Ordner geht in Chrome und Edge über https oder localhost. Hier bleiben die Pläne im Browser, als Datei geht es über Herunterladen und Öffnen.")
     : h("div", {}, h("p", {}, store.dir ? store.ready ? `Alle Pläne liegen als Dateien im Ordner „${store.dir.name}“.` : `Der Ordner „${store.dir.name}“ muss nach dem Neustart wieder verbunden werden.` : "Wähle einen Ordner, dann liegt jeder Plan dort als eigene Datei."),
@@ -178,7 +200,8 @@ async function plans(message = "") {
   frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     h("ul", {}, ...all.map((r) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
       h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all())[0]?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen")))),
-    h("div", { className: "row" }, h("button", { className: "main", onclick: () => { openPlan(emptyPlan()); last = ""; touch(); dialog.close(); } }, "Neuer Plan"), h("button", { onclick: () => { openPlan(examplePlan()); last = ""; touch(); dialog.close(); } }, "Beispiel laden"), h("button", { onclick: () => file.click() }, "Datei öffnen"),
+    h("h2", {}, "Vorlagen"), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t)), h("button", { onclick: () => { openPlan(examplePlan()); last = ""; touch(); dialog.close(); } }, "Einfaches Beispiel")),
+    h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", onclick: () => { openPlan(emptyPlan()); last = ""; touch(); dialog.close(); } }, "Neuer Plan"),  h("button", { onclick: () => file.click() }, "Datei öffnen"),
       h("button", { onclick: () => { const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" })), download: fileName(plan) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } }, "Herunterladen"), file));
 }
 

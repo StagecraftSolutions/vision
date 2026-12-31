@@ -15,14 +15,19 @@ export interface Dock {
   up: Vec3;
   /** Zahl der gleichmäßig verteilten Drehlagen, in denen es passt */
   turns: number;
+  /** Stecker oder Buchse. Nur zwei Stecker passen nicht zusammen, Traversen ohne Angabe passen zu beidem */
+  gender?: "m" | "f";
 }
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
 export interface Rail { id: string; system: string; from: Vec3; to: Vec3 }
 
-export type Layer = "buehne" | "traversen" | "licht" | "ton" | "video" | "racks" | "sonstiges";
+export type Layer = "buehne" | "traversen" | "dach" | "licht" | "ton" | "video" | "racks" | "sonstiges";
 export const LAYERS: Record<Layer, string> = {
-  buehne: "Bühne", traversen: "Traversen", licht: "Licht", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
+  buehne: "Bühne", traversen: "Traversen", dach: "Dach", licht: "Licht", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
 };
+
+/** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
+export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "speaker" | "sub" | "flybar" | "holder" | "tube" | "sheet";
 
 /** Ein Teil, so wie es im Plan verwendet wird. Der Plan behält diesen Stand, bis die Person eine Änderung übernimmt. */
 export interface Part {
@@ -36,15 +41,33 @@ export interface Part {
   /** Klammer: hängt an Rohre dieses Systems. Ursprung des Teils = Mitte des Rohrs */
   clamp?: string;
   /** Modell aus der Library (Dateiname) oder eingebaute Form */
-  model?: { file: string } | { shape: "truss" | "corner" | "base" | "lamp"; arms?: Vec3[] };
+  model?: { file: string } | { shape: Shape; arms?: Vec3[] };
+  /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
+  beam?: number;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Beinachse ab Außenkante, nur Podeste */
   legInset?: number;
+  /** Tatsächliche Ausdehnung um den Ursprung, wenn sie sich nicht aus `size` und `origin` ergibt */
+  box?: { min: Vec3; max: Vec3 };
+  /** Herkunft oder Annahme zu den Maßen, erscheint bei der Auswahl */
+  info?: string;
   source: "library" | "beispiel";
 }
 
-export interface Item { id: string; part: string; pos: Vec3; rot: Quat }
+export interface Item {
+  id: string; part: string; pos: Vec3; rot: Quat;
+  /** Oberfläche, bisher nur Traversen */
+  finish?: "schwarz";
+  /** Punkt im Raum, auf den eine Lampe zeigt. Ohne Angabe leuchtet sie nach unten */
+  aim?: Vec3;
+  /** Lichtfarbe #rrggbb */
+  color?: string;
+  /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
+  option?: { choice: string; value: number };
+}
+/** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
+export interface Choice { id: string; name: string; options: string[]; active: number }
 
 export interface Plan {
   format: "stagecraft-vision";
@@ -56,6 +79,19 @@ export interface Plan {
   room: { width: number; depth: number; height: number; source?: { kind: "venue"; ref: string; model?: string } };
   items: Item[];
   parts: Record<string, Part>;
+  choices?: Choice[];
+  /** Hinweise und Annahmen, immer sichtbar */
+  notes?: string[];
+}
+
+/** Alles, was in der gewählten Variante steht */
+export const activeItems = (plan: Plan): Item[] => plan.items.filter((i) => !i.option || (plan.choices?.find((c) => c.id === i.option!.choice)?.active ?? i.option.value) === i.option.value);
+
+/** Ausdehnung eines Teils um seinen Ursprung */
+export function extent(p: Part): { min: Vec3; max: Vec3 } {
+  if (p.box) return p.box;
+  const [w, h, d] = p.size, y = p.origin === "top" ? -h : p.origin === "bottom" ? 0 : -h / 2;
+  return { min: [-w / 2, y, -d / 2], max: [w / 2, y + h, d / 2] };
 }
 
 export const newId = () => crypto.randomUUID();
@@ -77,23 +113,27 @@ export function readPlan(text: string): Plan {
     || !r || ![r.width, r.depth, r.height].every((x) => Number.isFinite(x) && x > 0)) throw new Error("Der Plan ist unvollständig.");
   for (const x of Object.values(p.parts)) if (!isVec(x?.size, 3) || !Array.isArray(x.docks) || !Array.isArray(x.rails) || typeof x.name !== "string" || !(x.layer in LAYERS)) throw new Error("Der Plan enthält ein unlesbares Teil.");
   for (const i of p.items) if (!isVec(i?.pos, 3) || !isVec(i.rot, 4) || !Object.hasOwn(p.parts, i.part)) throw new Error("Der Plan enthält ein Objekt ohne Teil oder Lage.");
+  for (const x of Object.values(p.parts)) if (x.box && (!isVec(x.box.min, 3) || !isVec(x.box.max, 3))) throw new Error("Der Plan enthält ein unlesbares Teil.");
+  for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
+  if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
 }
 
-/** Materialliste: Anzahl je Teil, nach Ebene */
-export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count: number }[] }[] {
-  const n = new Map<string, number>();
-  for (const i of plan.items) n.set(i.part, (n.get(i.part) ?? 0) + 1);
+/** Materialliste der gewählten Variante: Anzahl je Teil und Oberfläche, nach Ebene */
+export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count: number; finish?: string }[] }[] {
+  const n = new Map<string, { id: string; finish?: string; count: number }>();
+  for (const i of activeItems(plan)) { const k = `${i.part}|${i.finish ?? ""}`, r = n.get(k) ?? { id: i.part, finish: i.finish, count: 0 }; r.count++; n.set(k, r); }
   return (Object.keys(LAYERS) as Layer[]).map((layer) => ({
     layer,
-    rows: [...n].map(([id, count]) => ({ part: plan.parts[id], count })).filter((r) => r.part.layer === layer)
+    rows: [...n.values()].map(({ id, count, finish }) => ({ part: plan.parts[id], count, ...(finish ? { finish } : {}) })).filter((r) => r.part.layer === layer)
       .sort((a, b) => a.part.name.localeCompare(b.part.name, "de", { numeric: true })),
   })).filter((g) => g.rows.length);
 }
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", legInset: "Beinlage", origin: "Ursprung" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

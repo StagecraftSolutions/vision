@@ -14,6 +14,7 @@ Koordinaten wie in `docs/bewegung.md` der Library: mm, x nach rechts, y nach obe
 | `axis` | zeigt aus dem Teil heraus, Länge 1 |
 | `up` | legt die Drehlage um `axis` fest, senkrecht dazu |
 | `turns` | Zahl der gleichmäßig verteilten Drehlagen: Vierpunkt 4, Dreipunkt 1 |
+| `gender` | `m` Stecker, `f` Buchse. Zwei Stecker passen nicht zusammen, ohne Angabe passt es zu beidem |
 | `rails` | Rohre, an denen Klammern an beliebiger Stelle sitzen |
 
 - Ursprung: Strecke in der Mitte, Länge entlang x. Ecke im Schnittpunkt der Rohrachsen. Podest wie bisher: Mitte, y 0 ist die Oberkante.
@@ -25,6 +26,7 @@ Koordinaten wie in `docs/bewegung.md` der Library: mm, x nach rechts, y nach obe
   hintereinander, gewinnt das nächste. In 3D zählt der echte Abstand.
 - Ein einzelnes Teil dreht sich passend, höchstens um gut 90°. Eine Gruppe behält ihre Drehung.
 - Besetzte Punkte zählen nicht. Podeste rasten nie ineinander.
+- Klammerteile der Library (`clamps`) rasten mit ihrer ersten Schelle ein.
 - Lampen haben `clamp` statt `dock`: Sie hängen an der gewünschten Stelle am Rohr und behalten ihre Drehung.
 
 Code: `src/core/snap.ts`, Prüfungen: `tests/core.test.ts`.

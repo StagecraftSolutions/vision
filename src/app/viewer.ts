@@ -2,15 +2,17 @@
 import { AmbientLight, Box3, Box3Helper, BoxGeometry, Color, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Item, Layer, Part, Plan, Vec3 } from "../core/plan.ts";
+import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { feet } from "../core/feet.ts";
 import { connected, findSnap, freeDocks, type Pose } from "../core/snap.ts";
-import { legs, shape } from "./shapes.ts";
+import { aimLamp, blacken, legs, shape } from "./shapes.ts";
 
 export type View = "3d" | "oben" | "vorn" | "seite";
 const DIR: Record<Exclude<View, "3d">, { look: Vec3; up: Vec3 }> = {
   oben: { look: [0, -1, 0], up: [0, 0, -1] }, vorn: { look: [0, 0, -1], up: [0, 1, 0] }, seite: { look: [-1, 0, 0], up: [0, 1, 0] },
 };
 const FAR = 60000;
+const corners = (p: Part) => { const { min, max } = extent(p); return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(...([0, 1, 2].map((j) => (k >> j & 1 ? max : min)[j]) as Vec3))); };
 
 export interface ViewerEvents {
   select(ids: string[]): void;
@@ -78,14 +80,14 @@ export class Viewer {
   /** Zeigt Aufbau und Raum passend im Bild */
   fit() {
     const b = new Box3(), one = new Box3();
-    for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromCenterAndSize(o.position, new Vector3().setScalar(Math.max(...p.size)))); }
+    for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); }
     const r = this.plan.room;
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
     if (this.view === "3d") {
       const d = Math.max(s.y, Math.max(s.x, s.z) / asp, 1500) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
-      this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.25 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
+      this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
     } else {
       const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "vorn" ? [s.x, s.y] : [s.z, s.y];
       const half = Math.max(h, w / asp, 1000) * 0.6;
@@ -101,28 +103,36 @@ export class Viewer {
     if (JSON.stringify(old?.room) !== JSON.stringify(plan.room)) this.buildRoom();
     const keep = new Set(plan.items.map((i) => i.id));
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
+    const on = new Set(activeItems(plan).map((i) => i.id)), texts = new Map(Object.values(plan.parts).map((p) => [p.id, JSON.stringify(p)]));
     for (const i of plan.items) {
-      const part = plan.parts[i.part]; let o = this.objs.get(i.id);
-      if (o && o.userData.part !== JSON.stringify(part)) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
-      if (!o) { o = this.build(part); o.userData = { id: i.id, part: JSON.stringify(part) }; this.objs.set(i.id, o); this.scene.add(o); }
-      this.pose(o, i, part); o.visible = !this.hidden.has(part.layer);
+      const part = plan.parts[i.part], text = texts.get(i.part)! + (i.finish ?? ""); let o = this.objs.get(i.id);
+      if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
+      if (!o) { o = this.build(part, i.finish); o.userData = { id: i.id, part, key: text }; this.objs.set(i.id, o); this.scene.add(o); }
+      this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
+    this.feet();
     this.style(); this.draw();
   }
-  private pose(o: Group, i: Pose, part: Part) {
-    o.position.set(...i.pos); o.quaternion.set(...i.rot);
-    if (part.origin === "top" && o.userData.legs !== i.pos[1]) {
-      o.getObjectByName("legs")?.removeFromParent();
-      const upright = Math.abs(new Vector3(0, 1, 0).applyQuaternion(o.quaternion).y - 1) < 0.01, l = upright ? legs(part, i.pos[1]) : null;
-      if (l) { l.name = "legs"; l.raycast = () => {}; o.add(l); } o.userData.legs = i.pos[1];
+  private active() { return activeItems(this.plan); }
+  /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */
+  private feet() {
+    const at = new Map<string, { at: [number, number][]; height: number }>();
+    for (const f of feet(this.active(), this.plan.parts)) { const x = at.get(f.item) ?? { at: [], height: f.height }; x.at.push(f.at); at.set(f.item, x); }
+    for (const [id, o] of this.objs) {
+      const f = at.get(id), key = JSON.stringify(f);
+      if (o.userData.part.origin !== "top" || o.userData.legs === key) continue;
+      o.userData.legs = key; const old = o.getObjectByName("legs") as Mesh | undefined; old?.removeFromParent(); old?.geometry.dispose();
+      const l = f && legs(o.userData.part, f.at, f.height); if (l) { l.name = "legs"; l.raycast = () => {}; o.add(l); }
     }
-    const beam = o.getObjectByName("beam");
-    if (beam) { const len = Math.max(300, i.pos[1] - 400); beam.scale.set(len * 0.24, len, len * 0.24); beam.visible = this.beams; }
   }
-  private build(part: Part): Group {
-    const o = new Group(), body = shape(part); o.add(body);
+  private pose(o: Group, i: Pose & Pick<Item, "aim" | "color">, part: Part) {
+    o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
+    aimLamp(o, part, i, this.beams);
+  }
+  private build(part: Part, finish?: string): Group {
+    const o = new Group(), body = shape(part); o.add(body); if (finish) blacken(body);
     const m = part.model;
-    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); this.style(); this.draw(); } });   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) void this.model(m.file).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body); if (part.layer === "buehne") blacken(body, /^black$/); this.style(); this.draw(); } });   // bis dahin und ohne Netz: Kasten nach Maß
     return o;
   }
   private model(file: string) {
@@ -141,14 +151,14 @@ export class Viewer {
     this.marks.clear();
     if (!this.plan) return;
     for (const id of this.sel) { const o = this.objs.get(id); if (o?.visible) this.outline(o); }
-    const items = this.plan.items.filter((i) => this.sel.has(i.id));
-    if (items.length && items.length < 30) this.dots(freeDocks(this.plan.items, this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
+    const items = this.active().filter((i) => this.sel.has(i.id));
+    if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
   }
   private outline(o: Group) {
-    const p = JSON.parse(o.userData.part) as Part, h = p.size[1], lamp = p.clamp ? -h / 2 + 35 : p.origin === "top" ? -h / 2 : p.origin === "bottom" ? h / 2 : 0;
+    const p = o.userData.part as Part, e = extent(p), s = e.max.map((x, k) => x - e.min[k] + 8) as Vec3, m = e.max.map((x, k) => (x + e.min[k]) / 2) as Vec3;
     const arms = p.model && "shape" in p.model && p.model.arms;
     if (arms) { const b = new Box3(new Vector3(-145, -145, -145), new Vector3(145, 145, 145)); for (const a of arms) b.expandByPoint(new Vector3(...a).multiplyScalar(355)); const x = new Box3Helper(b, 0x4b94f0), g = new Group(); g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.add(x); this.marks.add(g); return; }
-    const l = new LineSegments(new EdgesGeometry(new BoxGeometry(p.size[0] + 8, h + 8, p.size[2] + 8).translate(0, lamp, 0)), new LineBasicMaterial({ color: 0x4b94f0, depthTest: false }));
+    const l = new LineSegments(new EdgesGeometry(new BoxGeometry(...s).translate(...m)), new LineBasicMaterial({ color: 0x4b94f0, depthTest: false }));
     l.position.copy(o.position); l.quaternion.copy(o.quaternion); this.marks.add(l);
   }
   private dots(at: Vector3[], color: number, size = 45) {
@@ -161,7 +171,8 @@ export class Viewer {
     const el = this.renderer.domElement, ray = new Raycaster(), ptr = new Vector2();
     let start: Vector3 | null = null, plane = new Plane(), base: Item[] = [], poses: Map<string, Pose> | null = null, downAt = [0, 0], hitId: string | null = null, active = false, wasSelected = false;
     const aim = (e: PointerEvent | MouseEvent) => { const r = el.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, this.cam); };
-    const pick = () => { for (const h of ray.intersectObjects([...this.objs.values()].filter((o) => o.visible), true)) for (let o: Object3D | null = h.object; o; o = o.parent) if (o.userData.id) return { id: o.userData.id as string, at: h.point }; return null; };
+    /** Durch die Dachplane greift man hindurch, wenn dahinter etwas liegt */
+    const pick = () => { let roof: { id: string; at: Vector3 } | null = null; for (const h of ray.intersectObjects([...this.objs.values()].filter((o) => o.visible), true)) for (let o: Object3D | null = h.object; o; o = o.parent) if (o.userData.id) { const x = { id: o.userData.id as string, at: h.point }; if (o.userData.part.layer !== "dach") return x; roof ??= x; break; } return roof; };
     const controls = (on: boolean) => { this.c3.enabled = on && this.view === "3d"; if (this.c2) this.c2.enabled = on; };
 
     el.addEventListener("pointerdown", (e) => {
@@ -179,7 +190,7 @@ export class Viewer {
       active = true; aim(e);
       const p = ray.ray.intersectPlane(plane, new Vector3());
       if (!p) return;
-      const d = p.sub(start), moving = base.map((i) => ({ ...i, pos: i.pos.map((x, k) => x + d.getComponent(k)) as Vec3 })), ids = new Set(base.map((i) => i.id)), fixed = this.plan.items.filter((i) => !ids.has(i.id) && !this.hidden.has(this.plan.parts[i.part].layer));
+      const d = p.sub(start), moving = base.map((i) => ({ ...i, pos: i.pos.map((x, k) => x + d.getComponent(k)) as Vec3 })), ids = new Set(base.map((i) => i.id)), fixed = this.active().filter((i) => !ids.has(i.id) && !this.hidden.has(this.plan.parts[i.part].layer));
       const px = this.view === "3d" ? (2 * Math.tan((this.persp.fov * Math.PI) / 360) * this.persp.position.distanceTo(p.add(start))) / el.clientHeight : (this.ortho.top - this.ortho.bottom) / this.ortho.zoom / el.clientHeight;
       const snap = this.snap && !e.altKey ? findSnap(moving, fixed, this.plan.parts, { reach: Math.max(Math.min(px * 22, 700), this.grid * 0.6), grid: this.grid, view: this.view === "3d" ? undefined : DIR[this.view].look }) : null;
       if (!snap && this.grid && !e.altKey) {   // Raster nach dem ersten Teil, nur in Zugrichtung
@@ -187,7 +198,7 @@ export class Viewer {
         for (const m of moving) m.pos = m.pos.map((x, k) => x + o[k]) as Vec3;
       }
       poses = snap?.poses ?? new Map(moving.map((m) => [m.id, { pos: m.pos.map((x) => Math.round(x)) as Vec3, rot: m.rot }]));
-      for (const m of moving) this.pose(this.objs.get(m.id)!, poses.get(m.id)!, this.plan.parts[m.part]);
+      for (const m of moving) this.pose(this.objs.get(m.id)!, { ...m, ...poses.get(m.id)! }, this.plan.parts[m.part]);
       this.marks.clear(); for (const m of moving) this.outline(this.objs.get(m.id)!);
       if (this.snap) { const sys = new Set(moving.flatMap((m) => this.plan.parts[m.part].docks.map((k) => k.system))); this.dots(freeDocks(fixed, this.plan.parts).filter((f) => sys.has(f.dock.system) && this.plan.parts[moving[0].part].origin !== "top").map((f) => f.at), 0xf2b13b); }
       if (snap) this.dots([new Vector3(...snap.at)], 0x4fcf83, 80);
@@ -203,7 +214,7 @@ export class Viewer {
       start = null; hitId = null; active = false;
     };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-    el.addEventListener("dblclick", (e) => { aim(e); const h = pick(); if (h) this.on.select([...connected(h.id, this.plan.items, this.plan.parts)]); });
+    el.addEventListener("dblclick", (e) => { aim(e); const h = pick(); if (h) this.on.select([...connected(h.id, this.active(), this.plan.parts)]); });
   }
   /** Drehachse der Taste R: senkrecht zum Bild, in 3D senkrecht zum Boden */
   axis(): Vector3 { return this.view === "3d" ? new Vector3(0, 1, 0) : new Vector3(...DIR[this.view].look).negate(); }

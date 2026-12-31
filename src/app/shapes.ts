@@ -1,12 +1,17 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Part, Vec3 } from "../core/plan.ts";
+import { extent, type Item, type Part, type Shape, type Vec3 } from "../core/plan.ts";
+import { HOOK } from "../core/gear.ts";
 import { TRUSS } from "../core/parts.ts";
 
 const mat = (color: number, metalness = 0, roughness = 0.7) => new MeshStandardMaterial({ color, metalness, roughness });
-const ALU = mat(0xb9bec6, 0.35, 0.45), BOX = mat(0x5b6474), BLACK = mat(0x20242b), DECK = mat(0x4a3526), LENS = new MeshBasicMaterial({ color: 0xfff1cf });
-const BEAM = new MeshBasicMaterial({ color: 0xffe2a6, transparent: true, opacity: 0.13, depthWrite: false, side: DoubleSide });
+const ALU = mat(0xb9bec6, 0.35, 0.45), BOX = mat(0x5b6474), BLACK = mat(0x20242b), DECK = mat(0x4a3526), LENS = new MeshBasicMaterial({ color: 0xfff1cf }), CASE = mat(0x262a31), GRILLE = mat(0x14171c, 0.2, 0.9), SHEET = new MeshStandardMaterial({ color: 0x3a4150, transparent: true, opacity: 0.38, roughness: 0.9, side: DoubleSide, depthWrite: false });
+ALU.name = "alu";
+/** Lichtkegel: Spitze oben, Höhe und Radius 1, zum Ende hin schwächer */
+const BEAM = new MeshBasicMaterial({ color: 0xffe2a6, transparent: true, opacity: 1, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, vertexColors: true });
+const BEAM_SHAPE = new ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0);
+{ const p = BEAM_SHAPE.getAttribute("position"), c: number[] = []; for (let i = 0; i < p.count; i++) { const k = p.getY(i) > -0.5 ? 1 : 0.06; c.push(k, k, k); } BEAM_SHAPE.setAttribute("color", new Float32BufferAttribute(c, 3)); }
 
 function tube(a: Vec3, b: Vec3, r: number): BufferGeometry {
   const A = new Vector3(...a), d = new Vector3(...b).sub(A), len = d.length();
@@ -25,29 +30,99 @@ function trussRun(x0: number, x1: number): BufferGeometry[] {
   return out;
 }
 
+/** Teil mit Richtung: `pan` dreht um die Hochachse, `tilt` kippt. Ohne Ziel zeigt das Licht nach unten. */
+function lamp(p: Part, kind: Shape): Group {
+  const g = new Group(), pan = new Group(), tilt = new Group(), [w, h, d] = p.size, box = (x: number, y: number, z: number, at: Vec3) => new BoxGeometry(x, y, z).translate(...at);
+  pan.name = "pan"; tilt.name = "tilt"; g.add(pan); pan.add(tilt);
+  const hook = box(60, 80, 50, [0, -20, 0]); let head: BufferGeometry[], yoke: BufferGeometry[], fixed = [hook], glass: BufferGeometry[], out: number, y: number;
+  if (kind === "movinghead") {
+    const base = h * 0.22, r = Math.min(w * 0.36, d * 0.62), long = h * 0.62; y = -HOOK - h + r * 1.05 + (long - r) * 0.42; out = long * 0.56;
+    fixed.push(box(w, base, d, [0, -HOOK - base / 2, 0]));
+    const arm = -y - HOOK - base; yoke = [-1, 1].map((s) => box(w * 0.09, arm + r * 0.7, d * 0.5, [s * w * 0.455, (arm - r * 0.7) / 2, 0])); yoke.push(box(w, 24, d * 0.5, [0, arm - 6, 0]));
+    head = [new CylinderGeometry(r, r * 0.94, long * 0.72, 28).translate(0, -long * 0.2, 0), new CylinderGeometry(r * 0.7, r, long * 0.28, 28).translate(0, long * 0.3, 0)];
+    glass = [new CylinderGeometry(r * 0.86, r * 0.86, 6, 28).translate(0, -out - 2, 0)];
+  } else if (kind === "blinder") {
+    y = -HOOK - h / 2; out = d / 2; const r = Math.min(w, h) * 0.2;
+    yoke = [-1, 1].map((s) => box(10, h / 2 + 20, 40, [s * (w / 2 + 8), h / 4, 0])); yoke.push(box(w + 26, 10, 40, [0, h / 2 + 20, 0]));
+    head = [box(w, d, h, [0, 0, 0])]; glass = [-1, 1].flatMap((a) => [-1, 1].map((b) => new CylinderGeometry(r, r, 8, 24).translate(a * w * 0.24, -out - 2, b * h * 0.24)));
+  } else {
+    // Stufenlinse: Gehäuse in Lichtrichtung, Größe aus Breite und Höhe
+    const long = Math.min(h * 0.7, 330), r = w * 0.38; y = -HOOK - h + long * 0.62; out = long * 0.6;
+    const arm = -y - HOOK; yoke = [-1, 1].map((s) => box(12, arm + 10, 42, [s * (w / 2 - 6), arm / 2, 0])); yoke.push(box(w, 12, 42, [0, arm, 0]));
+    head = [new CylinderGeometry(r * 0.92, r, long, 28).translate(0, 0, 0), box(w * 0.86, long * 0.5, r * 1.7, [0, long * 0.2, 0])]; glass = [new CylinderGeometry(r * 0.86, r * 0.86, long * 0.2, 28).translate(0, -out + long * 0.02, 0)];
+  }
+  pan.position.y = y;
+  g.add(new Mesh(mergeGeometries(fixed), BLACK)); pan.add(new Mesh(mergeGeometries(yoke), BLACK));
+  const lens = new Mesh(mergeGeometries(glass), LENS), beam = new Mesh(BEAM_SHAPE, BEAM); lens.name = "lens"; beam.name = "beam"; beam.position.y = -out - 4; beam.raycast = () => {};
+  tilt.add(new Mesh(mergeGeometries(head), BLACK), lens, beam);
+  return g;
+}
+/** Lautsprecher: Gehäuse und dunkles Gitter an der Vorderseite */
+function speaker(p: Part): Group {
+  const g = new Group(), [w, h, d] = p.size, e = extent(p), y = p.model && "shape" in p.model && p.model.shape === "speaker" && p.clamp ? -HOOK - h / 2 : (e.min[1] + e.max[1]) / 2;
+  g.add(new Mesh(new BoxGeometry(w, h, d - 14).translate(0, y, -7), CASE), new Mesh(new BoxGeometry(w - 16, h - 16, 14).translate(0, y, d / 2 - 7), GRILLE));
+  if (p.clamp) g.add(new Mesh(mergeGeometries([new BoxGeometry(60, HOOK + 20, 50).translate(0, -HOOK / 2 + 10, 0), new BoxGeometry(w * 0.8, 10, 60).translate(0, -HOOK + 5, 0)]), BLACK));
+  return g;
+}
+
 /** Baut die Form eines Teils um seinen Ursprung, Maße in mm */
 export function shape(p: Part): Group {
-  const g = new Group(), [w, h, d] = p.size, m = p.model && "shape" in p.model ? p.model : null;
-  if (m?.shape === "truss") g.add(new Mesh(mergeGeometries(trussRun(-w / 2, w / 2)), ALU));
+  const g = new Group(), [w, h, d] = p.size, m = p.model && "shape" in p.model ? p.model : null, e = extent(p);
+  const truss = !m && p.docks.length > 1 && p.docks[0].system.startsWith("truss-") && h === 290 && d === 290;   // Library-Traverse, solange ihr Modell fehlt
+  if (m?.shape === "truss" || (truss && w !== 290)) g.add(new Mesh(mergeGeometries(trussRun(-w / 2, w / 2)), ALU));
+  else if (truss) g.add(new Mesh(mergeGeometries([new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].flatMap((a) => [-1, 1].flatMap((s) => [-1, 1].map((t) => tube([-145, s * TRUSS.chord, t * TRUSS.chord], [145, s * TRUSS.chord, t * TRUSS.chord], TRUSS.tube).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), a)))))), ALU));
   else if (m?.shape === "corner") {
     const x = new Vector3(1, 0, 0), geo = (m.arms ?? []).flatMap((a) => trussRun(-TRUSS.chord, p.docks[0].origin.reduce((s, v) => Math.max(s, Math.abs(v)), 0)).map((t) => t.applyQuaternion(new Quaternion().setFromUnitVectors(x, new Vector3(...a)))));
     g.add(new Mesh(mergeGeometries(geo), ALU));
-  } else if (m?.shape === "lamp") {
-    const body = new Mesh(new CylinderGeometry(95, 120, 260, 24).translate(0, -265, 0), BLACK), yoke = new Mesh(mergeGeometries([new BoxGeometry(60, 70, 60), new BoxGeometry(290, 16, 40).translate(0, -60, 0), new BoxGeometry(12, 210, 40).translate(-140, -160, 0), new BoxGeometry(12, 210, 40).translate(140, -160, 0)]), BLACK);
-    const lens = new Mesh(new CylinderGeometry(105, 105, 6, 24).translate(0, -397, 0), LENS);
-    const beam = new Mesh(new ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0), BEAM);   // Höhe setzt der Viewer: bis zum Boden
-    beam.name = "beam"; beam.position.y = -400; beam.raycast = () => {};
-    g.add(body, yoke, lens, beam);
-  } else {
-    const y = p.origin === "top" ? -h / 2 : p.origin === "bottom" ? h / 2 : 0;
-    g.add(new Mesh(new BoxGeometry(w, h, d).translate(0, y, 0), m?.shape === "base" ? ALU : p.origin === "top" ? DECK : BOX));
+  } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
+  else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
+  else if (m?.shape === "flybar") {
+    const y = e.min[1];
+    g.add(new Mesh(mergeGeometries([new BoxGeometry(w, 50, 50).translate(0, y + 30, d / 2 - 25), new BoxGeometry(w, 50, 50).translate(0, y + 30, 25 - d / 2), new BoxGeometry(50, 50, d).translate(25 - w / 2, y + 30, 0), new BoxGeometry(50, 50, d).translate(w / 2 - 25, y + 30, 0), new BoxGeometry(60, 60, d).translate(0, y + 32, 0), new BoxGeometry(60, 70, 60), tube([0, y + 40, 0], [0, 0, 0], 9)]), BLACK));
+  } else if (m?.shape === "tube") g.add(new Mesh(tube([-w / 2, 0, 0], [w / 2, 0, 0], d / 2), ALU));
+  else if (m?.shape === "sheet") g.add(new Mesh(new BoxGeometry(w, h, d), SHEET));
+  else {
+    const c = [0, 1, 2].map((i) => (e.min[i] + e.max[i]) / 2) as Vec3, s = [0, 1, 2].map((i) => Math.max(2, e.max[i] - e.min[i])) as Vec3;
+    g.add(new Mesh(new BoxGeometry(...s).translate(...c), m?.shape === "base" ? ALU : m?.shape === "holder" ? BLACK : p.origin === "top" ? DECK : BOX));
   }
   return g;
 }
-/** Vier Füße eines Podests bis zum Boden. Nur Darstellung: Anzahl und Artikel rechnet Vision später aus. */
-export function legs(p: Part, height: number): Mesh | null {
+
+/** Dreht eine Lampe auf ihr Ziel und stellt Länge, Breite und Farbe des Kegels ein */
+export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color">, show: boolean) {
+  const pan = o.getObjectByName("pan"), tilt = o.getObjectByName("tilt"), beam = o.getObjectByName("beam") as Mesh | undefined, lens = o.getObjectByName("lens") as Mesh | undefined;
+  if (!pan || !tilt || !beam || !lens) return;
+  o.updateMatrixWorld(true);
+  const from = pan.getWorldPosition(new Vector3()), d = item.aim ? new Vector3(...item.aim).sub(from) : new Vector3(0, -1, 0);
+  let len = item.aim ? d.length() : from.y;
+  d.normalize(); if (item.aim) d.applyQuaternion(o.quaternion.clone().invert());
+  pan.rotation.y = Math.hypot(d.x, d.z) < 1e-4 ? 0 : Math.atan2(d.x, d.z); tilt.rotation.x = -Math.acos(Math.max(-1, Math.min(1, -d.y)));
+  const wide = p.beam ?? 27;
+  len = Math.max(300, Math.min(len + beam.position.y, wide >= 50 ? 1600 : Infinity));   // Blinder: nur ein kurzer Schein, sonst verdeckt er die Bühne
+  const r = len * Math.tan((wide * Math.PI) / 360);
+  beam.scale.set(r, len, r); beam.visible = show; beam.material = light(item.color, Math.min(0.34, 2.4 / wide)); lens.material = light(item.color);
+}
+const lights = new Map<string, MeshBasicMaterial>();
+/** Mit `strength` der Kegel, ohne die Linse. Enge Kegel sind heller als weite */
+function light(color = "#ffe2a6", strength = 0): MeshBasicMaterial {
+  const k = color + strength; let m = lights.get(k);
+  if (!m) { m = (strength ? BEAM : LENS).clone(); m.color.set(color); if (strength) m.opacity = strength; else m.color.lerp(new Color(0xffffff), 0.55); lights.set(k, m); }
+  return m;
+}
+
+/** Schwarze Ausführung: nur Material mit passendem Namen, bei Traversen das Aluminium. Bolzen und Schrauben bleiben */
+const dark = new Map<string, MeshStandardMaterial>();
+export function blacken(o: Object3D, only = /^alu/i) {
+  o.traverse((x) => {
+    const m = x as Mesh; if (!m.isMesh || Array.isArray(m.material) || !only.test(m.material.name)) return;
+    const k = m.material.uuid; let b = dark.get(k);
+    if (!b) { b = (m.material as MeshStandardMaterial).clone(); b.name = "schwarz"; b.color.set(only.test("black") ? 0x15171b : 0x23262c); b.metalness = 0.25; b.roughness = 0.55; dark.set(k, b); }
+    m.material = b;
+  });
+}
+
+/** Füße eines Podests, Lage aus core/feet.ts */
+export function legs(p: Part, at: [number, number][], height: number): Mesh | null {
   const len = height - p.size[1];
-  if (len < 20) return null;
-  const x = p.size[0] / 2 - (p.legInset ?? 60), z = p.size[2] / 2 - Math.min(p.legInset ?? 60, p.size[2] / 2 - 45);
-  return new Mesh(mergeGeometries([-x, x].flatMap((a) => [-z, z].map((b) => new CylinderGeometry(24, 24, len, 12).translate(a, -p.size[1] - len / 2, b)))), ALU);
+  return len < 20 || !at.length ? null : new Mesh(mergeGeometries(at.map(([x, z]) => new CylinderGeometry(24, 24, len, 12).translate(x, -p.size[1] - len / 2, z))), ALU);
 }

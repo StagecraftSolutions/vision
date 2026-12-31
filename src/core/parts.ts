@@ -1,5 +1,7 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import type { Dock, Layer, Part, Rail, Vec3 } from "./plan.ts";
+import { BOUNDS } from "./bounds.ts";
+import { GEAR } from "./gear.ts";
 
 /** Die Felder eines Library-Artikels, die Vision liest (https://library.stagecraft.solutions/api/v1/articles.json) */
 export interface Article {
@@ -8,7 +10,7 @@ export interface Article {
   mount?: { fits?: string[]; provides?: { system: string }[] };
   specs?: { legInset?: number | null };
   media?: { model?: { file?: string } | null };
-  dock?: Dock[]; rails?: Rail[];
+  dock?: Dock[] | null; rails?: Rail[] | null; clamps?: { system: string }[] | null;
 }
 
 /** Punkte rund um ein Podest: an beiden Enden jeder Seite und alle 500 mm, damit auch halbe Platten versetzt passen */
@@ -29,8 +31,10 @@ const LAYER: [RegExp, Layer][] = [[/^buehne/, "buehne"], [/^rigging/, "traversen
 const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "panel", "hardware", "rail", "accessory", "drawer", "carrier"]);
 
 export function fromArticle(a: Article): Part | null {
-  const { w, h, d } = a.dimensions ?? {};
-  if (SKIP.has(a.kind) || !w || !h || !d) return null;
+  if (SKIP.has(a.kind)) return null;
+  // Fehlen Maße, zählt die Ausdehnung des 3D-Modells
+  const b = BOUNDS[a.id], [w, h, d] = (["w", "h", "d"] as const).map((k, i) => a.dimensions?.[k] || (b ? Math.max(1, b[i + 3] - b[i]) : 0));
+  if (!w || !h || !d) return null;
   const deck = a.kind === "stage_deck", frame = a.mount?.provides?.find((p) => p.system.startsWith("frame-"))?.system;
   const file = a.media?.model?.file;
   return {
@@ -38,6 +42,7 @@ export function fromArticle(a: Article): Part | null {
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks: a.dock ?? (deck && frame ? deckDocks(w, h, d, frame) : []), rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(b ? { box: { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 } } : {}),
     origin: deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }
@@ -63,5 +68,6 @@ export const EXAMPLES: Part[] = [
   corner("ecke_3", "Ecke 3-Wege", [[1, 0, 0], [0, 0, 1], [0, -1, 0]]),
   corner("t_stueck", "T-Stück", [[1, 0, 0], [-1, 0, 0], [0, -1, 0]]),
   { id: "beispiel_bodenplatte", name: "Bodenplatte", layer: "traversen", size: [700, 10, 700], docks: [{ id: "a", system: SYS, origin: [0, 10, 0], axis: [0, 1, 0], up: [0, 0, 1], turns: 4 }], rails: [], model: { shape: "base" }, origin: "bottom", source: "beispiel" },
-  { id: "beispiel_lampe", name: "Scheinwerfer", layer: "licht", size: [300, 420, 300], docks: [], rails: [], clamp: TUBE, model: { shape: "lamp" }, origin: "center", source: "beispiel" },
+  { id: "beispiel_lampe", name: "Scheinwerfer", layer: "licht", size: [300, 420, 300], docks: [], rails: [], clamp: TUBE, model: { shape: "lamp" }, box: { min: [-150, -455, -150], max: [150, 35, 150] }, beam: 27, origin: "center", source: "beispiel" },
+  ...GEAR,
 ];

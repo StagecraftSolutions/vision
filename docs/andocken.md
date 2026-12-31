@@ -23,7 +23,7 @@ Koordinaten wie in `docs/bewegung.md` der Library: mm, x nach rechts, y nach obe
 ## Verhalten
 
 - In einer orthografischen Ansicht zählt nur der Abstand im Bild. Die Tiefe übernimmt das Teil vom Gegenstück; liegen mehrere
-  hintereinander, gewinnt das nächste. In 3D zählt der echte Abstand.
+  hintereinander, gewinnt das nächste. In 3D zählt ebenso der Abstand im Bild, siehe [bedienung.md](bedienung.md).
 - Ein einzelnes Teil dreht sich passend, höchstens um gut 90°. Eine Gruppe behält ihre Drehung.
 - Besetzte Punkte zählen nicht. Podeste rasten nie ineinander.
 - Eine Klammer am Teil: Die Lage der Klammer sitzt auf dem Rohr, die Drehung bleibt. Doppelschellen drehen sich zum Rohr und

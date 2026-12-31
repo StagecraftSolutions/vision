@@ -87,6 +87,10 @@ export interface Item {
   hitch?: string;
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
   option?: { choice: string; value: number };
+  /** Teile mit derselben Kennung bilden eine Gruppe, nur in diesem Plan */
+  group?: string;
+  /** Gesperrt: kein Verschieben, Drehen, Verstellen oder Löschen */
+  locked?: true;
 }
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
@@ -141,6 +145,7 @@ export function readPlan(text: string): Plan {
   for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;

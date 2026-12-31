@@ -31,8 +31,7 @@ Beides braucht noch die Schnittstelle in StageCraft.
 
 | Thema | Issues |
 |---|---|
-| Bedienung: Auswahl deutlich hervorheben, Escape, Sperren, Verschieben und Drehen in allen Achsen | #37, #39, #40 |
-| Gruppieren, von Punkt zu Punkt verschieben | #38, #41 |
+| Erledigt: Auswahl, Escape, Gruppen, Sperren, alle Achsen, von Punkt zu Punkt ([bedienung.md](bedienung.md)) | #37 bis #41 |
 | Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
 | Line-Array: Dreipunktaufnahme, Winkel, Flugmechanik mit zwei Motoren | #42, #43 |
 | Lautsprecherdaten (GLL) in der Library, später akustische Prediction | #45, #44 |

@@ -10,6 +10,10 @@ export interface SnapOptions {
   reach: number;
   /** Blickrichtung einer orthografischen Ansicht: Der Abstand zählt dann nur in der Bildebene, die Tiefe wird übernommen */
   view?: Vec3;
+  /** Kamera der räumlichen Ansicht: Der Abstand zählt dann im Bild, also quer zum Sehstrahl. Ziele nahe der gezogenen Lage gehen vor */
+  eye?: Vec3;
+  /** Bewegung nur entlang dieser Achse oder in der Ebene quer dazu: Es rastet nur, was dort liegt */
+  only?: { axis: Vec3; plane?: boolean };
   /** Raster entlang eines Rohrs in mm, ab Rohranfang */
   grid?: number;
 }
@@ -64,11 +68,18 @@ function lines(items: Item[], parts: Parts): Line[] {
   return items.flatMap((i) => (parts[i.part]?.rails ?? []).map((rail) => { const r = q(i), p = v(i.pos), a = v(rail.from).applyQuaternion(r).add(p), b = v(rail.to).applyQuaternion(r).add(p), d = b.clone().sub(a), length = d.length(); return { item: i.id, rail, a, b, dir: d.divideScalar(length), length }; }));
 }
 const onLine = (l: Line, p: Vector3) => { const t = p.clone().sub(l.a).dot(l.dir); return t > -1 && t < l.length + 1 && l.a.clone().addScaledVector(l.dir, t).distanceTo(p) < 5; };
+/** Blickrichtung an einem Punkt, null ohne Tiefe */
+type Look = (p: Vector3) => Vector3 | null;
+/** Stelle auf einer Geraden, die `p` am nächsten liegt, mit Blickrichtung die im Bild nächste. null, wenn sie auf den Betrachter zeigt */
+function nearest(a: Vector3, dir: Vector3, p: Vector3, look: Look): number | null {
+  const w = look(p), flat = w ? dir.clone().addScaledVector(w, -dir.dot(w)) : dir, len = flat.lengthSq();
+  return len < 1e-3 ? null : p.clone().sub(a).dot(flat) / len;
+}
 interface Found { score: number; snap: Snap }
 type Gap = (a: Vector3, b: Vector3) => number;
 
 /** Teil mit mehreren festen Klammern oder eine Schlinge: dreht sich zum Rohr, jede Klammer soll auf einem Rohr sitzen */
-function snapFixed(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): Found[] {
+function snapFixed(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap, look: Look): Found[] {
   const cl = clampsOf(part, m), r0 = q(m), at = cl.map((c) => v(c.origin).applyQuaternion(r0).add(v(m.pos))), mid = at.reduce((s, x) => s.add(x), new Vector3()).divideScalar(at.length), along = v(cl[0].along).applyQuaternion(r0), out: Found[] = [];
   const up = new Vector3(0, 1, 0).applyQuaternion(r0), size = Math.max(...at.map((x) => x.distanceTo(mid)));
   for (const l of all) {
@@ -76,22 +87,22 @@ function snapFixed(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): 
     for (const s of [1, -1]) {
       const r = new Quaternion().setFromUnitVectors(along, l.dir.clone().multiplyScalar(s)), w = angle(r);
       if (w > 1.6 || (part.hitches && up.clone().applyQuaternion(r).dot(up) < 0.99)) continue;   // Schlingen hängen immer senkrecht
-      const off = mid.clone().sub(at[0]).applyQuaternion(r), t0 = mid.clone().sub(off).sub(l.a).dot(l.dir), t = Math.max(0, Math.min(l.length, o.grid ? Math.round(t0 / o.grid) * o.grid : t0));
+      const off = mid.clone().sub(at[0]).applyQuaternion(r), t0 = nearest(l.a, l.dir, mid.clone().sub(off), look) ?? 0, t = Math.max(0, Math.min(l.length, o.grid ? Math.round(t0 / o.grid) * o.grid : t0));
       const p = l.a.clone().addScaledVector(l.dir, t), to = p.clone().add(off), d = gap(mid, to);
       if (d > o.reach + (part.hitches ? size : 0)) continue;
       const rest = cl.slice(1).map((_, k) => at[k + 1].clone().sub(at[0]).applyQuaternion(r).add(p)), hit = rest.every((x) => all.some((k) => k.rail.system === cl[0].system && onLine(k, x)));
       if (!hit && part.hitches) continue;   // die zweite Klammer einer Doppelschelle darf noch frei sein
-      out.push({ score: d + w * 40 + (hit && rest.length ? 0 : rest.length * 60) + p.y * 1e-4 + mid.distanceTo(to) * 1e-3, snap: { poses: moved([m], r, at[0], p), at: arr(to), to: l.item } });
+      out.push({ score: d + w * 40 + (hit && rest.length ? 0 : rest.length * 60) + p.y * 1e-4 + mid.distanceTo(to) * (o.eye ? 0.05 : 1e-3), snap: { poses: moved([m], r, at[0], p), at: arr(to), to: l.item } });
     }
   }
   return out;
 }
 
 /** Aussteifung mit einem Half Coupler je Ende: spannt sich zwischen zwei Rohre einer Ebene, sonst greift ein Ende allein */
-function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): Found[] {
+function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap, look: Look): Found[] {
   const b = braceOf(part, m)!, r0 = q(m), out: Found[] = [], world = b.ends.map((e) => e.pivot.clone().applyQuaternion(r0).add(v(m.pos))), mid = world[0].clone().add(world[1]).multiplyScalar(0.5), dir0 = world[1].clone().sub(world[0]).normalize(), sys = part.clamps![0].system;
-  const near2 = all.filter((l) => l.rail.system === sys && gap(mid, l.a.clone().addScaledVector(l.dir, Math.max(0, Math.min(l.length, mid.clone().sub(l.a).dot(l.dir))))) < b.length / 2 + b.reach + o.reach);
-  const add = (pose: Pose, at: Vector3, to: string, extra: number, reach = o.reach) => { const r = new Quaternion(...pose.rot), c = b.ends[0].pivot.clone().add(b.ends[1].pivot).multiplyScalar(0.5).applyQuaternion(r).add(v(pose.pos)), d = gap(mid, c), w = Math.acos(Math.min(1, Math.abs(new Vector3(1, 0, 0).applyQuaternion(r).dot(dir0)))); if (d <= reach) out.push({ score: d + w * 60 + extra + mid.distanceTo(c) * 1e-3, snap: { poses: new Map([[m.id, pose]]), at: arr(at), to } }); };
+  const near2 = all.filter((l) => l.rail.system === sys && gap(mid, l.a.clone().addScaledVector(l.dir, Math.max(0, Math.min(l.length, nearest(l.a, l.dir, mid, look) ?? 0)))) < b.length / 2 + b.reach + o.reach);
+  const add = (pose: Pose, at: Vector3, to: string, extra: number, reach = o.reach) => { const r = new Quaternion(...pose.rot), c = b.ends[0].pivot.clone().add(b.ends[1].pivot).multiplyScalar(0.5).applyQuaternion(r).add(v(pose.pos)), d = gap(mid, c), w = Math.acos(Math.min(1, Math.abs(new Vector3(1, 0, 0).applyQuaternion(r).dot(dir0)))); if (d <= reach) out.push({ score: d + w * 60 + extra + mid.distanceTo(c) * (o.eye ? 0.05 : 1e-3), snap: { poses: new Map([[m.id, pose]]), at: arr(at), to } }); };
   const step = Math.max(50, o.grid || 0);
   for (const A of near2) for (const B of near2) {
     if (A === B) continue;
@@ -100,7 +111,7 @@ function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): 
     if (n.lengthSq() < 1e-6 || (skew && Math.abs(B.a.clone().sub(A.a).dot(n)) > 3)) continue;
     n.normalize();
     // Punkt auf Rohr A, der zur gezogenen Lage passt; dazu bei zwei schrägen Rohren die Lage mit gleichen Schenkeln
-    const base = mid.clone().sub(A.a).dot(A.dir), half = b.length / 2 + b.reach;
+    const base = nearest(A.a, A.dir, mid, look) ?? 0, half = b.length / 2 + b.reach;
     for (const sa of [1, -1]) for (const sb of [1, -1]) {
       const na = n.clone().cross(A.dir).multiplyScalar(sa * b.reach), nb = n.clone().cross(B.dir).multiplyScalar(sb * b.reach), at: [number, number][] = [];
       const second = (t: number): number[] => { const e = A.a.clone().addScaledVector(A.dir, t).add(na).sub(B.a).sub(nb), h = e.dot(B.dir), k = h * h - e.lengthSq() + b.length * b.length; return k < 0 ? [] : [h - Math.sqrt(k), h + Math.sqrt(k)]; };
@@ -120,7 +131,7 @@ function snapBrace(m: Item, part: Part, all: Line[], o: SnapOptions, gap: Gap): 
   if (out.length) return out;
   for (const l of near2) for (const k of [0, 1] as const) {   // nur ein Ende: Richtung bleibt, die Schelle dreht sich zum Rohr
     const n = l.dir.clone().cross(dir0); if (n.lengthSq() < 0.03) continue; n.normalize();
-    const t0 = world[k].clone().sub(l.a).dot(l.dir), t = Math.max(0, Math.min(l.length, o.grid ? Math.round(t0 / o.grid) * o.grid : t0)), p = l.a.clone().addScaledVector(l.dir, t);
+    const t0 = nearest(l.a, l.dir, world[k], look) ?? 0, t = Math.max(0, Math.min(l.length, o.grid ? Math.round(t0 / o.grid) * o.grid : t0)), p = l.a.clone().addScaledVector(l.dir, t);
     for (const s of [1, -1]) for (const f of [1, -1]) {
       const own = p.clone().add(n.clone().cross(l.dir).multiplyScalar(f * b.reach)), other = own.clone().addScaledVector(dir0, k ? -b.length : b.length), nn = n.clone().multiplyScalar(s), y = nn.clone().cross(dir0);
       const free = b.ends[1 - k].arm, ends = [0, 1].map((i) => i === k ? { at: p, dir: l.dir } : { at: other.clone().addScaledVector(dir0, free.x).addScaledVector(y, free.y), dir: l.dir }) as [{ at: Vector3; dir: Vector3 }, { at: Vector3; dir: Vector3 }];
@@ -144,11 +155,11 @@ function overlaps(poses: Map<string, Pose>, moving: Item[], fixed: Item[], parts
  * Ein einzelnes Teil darf sich dabei passend drehen (höchstens gut 90°), eine Gruppe behält ihre Drehung.
  */
 export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOptions): Snap | null {
-  const view = o.view && v(o.view).normalize();
-  const gap = (a: Vector3, b: Vector3) => { const d = b.clone().sub(a); if (view) d.addScaledVector(view, -d.dot(view)); return d.length(); };
+  const view = o.view && v(o.view).normalize(), eye = o.eye && v(o.eye), look: Look = (p) => view ?? (eye ? p.clone().sub(eye).normalize() : null);
+  const gap = (a: Vector3, b: Vector3) => { const d = b.clone().sub(a), w = look(a); if (w) d.addScaledVector(w, -d.dot(w)); return d.length(); };
   /** Liegen in der Ansicht mehrere Punkte hintereinander, gewinnt der mit der kleinsten Änderung in der Tiefe */
-  const depth = (a: Vector3, b: Vector3) => (view ? Math.abs(b.clone().sub(a).dot(view)) * 1e-3 : 0);
-  const maxTurn = moving.length > 1 ? 0.02 : 1.6;
+  const depth = (a: Vector3, b: Vector3) => { const w = look(a); return w ? Math.abs(b.clone().sub(a).dot(w)) * (eye ? 0.05 : 1e-3) : 0; };
+  const maxTurn = moving.length > 1 || o.only ? 0.02 : 1.6;
   const targets = freeDocks(fixed, parts), found: Found[] = [];
 
   for (const m of freeDocks(moving, parts)) for (const t of targets) {
@@ -161,22 +172,24 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
   }
   // Klammern sitzen frei auf einem Rohr. Die Lampe behält ihre Drehung und hängt nach unten.
   const one = moving.length === 1 ? parts[moving[0].part] : undefined;
-  if (one?.clamps || (one && hitchOf(one, moving[0])?.clamps.length)) found.push(...(braceOf(one, moving[0]) ? snapBrace : snapFixed)(moving[0], one, lines(fixed, parts), o, gap));
+  if (one?.clamps || (one && hitchOf(one, moving[0])?.clamps.length)) found.push(...(braceOf(one, moving[0]) ? snapBrace : snapFixed)(moving[0], one, lines(fixed, parts), o, gap, look));
   else if (one?.clamp && !one.hitches) {
     const at = v(moving[0].pos), sys = parts[moving[0].part].clamp;
     for (const f of fixed) for (const rail of parts[f.part]?.rails ?? []) {
       if (rail.system !== sys) continue;
       const a = v(rail.from).applyQuaternion(q(f)).add(v(f.pos)), ab = v(rail.to).applyQuaternion(q(f)).add(v(f.pos)).sub(a);
-      const flat = view ? ab.clone().addScaledVector(view, -ab.dot(view)) : ab, len = flat.lengthSq();
-      if (len < 1) continue;   // Rohr zeigt genau auf den Betrachter
-      const total = ab.length(), along = (at.clone().sub(a).dot(flat) / len) * total, on = o.grid ? Math.round(along / o.grid) * o.grid : along;
+      const total = ab.length(), t = nearest(a, ab.clone().divideScalar(total), at, look);
+      if (t === null) continue;   // Rohr zeigt genau auf den Betrachter
+      const on = o.grid ? Math.round(t / o.grid) * o.grid : t;
       const p = a.clone().addScaledVector(ab, Math.max(0, Math.min(1, on / total))), d = gap(at, p);
       // Bei gleichem Abstand das untere Rohr
       if (d <= o.reach) found.push({ score: d + p.y * 1e-4 + depth(at, p), snap: { poses: moved(moving, new Quaternion(), at, p), at: arr(p), to: f.id } });
     }
   }
+  const only = o.only && v(o.only.axis).normalize(), first = moving[0];
+  const allowed = (s: Snap) => { if (!only) return true; const p = s.poses.get(first.id)!, d = v(p.pos).sub(v(first.pos)), k = d.dot(only); return (o.only!.plane ? Math.abs(k) : d.addScaledVector(only, -k).length()) < 1.5 && angle(new Quaternion(...p.rot).multiply(q(first).invert())) < 0.02; };
   found.sort((a, b) => a.score - b.score);
-  return found.find((f) => !overlaps(f.snap.poses, moving, fixed, parts))?.snap ?? null;
+  return found.find((f) => allowed(f.snap) && !overlaps(f.snap.poses, moving, fixed, parts))?.snap ?? null;
 }
 
 /** Setzt ein neues Teil an den ersten passenden freien Punkt von `at` */

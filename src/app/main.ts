@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from "three";
 import { activeItems, changedParts, emptyPlan, extent, LAYERS, materials, newId, readPlan, type Item, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { copies, whole } from "../core/build.ts";
 import { examplePlan } from "../core/example.ts";
 import { feet } from "../core/feet.ts";
 import { LOOK } from "../core/light.ts";
@@ -18,9 +19,10 @@ let plan: Plan = emptyPlan(), sel: string[] = [], deckHeight = 800, conflict: Pl
 let undo: string[] = [], redo: string[] = [];
 
 const viewer = new Viewer($("stage"), lib, {
-  select(ids) { sel = ids; show(); },
-  move(poses) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); },
+  select(ids) { sel = whole(ids, activeItems(plan)); show(); },
+  move(poses) { apply(poses); },
   hint(t) { $("hint").textContent = t; },
+  menu,
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
 });
 
@@ -80,16 +82,22 @@ let said = 0;
 /** Kurze Meldung über der Zeichenfläche */
 function say(t: string) { $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
 const chosen = () => activeItems(plan).filter((i) => sel.includes(i.id));
-function apply(poses: Map<string, Pose>) { edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
+/** Gesperrtes bleibt stehen. Ergebnis: ob die Änderung unterbleiben muss */
+function held(items: Item[]): boolean {
+  const n = items.filter((i) => i.locked).length; if (!n) return false;
+  say(items.length === 1 ? "Gesperrt. Entsperren mit Taste S oder Rechtsklick" : `${n} von ${items.length} Teilen ${n === 1 ? "ist" : "sind"} gesperrt, die Auswahl bleibt stehen`); show(); return true;
+}
+function apply(poses: Map<string, Pose>) { if (held(plan.items.filter((i) => poses.has(i.id)))) return; edit(() => { for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {}); }); }
 function rotate(axis: Vector3, deg: number) {
   const items = chosen(); if (!items.length) return;
-  const c = items.reduce((s, i) => s.add(new Vector3(...i.pos)), new Vector3()).divideScalar(items.length);
+  const c = viewer.pivot(items);
   apply(moved(items, Viewer.turn(axis, deg), c, c));
 }
 function shift(d: Vec3) { const c = new Vector3(), items = chosen(); if (items.length) apply(moved(items, new Quaternion(), c, new Vector3(...d))); }
 /** Ändert Stellung oder Anschlagart eines Teils. Was daran hängt, geht mit */
 function restance(item: Item, change: Pick<Item, "joints" | "hitch">) {
   const before = structuredClone(item), after = { ...item, ...change }, poses = follow(before, after, activeItems(plan), plan.parts);
+  if (item.locked || activeItems(plan).some((i) => i.locked && poses.has(i.id))) { say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); return; }
   Object.assign(item, change); for (const i of plan.items) Object.assign(i, poses.get(i.id) ?? {});
 }
 function stance(one: Item, part: Part): Child[] {
@@ -105,8 +113,48 @@ function stance(one: Item, part: Part): Child[] {
   }
   return out;
 }
-function remove() { edit(() => { plan.items = plan.items.filter((i) => !sel.includes(i.id)); sel = []; }); }
-function duplicate() { const copy = chosen().map((i) => ({ ...structuredClone(i), id: newId(), pos: [i.pos[0] + 500, i.pos[1], i.pos[2] + 500] as Vec3 })); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
+function remove() {
+  const items = chosen(), kept = items.filter((i) => i.locked), gone = new Set(items.filter((i) => !i.locked).map((i) => i.id));
+  if (gone.size) edit(() => { plan.items = plan.items.filter((i) => !gone.has(i.id)); sel = kept.map((i) => i.id); });
+  if (kept.length) say(kept.length === 1 ? "Ein gesperrtes Teil bleibt stehen" : `${kept.length} gesperrte Teile bleiben stehen`);
+}
+function duplicate() { const copy = copies(chosen(), [500, 0, 500]); if (copy.length) edit(() => { plan.items.push(...copy); sel = copy.map((i) => i.id); }); }
+/** Gruppe: hält Teile nur in diesem Plan zusammen. Teile einer bestehenden Gruppe wechseln in die neue */
+function group() { const ids = new Set(chosen().map((i) => i.id)), g = newId(); if (ids.size < 2) { say("Zum Gruppieren mindestens zwei Teile auswählen, Umschalt wählt dazu"); return; } edit(() => { for (const i of plan.items) if (ids.has(i.id)) i.group = g; }); say(`${ids.size} Teile gruppiert`); }
+function ungroup() { const ids = new Set(chosen().filter((i) => i.group).map((i) => i.group)); if (ids.size) edit(() => { for (const i of plan.items) if (ids.has(i.group)) delete i.group; }); }
+/** Sperrt die Auswahl, oder gibt sie frei, wenn alles davon gesperrt ist */
+function lock() {
+  const items = chosen(), ids = new Set(items.map((i) => i.id)), on = !items.every((i) => i.locked); if (!items.length) return;
+  edit(() => { for (const i of plan.items) if (ids.has(i.id)) { if (on) i.locked = true; else delete i.locked; } });
+  say(on ? "Gesperrt: kein Verschieben, Drehen oder Löschen" : "Entsperrt");
+}
+function pointToPoint() { if (!held(chosen())) viewer.pointToPoint(); }
+
+// ---------- Menü der rechten Maustaste ----------
+const menuBox = $("menu");
+function closeMenu() { menuBox.hidden = true; }
+function menu(x: number, y: number) {
+  const items = chosen(), groups = new Set(items.map((i) => i.group)), one = items.length === 1, locked = items.length > 0 && items.every((i) => i.locked);
+  const entry = (name: string, key: string, run: () => void, off = false) => h("button", { role: "menuitem", disabled: off, onclick: () => { closeMenu(); run(); } }, h("span", {}, name), h("small", {}, key));
+  const under = viewer.under;
+  menuBox.replaceChildren(...(items.length ? [
+    entry("Gruppieren", "G", group, items.length < 2 || (groups.size === 1 && !groups.has(undefined))),
+    entry("Gruppe auflösen", "Umschalt G", ungroup, !items.some((i) => i.group)),
+    ...(under && items.length > 1 && items.some((i) => i.id === under && i.group) ? [entry("Nur dieses Teil auswählen", "", () => { sel = [under]; show(); })] : []),
+    h("hr"), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Von Punkt zu Punkt verschieben", "P", pointToPoint, items.some((i) => i.locked)),
+    h("hr"), entry("Kopieren", "D", duplicate), entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove, locked),
+  ] : [entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; }), !plan.items.some((i) => i.locked))]));
+  menuBox.hidden = false; const b = menuBox.getBoundingClientRect();
+  menuBox.style.left = `${Math.max(4, Math.min(x, innerWidth - b.width - 4))}px`; menuBox.style.top = `${Math.max(4, Math.min(y, innerHeight - b.height - 4))}px`;
+  menuBox.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+}
+menuBox.addEventListener("keydown", (e) => {
+  const all = [...menuBox.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], at = all.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus(); else if (e.key !== "Tab" && e.key !== "Enter" && e.key !== " ") closeMenu();
+  if (e.key === "Escape" || e.key.startsWith("Arrow")) e.preventDefault(); e.stopPropagation();
+});
+addEventListener("pointerdown", (e) => { if (!menuBox.contains(e.target as Node)) closeMenu(); }, true); addEventListener("blur", closeMenu);
+function selectAll() { sel = activeItems(plan).filter((i) => !viewer.hidden.has(plan.parts[i.part].layer)).map((i) => i.id); show(); }
 
 // ---------- Oberfläche ----------
 const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"]];
@@ -153,6 +201,7 @@ function updates(): HTMLElement[] | null {
 }
 async function refresh() { lib.state = "laden"; left(); await lib.load(); left(); picker.refresh(); }
 
+let degrees = 90;
 const mm = (v: number) => Math.round(v * 10) / 10;
 function num(label: string, value: number, set: (v: number) => void, step = 10) {
   return h("label", {}, label, h("input", { type: "number", value: String(mm(value)), step: String(step), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) set(v); else show(); } }));
@@ -168,17 +217,24 @@ function right() {
   }
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
-    out.push(h("h2", {}, one ? p!.name : `${items.length} Teile ausgewählt`));
+    const fixed = items.some((i) => i.locked), groups = new Set(items.map((i) => i.group)), together = items.length > 1 && groups.size === 1 && !groups.has(undefined);
+    out.push(h("h2", {}, one ? p!.name : together ? `Gruppe mit ${items.length} Teilen` : `${items.length} Teile ausgewählt`));
+    if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (p) out.push(h("p", { className: "muted" }, `${p.size.join(" × ")} mm${p.weightKg ? `, ${p.weightKg.toLocaleString("de")} kg` : ""}${p.info ? `. ${p.info}` : p.source === "beispiel" ? ", Beispielmaße" : ""}`));
-    if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
+    if (fixed) { /* keine Lage zum Ändern */ }
+    else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
-    if (one) out.push(...stance(one, p!));
-    out.push(...lampPanel(ctx));
+    if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
+    if (one && !fixed) out.push(...stance(one, p!));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
-    out.push(h("div", { className: "row" }, h("button", { title: "Taste R dreht passend zur Ansicht, mit Umschalt um 15°", onclick: () => rotate(new Vector3(0, 1, 0), 90) }, "Drehen"), !decks && h("button", { onclick: () => rotate(new Vector3(0, 0, 1), 90) }, "Aufstellen"), !decks && h("button", { onclick: () => rotate(new Vector3(1, 0, 0), 90) }, "Kippen"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), h("button", { title: "Entf", onclick: remove }, "Löschen")));
+    if (!fixed) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
+      ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
+    out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D", onclick: duplicate }, "Kopieren"), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+    out.push(...lampPanel(ctx));
   } else out.push(h("h2", {}, "Raum"), h("div", { className: "grid3" }, ...([["Breite m", "width"], ["Tiefe m", "depth"], ["Höhe m", "height"]] as const).map(([l, k]) => num(l, plan.room[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { plan.room[k] = v * 1000; }); else show(); }, 0.5))),
-    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene, Umschalt wählt dazu."));
+    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick wählt alles Verbundene, Umschalt wählt dazu. Rechtsklick öffnet das Menü, Escape hebt die Auswahl auf."));
   const mats = materials(plan);
   const stand = feet(activeItems(plan), plan.parts), heights = new Map<number, number>();
   for (const f of stand) heights.set(f.height, (heights.get(f.height) ?? 0) + 1);
@@ -207,6 +263,7 @@ function bar() {
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
   $("bar").replaceChildren(h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
+    h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
     h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
     h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
 }
@@ -248,16 +305,23 @@ async function plans(message = "") {
 
 // ---------- Tasten ----------
 addEventListener("keydown", (e) => {
-  if (document.querySelector("dialog[open]") || (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
+    e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
+    if (!viewer.cancel() && sel.length) { sel = []; show(); } return;
+  }
+  if (viewer.busy && !(e.ctrlKey || e.metaKey)) return;
+  if ((e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, s = e.shiftKey ? 100 : 10;
   if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); return; }
   if (mod && k === "y") { e.preventDefault(); step(redo, undo); return; }
+  if (mod && k === "a" && viewer.view !== "live") { e.preventDefault(); selectAll(); return; }
   if (mod || e.altKey) return;
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite";
-  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0] };
-  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "escape") { sel = []; show(); } else if (go[k] && sel.length) shift(go[k]); else return;
+  const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s, 0, 0], arrowright: side ? [0, 0, -s] : [s, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };
+  if (v) setView(v[0]); else if (k === "a") picker.show(); else if (k === "r") rotate(viewer.axis(), e.shiftKey ? -15 : -90); else if (k === "d") duplicate(); else if (k === "f") viewer.fit(); else if (k === "delete" || k === "backspace") remove(); else if (k === "g") { if (e.shiftKey) ungroup(); else group(); } else if (k === "s") lock(); else if (k === "p") pointToPoint(); else if (go[k] && sel.length) shift(go[k]); else return;
   e.preventDefault();
 });
 $("undo").onclick = () => step(undo, redo); $("redo").onclick = () => step(redo, undo); $("plans").onclick = () => void plans(); $("road").onclick = roadmap; $("live").onclick = () => setView(viewer.view === "live" ? before : "live");

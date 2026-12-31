@@ -83,6 +83,11 @@ button.note { justify-content: flex-start; border: 0; text-align: left }
 h3 { font-size: 12px; font-weight: 600; margin: 10px 0 4px; color: var(--sc-muted) }
 textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); resize: vertical }
 .cells { display: grid; grid-template-columns: 20px repeat(auto-fit, minmax(0, 1fr)); gap: 4px; align-items: center; margin-top: 4px } .cells small { color: var(--sc-muted) }
+/* Bauanleitung */
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0 } .shots figure { margin: 0 } .shots img { display: block; width: 100%; max-height: 60vh; object-fit: contain } .shots figcaption { font-size: 12px; color: var(--sc-muted); text-align: center }
+.guide { margin: 0; padding: 0; list-style: none; counter-reset: phase } .guide > li { display: block; border: 0; counter-increment: phase } .guide h2::before { content: counter(phase) ". " }
+.guide section { padding: 8px 0; border-bottom: 1px solid var(--sc-line) } .guide section > b { font-weight: 600; margin-right: 8px } .guide p { margin: 4px 0 } .guide ul { margin: 4px 0; font-size: 13px } .guide ul li { display: block; border: 0; padding: 1px 0 }
+@media print { html, body { display: block; height: auto } body:has(dialog[open]) > :not(dialog[open]) { display: none } dialog[open] { position: static; width: auto; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none } dialog button { display: none } .guide section, .shots { break-inside: avoid } .guide h2 { break-after: avoid } }
 /* Ebenen: Raum, Design, Baugruppen, Komponenten */
 .levels { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 10px; padding: 2px; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control) }
 .levels button { border: 0; padding: 5px 6px; font-size: 13px; font-weight: 500; color: var(--sc-muted) } .levels button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }

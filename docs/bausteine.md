@@ -10,7 +10,7 @@ Vision selbst (TypeScript, three.js).
 | Komponente | ein einzelnes Teil, aus der Library oder selbst angelegt | Lampe, Traversenstück, Podest, Rackblende | Library-Teile, eingebaute Formen und selbst angelegte: Rackblende, Rackgehäuse, Kasten, GLB-Datei |
 | Baugruppe | mehrere Komponenten, als Ganzes benannt, gesetzt und wiederverwendet | Rack, Traversensystem, Podestkombination | aus der Auswahl speichern, einsetzen, im eigenen Editor ändern, per Knopf aktualisieren |
 | Design | Anordnung von Komponenten und Baugruppen in einem Raum | Bühne mit Dach, Licht und Ton | das ist der heutige Plan (`Plan`) |
-| Raum | wird von außen geladen und bringt eigene Gegebenheiten mit | 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | nur Länge × Breite × Höhe, `room.source` ist vorbereitet |
+| Venue mit Räumen | Gesamtfläche, darin die Räume. Wird später von außen geladen und bringt eigene Gegebenheiten mit | Saal, Foyer, Hof; 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | Gesamtfläche und Räume nach Maß, `source` ist an beiden vorbereitet |
 
 Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Manufaktur: [rack-manufaktur.md](rack-manufaktur.md).
 
@@ -26,6 +26,15 @@ Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Man
 - Ändert sich die Vorlage, bleiben gesetzte Baugruppen, wie sie sind, und werden per Knopf aktualisiert.
 - Eine **Gruppe** ist etwas anderes: Sie hält Teile nur im Plan zusammen und wird nicht wiederverwendet.
 - Gesperrtes lässt sich weder verschieben noch drehen oder löschen.
+
+## Venue und Räume
+- `Plan.room` ist die Gesamtfläche, `Plan.rooms` sind die Räume darin (`src/core/rooms.ts`): Name, Maße, Lage, Höhe des Bodens.
+- Was in welchem Raum steht, ergibt sich aus der Lage und wird nicht gespeichert. Es zählt die Mitte, Baugruppen, Gruppen und Racks
+  bleiben zusammen. Alles andere steht „Ohne Raum“ auf der Gesamtfläche.
+- Links unter „Venue“ oder per Doppelklick auf den Boden öffnet sich ein Raum. Bild, Material und Lasten zeigen dann nur ihn, Neues
+  landet darin. „Schließen“ führt zurück zur ganzen Venue.
+- Wer die Lage eines Raums ändert, nimmt den Inhalt mit. Beim Entfernen bleibt der Inhalt stehen. Die Gesamtfläche wächst mit.
+- Pläne ohne Räume verhalten sich wie bisher.
 
 ## Raum aus der Venue-Spec
 - Der Raum ist Grundlage, nicht Material: Seine Traversen und Flugpunkte zählen nicht in die Materialliste.

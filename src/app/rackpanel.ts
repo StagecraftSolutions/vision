@@ -3,7 +3,7 @@ import { extent, type Item, type Part, type Plan } from "../core/plan.ts";
 import { cargo, defaultRail, moveTo, number, onTray, rackProblems, railOf, room, setRail, slots, swapCase, type Side, type Slot } from "../core/rack.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface RackCtx { plan: Plan; items: Item[]; sel: string[]; cases: Part[]; edit(f: () => void): void; select(ids: string[]): void; say(t: string): void }
+export interface RackCtx { plan: Plan; items: Item[]; sel: string[]; cases: Part[]; edit(f: () => void): void; select(ids: string[]): void; say(t: string): void; /** Öffnet die Bauanleitung */ guide(): void }
 const n = (x: number) => x.toLocaleString("de", { maximumFractionDigits: 2 });
 /** Bauformen mit ihren Höhen. Die Kennung eines Library-Gehäuses ist `artikel@HE` */
 const model = (p: Part) => p.id.split("@")[0], title = (p: Part) => p.name.replace(/, [\d,.]+ HE$/, "");
@@ -37,6 +37,7 @@ export function rackPanel(ctx: RackCtx, c: Item): Child[] {
   const same = ctx.cases.filter((p) => model(p) === model(part)), heights = (same.length ? same : [part]).sort((x, y) => x.bay!.he - y.bay!.he), forms = models(ctx.cases.some((p) => model(p) === model(part)) ? ctx.cases : [...ctx.cases, part]);
   const swap = (p: Part) => ctx.edit(() => swapCase(c, p, items, plan.parts));
   out.push(h("h2", {}, "Rack ", h("small", {}, `${n(b.he)} HE`)));
+  if (all.length) out.push(h("div", { className: "row" }, h("button", { id: "guide", onclick: () => ctx.guide() }, "Bauanleitung")));
   if (!c.locked) out.push(
     h("div", { className: "choice" }, h("label", {}, "Gehäuse", h("select", { id: "case-form", onchange: (e: Event) => { const l = ctx.cases.filter((p) => model(p) === (e.target as HTMLSelectElement).value); if (l.length) swap(l.reduce((x, y) => (Math.abs(y.bay!.he - b.he) < Math.abs(x.bay!.he - b.he) || (Math.abs(y.bay!.he - b.he) === Math.abs(x.bay!.he - b.he) && y.bay!.he > x.bay!.he) ? y : x))); } }, ...forms.map((p) => h("option", { value: model(p), selected: model(p) === model(part) }, title(p)))))),
     h("div", { className: "choice" }, h("label", {}, "Höhe", h("select", { id: "case-he", disabled: heights.length < 2, onchange: (e: Event) => { const p = heights.find((x) => x.id === (e.target as HTMLSelectElement).value); if (p) swap(p); } }, ...heights.map((p) => h("option", { value: p.id, selected: p.id === part.id }, `${n(p.bay!.he)} HE`))))),

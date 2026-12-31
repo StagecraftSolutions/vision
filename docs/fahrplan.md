@@ -38,7 +38,7 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Kraftverteilung: zwei Punkte, schräge Stränge und das Array an zwei Motoren gerechnet, später drei und mehr Punkte | #53, #43 |
 | Erledigt: einfache Traversenfelder nach Tabelle, Podeste, Bodenlast und Kippen | #54, #57 |
 | Weitere Lastdaten in der Library | #55 |
-| Fangseile | #56 |
+| Erledigt: Fangseile planen, zählen und mit dem Gerätegewicht vergleichen | #56 |
 | Laser: Strahlen, Fächer und Flächen im Nebel, Konzeptentwurf in [laser.md](laser.md) | #62 |
 | Perspektive: LED-Wand an Traverse auf zwei Gabelliften, braucht Module und Flugrahmen in der Library | #58 |
 | Erledigt: Line-Array in eigener Ansicht, Abstrahlung im Schnitt aus Datenblattwerten, Aufbauanleitung ([line-array.md](line-array.md)) | #42, #43, #44 |

@@ -48,4 +48,12 @@ Genauer ist `loads`, die Traglast je Anschluss (Library `docs/traglasten.md`). S
   Werten gibt es keine Lücke, es gilt der erste, dessen Ende nicht überschritten ist.
 - Falsche Richtung (stehend statt hängend), unterschrittene Mindestlast und kleinere Werte über Personen stehen als offen dabei.
 
-Weitere Felder: #55. Danach kommen Fangseile (#56).
+Weitere Felder: #55.
+
+## Fangseile (`src/core/safety.ts`)
+- `item.safety` am hängenden Gerät: Länge in mm und zulässiges Gerätegewicht (`kg`), beides von Hand. In der Library gibt es dafür noch keine Artikel.
+- Der Anschlag folgt aus der Lage: von der Oberkante des Geräts zur nächsten Stelle auf dem Rohr der Traverse, die es trägt.
+- Gezählt wird jedes Gerät, das an einer Traverse hängt. Was an einem Gerät hängt (Array unter dem Flugrahmen), zählt zu ihm, auch mit seinem Gewicht.
+- Gezeigt werden der Fallweg, bis das Seil spannt, und ob Länge und Gewicht passen. Ohne Angabe zum Seil bleibt es offen. Der Stoß beim Auffangen ist nicht gerechnet.
+- „Fehlende ergänzen“ wählt die kürzeste Länge aus 60, 100, 150, 200 und 300 cm, die mit 10 cm Luft reicht.
+- In der Lastrechnung tragen Fangseile nichts. In Materialliste und Stückliste stehen sie je Länge.

@@ -14,6 +14,7 @@ import { platesPanel } from "./sysboxx.ts";
 import { hitchOf, slides } from "../core/joints.ts";
 import { ground, type Ground, type Standing } from "../core/ground.ts";
 import type { Field } from "../core/truss.ts";
+import { hanging, lengthFor, ropes, sag, type Hung } from "../core/safety.ts";
 import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
@@ -403,6 +404,24 @@ function groundOf(one: Item, g: Ground): Child[] {
   const s = g.standing.find((x) => x.ids.includes(one.id)); if (!s?.kg || (!s.bears && s.ids.length < 2 && !s.tip)) return [];
   return [h("p", { className: s.tip === "over" ? "note over" : s.tip === "open" ? "note" : "note info", id: "stands", title: PROOF }, `Steht mit ${s.missing ? "mindestens " : ""}${kilo(s.kg)} auf ${s.deck ? "dem Podest" : "dem Boden"}. ${tipText(s)}${s.tip ? ", ohne Wind und seitliche Kräfte." : ""}`)];
 }
+/** Hängende Geräte mit ihren Fangseilen. Ohne geplantes Seil reicht für die Darstellung ein kurzer Weg */
+const secured = (act: Item[], list = loads(act, plan.parts)) => hanging(act, plan.parts, list);
+const rope = (list: Hung[], on: boolean) => edit(() => { for (const h of list) { if (!on) delete h.item.safety; else h.item.safety ??= { len: lengthFor(h), ...(ropeKg ? { kg: ropeKg } : {}) }; } });
+/** Zuletzt eingetragenes zulässiges Gewicht, gilt für die nächsten Seile */
+let ropeKg = 0;
+function ropeOf(items: Item[], all: Hung[]): Child[] {
+  const list = all.filter((h) => items.includes(h.item)); if (!list.length || list.length !== items.length || items.some((i) => i.locked)) return [];
+  const have = list.filter((h) => h.safety), one = list.length === 1 ? list[0] : null; if (!have.length) return [h("div", { className: "row", id: "rope" }, h("span", { className: "muted" }, "Zweite Sicherung: keine"), h("button", { id: "rope-add", onclick: () => rope(list, true) }, list.length > 1 ? "Fangseile dazu" : "Fangseil dazu"))];
+  const same = (f: (h: Hung) => number | undefined) => { const v = new Set(have.map(f)); return v.size === 1 ? String([...v][0] ?? "") : ""; }, set = (k: "len" | "kg", f: number) => (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; edit(() => { for (const x of have) { const s = { ...x.item.safety! }; if (v > 0 && v * f <= 20000) s[k] = v * f; else if (k === "kg") delete s.kg; x.item.safety = s; } if (k === "kg") ropeKg = v > 0 ? v : 0; }); };
+  const bad = have.find((x) => x.state === "bad"), say1 = bad ?? have.find((x) => x.state === "open") ?? have[0];
+  return [h("section", { id: "rope" }, h("p", { className: "muted" }, one ? "Fangseil" : `${have.length} von ${list.length} mit Fangseil`), h("div", { className: "grid3" }, h("label", {}, "Länge cm", h("input", { type: "number", min: "1", step: "10", value: same((x) => x.safety!.len / 10), "data-key": "rope-len", onchange: set("len", 10) })), h("label", { title: "Zulässiges Gerätegewicht laut Hersteller des Seils" }, "Zulässig kg", h("input", { type: "number", min: "0", value: same((x) => x.safety!.kg), "data-key": "rope-kg", onchange: set("kg", 1) }))),
+    h("p", { className: bad ? "note over" : "muted" }, `${one && one.drop !== undefined ? `Fallweg etwa ${Math.round(one.drop / 10)} cm. ` : ""}${bad ? "Reicht nicht: " : say1.state === "open" ? "Offen: " : "Gewicht passt: "}${say1.text}.`), h("div", { className: "row" }, have.length < list.length && h("button", { onclick: () => rope(list, true) }, "Fehlende ergänzen"), h("button", { id: "rope-del", onclick: () => rope(have, false) }, "Entfernen")))];
+}
+function ropePanel(all: Hung[]): Child[] {
+  if (!all.length) return []; const none = all.filter((x) => !x.safety), bad = all.filter((x) => x.state === "bad"), open = all.filter((x) => x.state === "open"), pick = (l: Hung[], text: string) => l.length ? h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = l.map((x) => x.item.id); show(); } }, text)) : null;
+  return [h("details", { id: "ropes", open: bad.length > 0 }, h("summary", {}, `Fangseile: ${all.length - none.length} von ${all.length} hängenden Geräten`), h("ul", { className: "loads" }, pick(bad, `${bad.length} zu kurz oder zu schwach`), pick(open, `${open.length} mit fehlender Angabe`), pick(none, `${none.length} ohne Fangseil`)),
+    none.length ? h("div", { className: "row" }, h("button", { id: "ropes-add", title: "Kürzeste passende Länge je Gerät", onclick: () => rope(none, true) }, "Fehlende ergänzen")) : null, h("p", { className: "muted" }, "Fangseile zählen in der Materialliste, tragen in der Rechnung aber nichts. Fallweg und Stoß beim Auffangen sind nicht bewertet."))];
+}
 function loadPanel(list: Load[], g: Ground, act: Item[]): Child[] {
   const floor = g.standing.filter((s) => !s.deck && s.kg >= 1), hot = worst(g), motors = act.some((i) => plan.parts[i.part].strands?.length); if (!list.length && !floor.length && !g.decks.length) return [];
   const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
@@ -660,7 +679,7 @@ function right() {
   const asm = only(items), slot = mounted(), act = inRoom ? inside(plan, inRoom) : activeItems(plan);
   const rackCtx: RackCtx = { plan, items: act, sel, cases: housings(), edit, select: (ids) => { sel = ids; show(); }, say, guide: () => void showGuide(), wire: startWiring, strips: () => void printStrips(act), full: (id) => lib.parts.get(id) };
   if (asm) { const a = plan.assemblies![asm.of]; out.push(h("section", { className: "own", id: "asm" }, h("b", {}, a.name), h("small", { className: "muted" }, `Baugruppe, ${KINDS[a.kind]}`), h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", id: "asm-open", onclick: () => openAssembly(asm.of) }, a.kind === "rack" ? "Rack bearbeiten" : "Bearbeiten"), h("button", { title: "Die Teile bleiben einzeln stehen", onclick: () => edit(() => { for (const i of plan.items) if (i.asm?.id === asm.id) delete i.asm; }) }, "Auflösen")))); }
-  const { list: weigh, stands } = weighAll(act, plan.parts, plan.lift), low = ground(act, plan.parts, stands);
+  const { list: weigh, stands } = weighAll(act, plan.parts, plan.lift), low = ground(act, plan.parts, stands), hung = secured(act, weigh), rope = ropes(hung, inRoom ? {} : plan.counts);
   if (items.length) {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     const fixed = items.some((i) => i.locked), groups = new Set(items.map((i) => i.group)), together = items.length > 1 && groups.size === 1 && !groups.has(undefined);
@@ -689,6 +708,7 @@ function right() {
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), items.some((i) => i.group) && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "mirror", title: "Zweites Exemplar spiegelbildlich, wird gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegeln"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+    if (!plan.level) out.push(...ropeOf(items, hung));
     out.push(...twinPanel(items));
     if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
     out.push(...effectPanel(ctx, false), ...lampPanel(ctx));
@@ -709,10 +729,11 @@ function right() {
   for (const n of per.values()) split.set(n, (split.get(n) ?? 0) + 1);
   const rule = [...split].sort((a, b) => b[0] - a[0]).map(([n, c]) => `${c} × ${n}`).join(", ");
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
-  if (!items.length || weigh.some((l) => l.state === "over") || worst(low).length) out.push(...loadPanel(weigh, low, act));
+  if (!items.length || weigh.some((l) => l.state === "over") || worst(low).length) out.push(...loadPanel(weigh, low, act)); if (!items.length && !plan.level) out.push(...ropePanel(hung));
   out.push(h("h2", {}, "Material ", h("small", {}, `${act.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? small.map(counted) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
+  if (rope.length) out.push(h("h2", {}, "Fangseile"), h("ul", { id: "rope-count" }, ...rope.map(counted)));
   const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
@@ -727,7 +748,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
+  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
@@ -752,7 +773,7 @@ const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("br
 /** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */
 async function orderLines() {
   const act = activeItems(plan), [cons, kit] = await Promise.all([lib.connectors().catch(() => null), wiresOf(act).length ? lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null]);
-  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : []; return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, deckParts(now, plan.parts, plan.counts).filter((x) => x.n)) }; };
+  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : []; return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, [...deckParts(now, plan.parts, plan.counts), ...ropes(secured(now), plan.counts)].filter((x) => x.n)) }; };
 }
 async function showOrder() {
   const mine = plan, now = await orderLines(); if (mine !== plan) return; const box = () => cases(activeItems(plan), plan.parts)[0], first = now(), g = plan.level && box() ? guide(plan, activeItems(plan), first.cons, first.runs) : null;

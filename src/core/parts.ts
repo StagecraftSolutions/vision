@@ -23,7 +23,7 @@ export interface Article {
   variants?: { units?: number | null; partNumber?: string | null; dimensions?: string | null; usableDepth?: number | null }[] | null;
   dimensions?: { w?: number | null; h?: number | null; d?: number | null };
   mount?: { fits?: string[]; provides?: { system: string }[] };
-  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; innerWidth?: number | null };
+  specs?: { legInset?: number | null; system?: string | null; form?: string | null; function?: string | null; length?: number | null; loadKg?: number | null; loadNote?: string | null; loadBasis?: string | null; innerWidth?: number | null };
   media?: { model?: { file?: string } | null };
   dock?: Dock[] | null; rails?: Rail[] | null; clamps?: Clamp[] | null;
   hang?: Hang[] | null;
@@ -116,7 +116,7 @@ export function fromArticle(a: Article): Part | null {
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),
     ...(a.rack && !a.rack.depth && (a.kind === "carrier" || a.category === "rack/anschlussfelder") ? { info: `Einbautiefe ${d} mm angenommen` } : a.rack?.fraction && !a.rack.width ? { info: "Breite und Höhe ungefähr, aus dem Anteil an der Rackbreite" } : {}),
-    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.kind === "speaker_mount" && a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
+    ...(a.clamps?.length ? { clamp: a.clamps[0].system } : {}), ...(a.clamps && (a.clamps.length > 1 || motion) ? { clamps: a.clamps } : {}), ...(motion ? { motion } : {}), ...(strands ? { strands } : {}), ...(a.specs?.loadKg ? { loadKg: a.specs.loadKg } : {}), ...(a.specs?.loadNote ?? a.specs?.loadBasis ? { loadNote: (a.specs.loadNote ?? a.specs.loadBasis)! } : {}), ...(a.kind === "panel" && a.category === "rack/blenden" ? { rack: { role: "blende" as const } } : a.kind === "carrier" && !a.id.startsWith("sysboxx") ? { rack: { role: "wanne" as const, inner } } : {}), ...(hitches ? { hitches } : {}), ...(box ? { box } : {}), ...light, ...(a.beam?.assumed?.length ? { info: "Maße und Lichtdaten teilweise angenommen" } : {}),
     origin: a.beam ? "center" : deck ? "top" : a.dock ? "center" : "bottom", ...(deck ? { legInset: a.specs?.legInset ?? 60 } : {}), source: "library",
   };
 }

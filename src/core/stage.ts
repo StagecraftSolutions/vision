@@ -24,8 +24,9 @@ const S = {
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
 
-export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
-  const c = S[size], parts: Record<string, Part> = {}, items: Item[] = [], both = [-1, 1];
+/** Werkzeug für Vorlagen: Teile holen, setzen und der Reihe nach aneinanderstecken */
+export function kit(prefix: string, articles: Article[]) {
+  const parts: Record<string, Part> = {}, items: Item[] = [];
   const round = (q: Quaternion) => q.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Quat;
   const part = (id: string): Part => {
     if (parts[id]) return parts[id];
@@ -35,10 +36,23 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   };
   const put = (id: string | Part, pos: Vec3, more: Partial<Item> = {}) => {
     const p = typeof id === "string" ? part(id) : (parts[id.id] = id);
-    items.push({ id: `${size}${items.length + 1}`, part: p.id, pos: pos.map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: [0, 0, 0, 1], ...more, ...(more.aim ? { aim: more.aim.map((x) => Math.round(x)) as Vec3 } : {}) });
+    items.push({ id: `${prefix}${items.length + 1}`, part: p.id, pos: pos.map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: [0, 0, 0, 1], ...more, ...(more.aim ? { aim: more.aim.map((x) => Math.round(x)) as Vec3 } : {}) });
   };
   const turn = (axis: Vec3, a: number) => round(new Quaternion().setFromAxisAngle(new Vector3(...axis), a));
+  /** Steckt Teile nacheinander auf das zuletzt gesetzte und verbindet sie fest. `joints` nach Teil */
+  const chain = (ids: string[], more: Partial<Item> = {}, joints: Record<string, Record<string, number>> = {}) => {
+    const from = items.length - 1;
+    for (const id of ids) {
+      const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(joints[id] ? { joints: joints[id] } : {}) }, pose = attach(next, last, [last], parts); if (!pose) throw new Error(`${id} passt nicht auf ${last.part}`);
+      put(id, [0, 0, 0], { ...more, ...(joints[id] ? { joints: joints[id] } : {}), ...pose });
+    }
+    const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
+  };
+  return { parts, items, part, put, chain, turn, round };
+}
 
+export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
+  const c = S[size], both = [-1, 1], { parts, items, part, put, chain, turn, round } = kit(size, articles);
   // Dach
   for (const p of roof.parts) put(p.article, p.pos, { rot: p.rot, ...(BLACK.test(p.article) ? { finish: "schwarz" as const } : {}) });
   // Planenträger liegen mit Haken auf den Gurtrohren, ihr Rohr 60 mm darüber. Gezeichnet in der nötigen Länge
@@ -134,10 +148,9 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   }
   // Demo neben der Bühne: links X206 im Schwenkbügel mit TV-Zapfen im Lampenstativ, rechts X205 mit Boxenadapter auf dem Boxenstativ, ausgezogen und fest verbunden
   for (const [s, foot, up, ...rest] of [[-1, "manfrotto_126bsu", 500, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
-    const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } }, from = items.length;
+    const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } };
     put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, up) });
-    for (const id of rest) { const last = items.at(-1)!, next: Item = { id: "neu", part: part(id).id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }; put(id, [0, 0, 0], { ...beside, ...attach(next, last, [last], parts) }); }
-    const set = items.slice(from); for (const m of mates(set, parts)) join(set, m, true);
+    chain(rest, beside);
   }
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",

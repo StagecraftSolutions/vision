@@ -1,7 +1,8 @@
 # Vorlagen
 
 Unter „Pläne“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
-Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
+Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass und eine Traverse mit Lampen auf zwei Gabelliften.
+Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 
 - Das Dach kommt aus der Library (`data/templates/buehne_*.json`), alles andere baut `src/core/stage.ts`.
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt

@@ -88,6 +88,8 @@ export interface Part {
   strands?: Strand[];
   /** Traglast laut Hersteller */
   loadKg?: number;
+  /** Bedingung zur Traglast, zum Beispiel ein kleinerer Wert nach anderer Regel */
+  loadNote?: string;
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */
   beam?: number;
   /** Lampe: was sie kann. Ohne Angabe gilt die Tabelle in light.ts */
@@ -233,7 +235,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

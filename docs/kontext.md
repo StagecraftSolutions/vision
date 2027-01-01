@@ -32,6 +32,11 @@ erzeugter Block `LOOK` in `src/style.css` (`node scripts/look.mjs sync ../Vision
 ändern. `node scripts/look.mjs` meldet neue eigene Farben, Schriften, Größen und Ecken, auch im CI. Die Zeichenfläche bleibt
 in beiden Themen dunkel, ihre Farben heißen `--vis-*`. Regeln: `docs/06-frontend-design.md` in StageCraft.
 
+## Neue Funktion, neues Bild
+Wer eine Funktion baut, die man sieht, ergänzt in derselben Runde die Doku auf stagecraft.solutions: Eintrag in `docs/vision/neu.md` und Text auf der
+passenden Seite (Repo `StageCraft-Doku`), dazu neue Bilder mit `scripts/vision-bilder.mjs` aus dem Repo `Website`. Ein eigenes Werkzeug bekommt auch
+eine Kachel auf der Webseite. Online geht beides erst, wenn die passende Vision-Version läuft.
+
 ## Sync
 Die Liste sagt, was und wie viel, der Plan sagt, wo. Jedes Unterprojekt kann einen Plan bekommen.
 

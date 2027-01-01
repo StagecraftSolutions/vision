@@ -4,7 +4,7 @@ import { newId, type Item, type Plan, type Vec3 } from "./plan.ts";
 
 export interface Group { name?: string; /** liegt in dieser Gruppe */ in?: string }
 /** Unbegrenzte Fläche durch `at` mit der Richtung `by`. Mehrere Gruppen können daran gespiegelt sein */
-export interface MirrorPlane { name: string; at: Vec3; by: Vec3; hidden?: true }
+export interface MirrorPlane { name: string; at: Vec3; by: Vec3; hidden?: true; /** Achse statt Ebene: `by` ist ihre Richtung, Kreise liegen darum */ axis?: true }
 export type Groups = Record<string, Group>;
 /** `focus`: geöffnete Gruppe, darin lassen sich die Teile einzeln wählen */
 export interface Scope { groups?: Groups; focus?: string }
@@ -53,22 +53,27 @@ export function regroup(plan: Plan, items: Item[], fresh: (id: string) => string
   return (id) => id && (to.get(id) ?? id);
 }
 
-// ---------- Spiegelebenen ----------
+// ---------- Ebenen und Achsen ----------
 export const validGroups = (g: unknown) => !!g && typeof g === "object" && Object.values(g as Groups).every((x) => !!x && typeof x === "object" && [x.name, x.in].every((s) => s === undefined || typeof s === "string"));
 const vec = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
-export const validPlanes = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, MirrorPlane>).every((x) => typeof x?.name === "string" && vec(x.at) && vec(x.by) && x.by.some((k) => k));
+export const validPlanes = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, MirrorPlane>).every((x) => typeof x?.name === "string" && vec(x.at) && vec(x.by) && x.by.some((k) => k) && (x.axis === undefined || x.axis === true));
 export function addPlane(plan: Plan, at: Vec3, by: Vec3): string {
   const id = newId(), all = (plan.planes ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Spiegelebene"), at: [...at], by: [...by] }; return id;
 }
-/** Vervielfältigungen, die an dieser Ebene gespiegelt sind */
+export function addAxis(plan: Plan, at: Vec3, by: Vec3): string {
+  const id = newId(), all = (plan.planes ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Achse"), at: [...at], by: [...by], axis: true }; return id;
+}
+/** Anordnungen an dieser Ebene oder um diese Achse */
 export const mirroredAt = (plan: Plan, id: string) => Object.entries(plan.twins ?? {}).filter(([, t]) => t.plane === id).map(([of]) => of);
-/** Entfernt eine Ebene. Was daran gespiegelt ist, bleibt stehen und ist danach für sich */
+/** Entfernt eine Ebene oder Achse. Was daran gespiegelt ist, bleibt stehen und ist danach für sich, Kreise behalten ihre Mitte */
 export function dropPlane(plan: Plan, id: string): void {
-  for (const of of mirroredAt(plan, id)) { for (const i of plan.items) if (i.twin?.of === of) delete i.twin; delete plan.twins![of]; }
+  for (const of of mirroredAt(plan, id)) { if (!plan.twins![of].mirror) { delete plan.twins![of].plane; continue; } for (const i of plan.items) if (i.twin?.of === of) delete i.twin; delete plan.twins![of]; }
   if (plan.twins && !Object.keys(plan.twins).length) delete plan.twins; if (plan.planes) { delete plan.planes[id]; if (!Object.keys(plan.planes).length) delete plan.planes; }
 }
 export const samePlane = (a: { at: Vec3; by: Vec3 }, b: { at: Vec3; by: Vec3 }) => { const la = Math.hypot(...a.by), lb = Math.hypot(...b.by), dot = a.by.reduce((s, x, k) => s + x * b.by[k], 0) / la / lb; return Math.abs(Math.abs(dot) - 1) < 1e-7 && Math.abs(a.by.reduce((s, x, k) => s + (x / la) * (a.at[k] - b.at[k]), 0)) < 0.05; };
+/** Liegen beide Ebenen oder beide Achsen aufeinander? */
+export const sameDatum = (a: { at: Vec3; by: Vec3 }, b: MirrorPlane) => { if (!b.axis) return samePlane(a, b); const la = Math.hypot(...a.by), lb = Math.hypot(...b.by), u = b.by.map((x) => x / lb), d = a.at.map((x, k) => x - b.at[k]), t = d.reduce((s, x, k) => s + x * u[k], 0); return Math.abs(a.by.reduce((s, x, k) => s + (x / la) * u[k], 0) - 1) < 1e-7 && Math.hypot(...d.map((x, k) => x - t * u[k])) < 0.05; };
 /** Pläne aus früheren Fassungen: Jede Spiegelung bekommt eine Ebene, gleiche teilen sich eine */
 export function ensurePlanes(plan: Plan): void {
-  for (const t of Object.values(plan.twins ?? {})) if (t.mirror && !(t.plane && plan.planes?.[t.plane])) t.plane = Object.entries(plan.planes ?? {}).find(([, p]) => samePlane(p, t))?.[0] ?? addPlane(plan, t.at, t.by);
+  for (const t of Object.values(plan.twins ?? {})) if (t.mirror && !(t.plane && plan.planes?.[t.plane])) t.plane = Object.entries(plan.planes ?? {}).find(([, p]) => !p.axis && samePlane(p, t))?.[0] ?? addPlane(plan, t.at, t.by);
 }

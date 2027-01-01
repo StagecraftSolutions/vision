@@ -31,10 +31,13 @@
   bleibt die ganze Auswahl stehen. Beim Löschen bleibt nur das Gesperrte.
 
 ## Baum
-- Links unter „Aufbau“ steht, woraus der Plan besteht: Spiegelebenen, Gruppen, Baugruppen und lose Teile nach Ebene und Art
-  (`src/core/tree.ts`). Klick wählt die ganze Zeile, Umschalt oder Strg wählt dazu, Doppelklick öffnet, F2 benennt um.
+- Links unter „Aufbau“ steht, woraus der Plan besteht: Ebenen und Achsen, Anordnungen, dann Gruppen, Baugruppen und lose
+  Teile nach Art (`src/core/tree.ts`). Klick wählt die ganze Zeile, Umschalt oder Strg wählt dazu, Doppelklick öffnet, F2 benennt um.
+- Hat der Plan Räume, steht darüber je Raum ein Ordner, was außerhalb steht unter „Ohne Raum“. Wo etwas steht, ergibt sich aus der Lage.
+  Klick wählt alles im Raum, Doppelklick öffnet ihn, das Auge blendet seinen Inhalt aus.
+- „Anordnungen“ nennt jede Spiegelung, Reihe, Linie und jeden Kreis. Klick wählt alle Exemplare, das Auge blendet sie aus.
 - Rechtsklick oder „…“ öffnet dasselbe Menü wie im Bild. Es zeigt nur, was gerade geht, zum Beispiel „Alle dieser Art auswählen“.
-- Das Auge blendet aus, nur für diese Sitzung. Bei Spiegelebenen merkt sich das der Plan.
+- Das Auge blendet aus, nur für diese Sitzung. Bei Ebenen und Achsen merkt sich das der Plan.
 - Ein Klick auf ein Teil in einer geschlossenen Gruppe öffnet diese.
 
 ## Anordnen
@@ -48,17 +51,24 @@
 - **Entlang eines Pfads**: Punkt für Punkt zeichnen, gerade oder rund, offen oder geschlossen. Enter oder „Fertig“ beendet, der erste Punkt
   schließt, Escape nimmt einen Punkt weg. Von oben bleibt die Höhe der Auswahl, von vorn und der Seite ihre Tiefe.
 - **Auf einem Kreis oder Bogen**: beginnt mit fünf auf dem vollen Kreis. Anzahl, Winkel, Radius, Lage (waagerecht oder stehend) und Mitte
-  sind einstellbar, die Mitte auch im Bild.
+  sind einstellbar, die Mitte auch im Bild oder eine Achse.
+- Gibt es schon Ebenen oder Achsen, fragt „Anordnen“ beim Spiegeln und beim Kreis zuerst, welche gelten soll, oder legt neu an.
 - Linien verteilen gleichmäßig zwischen zwei Rändern oder mit festem Abstand. Steht dabei etwas über das Ende hinaus, steht das rechts.
 
 ## Spiegelsymmetrisch
 - „An einer Ebene spiegeln“ legt zur Auswahl ein Gegenstück an einer **Spiegelebene** an. Beide Seiten werden gemeinsam bearbeitet ([bausteine.md](bausteine.md)).
   Ist etwas davon ausgewählt, sind beide Seiten und die Ebene zu sehen.
-- Ebenen liegen in `plan.planes`, mehrere Gruppen können dieselbe nutzen. Neue Spiegelungen nehmen die zuletzt genutzte Ebene,
-  die nicht durch die Auswahl läuft, sonst entsteht eine. „+ Ebene“ legt eine ohne Spiegelung an.
+- Ebenen liegen in `plan.planes`, mehrere Gruppen können dieselbe nutzen. Liegt die gewählte Ebene mitten in der
+  Auswahl, wird nicht gespiegelt. „+ Ebene, Achse“ legt eine ohne Spiegelung an, zwischen links und rechts oder vorn und hinten.
 - Anklicken lässt sich eine Ebene am Rand, am Schild oder im Baum. Pfeil verschiebt, Bogen dreht, rechts stehen Lage und Winkel.
   In den 2D-Ansichten einer Bühne ist sie eine gestrichelte Linie zum Ziehen.
   Alles daran Gespiegelte folgt. Werden alle Seiten zusammen verschoben, wandert die Ebene mit.
+
+## Achsen
+- Eine Achse ist eine Ebene mit `axis: true` in `plan.planes`, `by` ist ihre Richtung. Kreise können darum liegen (`twin.plane`), auch mehrere.
+- Stehend, von links nach rechts oder von vorn nach hinten. Neue gehen durch die Mitte der Auswahl, sonst durch den Nullpunkt.
+- Pfeile verschieben sie, rechts stehen Name, Richtung und Lage. In den 2D-Ansichten einer Bühne ist sie eine Linie oder, von oben auf
+  sie gesehen, ein Fadenkreuz. Die Kreise folgen. Wird ein ganzer Kreis verschoben, wandert die Achse mit. Ohne Achse behalten sie ihre Mitte.
 
 ## Bewegen
 - Griffe an der Auswahl: Pfeil = eine Achse, Fläche = eine Ebene, Bogen = drehen (15°, mit Umschalt 1°). Rot links/rechts,

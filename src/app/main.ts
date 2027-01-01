@@ -22,11 +22,11 @@ import { openMvr, type MvrCtx } from "./mvrpanel.ts";
 import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { settle } from "../core/twin.ts";
-import { addPlane, chain, common, dissolve, dropPlane, ensurePlanes, exactly, groupName, makeGroup, membersOf, outer } from "../core/groups.ts";
+import { addAxis, addPlane, chain, common, dissolve, dropPlane, ensurePlanes, exactly, groupName, makeGroup, membersOf, outer } from "../core/groups.ts";
 import { movePlane } from "../core/twin.ts";
 import { tree as outline } from "../core/tree.ts";
 import { planePanel } from "./planes.ts";
-import { Arrange } from "./arrange.ts";
+import { Arrange, type Way } from "./arrange.ts";
 import { Trace } from "./trace.ts";
 import { Tree } from "./tree.ts";
 import { DeckPlan, type Face as StageFace } from "./deckplan.ts";
@@ -670,13 +670,22 @@ function group() { const ids = chosen().map((i) => i.id); if (ids.length < 2) { 
 const groupsOf = (items: Item[]) => [...new Set(items.flatMap((i) => outer(i, scope()) ?? []))];
 function ungroup() { const l = groupsOf(chosen()); if (l.length) edit(() => { for (const g of l) dissolve(plan, g); }); else if (inGroup && sel.length) say("Diese Teile sind in der geöffneten Gruppe einzeln"); }
 /** Öffnet eine Gruppe. Ohne Angabe ist wieder der ganze Plan greifbar */
-function enterGroup(id: string) { if (dragged) commit(); inGroup = id; plane = ""; sel = []; parts.reveal(chain(plan.groups, id)); show(); bar(); }
+function enterGroup(id: string) { if (dragged) commit(); inGroup = id; plane = ""; sel = []; parts.reveal(chain(plan.groups, id), roomKey(membersOf(plan, id)[0])); show(); bar(); }
 function leaveGroup() { const g = inGroup; if (!g) return; enterGroup(plan.groups?.[g]?.in ?? ""); sel = grab(membersOf(plan, g).slice(0, 1).map((i) => i.id)); show(); }
 /** Wählt alle Teile dieser Art, in einer geöffneten Gruppe nur die darin */
 function sameKind() { const kinds = new Set(chosen().map((i) => i.part)), all = activeItems(plan).filter((i) => kinds.has(i.part) && viewer.seen(i) && (!viewer.inside || viewer.inside.ids.has(i.id)) && (!inGroup || chain(plan.groups, i.group).includes(inGroup))); sel = grab(all.map((i) => i.id)); show(); say(`${sel.length} Teile ausgewählt${sel.length > all.length ? ", Gruppen als Ganzes" : ""}`); }
 
 // ---------- Spiegelebenen ----------
 function pickPlane(id: string) { if (dragged) commit(); plane = lastPlane = id; sel = []; show(); }
+/** Ordner im Baum, in dem dieses Teil liegt, wenn der Plan nach Räumen geordnet ist */
+const roomKey = (i?: Item) => (i && plan.rooms?.length && !inRoom ? `r:${placed(plan).get(i.id) ?? NONE}` : "");
+/** Neue Achse, durch die Mitte der Auswahl oder durch den Nullpunkt */
+function newAxis(by: Vec3) { const l = chosen(), b = l.length ? bounds(l, plan.parts) : null, c = b ? b.getCenter(new Vector3()).toArray().map(Math.round) as Vec3 : [0, 0, 0] as Vec3; let id = ""; edit(() => { id = addAxis(plan, c, by); }); pickPlane(id); }
+/** Was sich als Ebene oder Achse anlegen lässt */
+function planeMenu(x: number, y: number) {
+  if (refused()) return; const entry = (sign: string, name: string, id: string, run: () => void) => h("button", { role: "menuitem", className: "way", id, onclick: () => { closeMenu(); run(); } }, icon(sign), h("span", {}, name));
+  openMenu(x, y, [[entry("ebene", "Ebene zwischen links und rechts", "new-plane-x", () => newPlane()), entry("ebene", "Ebene zwischen vorn und hinten", "new-plane-z", () => newPlane([0, 0, 0], [0, 0, 1]))], [entry("achse", "Stehende Achse", "new-axis-y", () => newAxis([0, 1, 0])), entry("achse", "Achse von links nach rechts", "new-axis-x", () => newAxis([1, 0, 0])), entry("achse", "Achse von vorn nach hinten", "new-axis-z", () => newAxis([0, 0, 1]))]]);
+}
 function newPlane(at: Vec3 = [0, 0, 0], by: Vec3 = [1, 0, 0]) { let id = ""; edit(() => { id = addPlane(plan, at, by); }); pickPlane(id); }
 /** Zug an einer Spiegelebene, in 3D wie in 2D */
 function dragPlane(id: string, at: Vec3, by: Vec3, done: boolean) { if (guarded) return; dragged ||= state(); movePlane(plan, id, at, by); viewer.repose(); if (done) commit(); }
@@ -696,7 +705,8 @@ function endTrace() { if (!trace) return; trace = null; viewer.trace(null); plan
 /** Liste der Anordnungen, aus dem Menü, der rechten Spalte und der Leiste */
 function arrangeMenu(x: number, y: number) {
   if (refused()) return; const items = movers(); if (!items.length) { say("Erst etwas auswählen"); return; } if (held(items)) return; if (!arranging.can(items)) { say("Davon gehört schon etwas zu einer Anordnung, bitte erst lösen"); return; }
-  openMenu(x, y, arranging.ways(items).map((l) => l.map((w) => h("button", { role: "menuitem", className: "way", id: `arrange-${w.id}`, title: w.title, onclick: () => { closeMenu(); w.run(); } }, icon(w.icon), h("span", {}, w.name)))));
+  const ways = (all: Way[][]) => openMenu(x, y, all.map((l) => l.map((w) => h("button", { role: "menuitem", className: "way", id: `arrange-${w.id}`, title: w.title, onclick: () => { closeMenu(); if (w.more) ways(w.more); else w.run(); } }, icon(w.icon), h("span", {}, w.name), w.more && h("small", {}, "▸")))));
+  ways(arranging.ways(items));
 }
 /** Am Handy liegt das Feld zur Anordnung auf Wunsch über dem Bild, die rechte Spalte ist dort weit weg */
 const arranged = h("div", { id: "arranged", hidden: true }); $("stage").append(arranged);
@@ -722,7 +732,7 @@ function menu(x: number, y: number) {
   const under = viewer.under, mine = groupsOf(items), full = exactly(plan, items), array = one && arrayOf(items[0].id, activeItems(plan), plan.parts) ? items[0].id : under && items.some((i) => i.id === under) && arrayOf(under, activeItems(plan), plan.parts) ? under : "", kinds = new Set(items.map((i) => i.part)).size;
   // Nur was gerade geht, in Blöcken
   const blocks: (HTMLElement | false | "" | null | undefined)[][] = at ? [[entry("Umbenennen", "F2", rename), entry(at.hidden ? "Einblenden" : "Ausblenden", "", () => hidePlane(plane)), entry("Entfernen", "Entf", () => removePlane(plane))]]
-    : !items.length ? [[entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), plan.items.some((i) => i.locked) && entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; })), (viewer.veiled.size > 0 || viewer.hidden.size > 0) && entry("Alles einblenden", "", () => { viewer.veiled.clear(); viewer.hidden.clear(); show(); })], [!!inGroup && entry(`„${groupName(plan, inGroup)}“ verlassen`, "Esc", leaveGroup), entry("Spiegelebene anlegen", "", () => newPlane())]]
+    : !items.length ? [[entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), plan.items.some((i) => i.locked) && entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; })), (viewer.veiled.size > 0 || viewer.hidden.size > 0) && entry("Alles einblenden", "", () => { viewer.veiled.clear(); viewer.hidden.clear(); show(); })], [!!inGroup && entry(`„${groupName(plan, inGroup)}“ verlassen`, "Esc", leaveGroup), entry("Ebene oder Achse anlegen", "▸", () => planeMenu(x, y))]]
     : [[!planner.live && !isStage() && items.some((i) => isDeck(plan.parts[i.part])) && entry("Als Bühne bearbeiten", "", () => openDecks(items.map((i) => i.id))), !!array && entry("Line-Array bearbeiten", "", () => openArray(array)), full && mine.includes(full) && entry("Gruppe öffnen", "", () => enterGroup(full)), !plan.level && only(items) && entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of))],
       [items.length > 1 && !full && entry("Gruppieren", "G", group), mine.length > 0 && entry("Gruppe auflösen", "Umschalt G", ungroup), full && mine.includes(full) && entry("Umbenennen", "F2", rename), !plan.level && !only(items) && items.length > 1 && entry("Als Baugruppe speichern", "", saveAssembly), entry(kinds === 1 ? "Alle dieser Art auswählen" : "Alle dieser Arten auswählen", "", sameKind)],
       [arranging.can(items) && entry("Anordnen", "▸", () => arrangeMenu(x, y)), !locked && !items.some((i) => i.locked) && entry("Von Punkt zu Punkt verschieben", "P", pointToPoint)],
@@ -742,23 +752,23 @@ menuBox.addEventListener("keydown", (e) => {
 });
 addEventListener("pointerdown", (e) => { if (!menuBox.contains(e.target as Node)) closeMenu(); }, true); addEventListener("blur", closeMenu);
 function hidePlane(id: string) { edit(() => { const p = plan.planes![id]; if (p.hidden) delete p.hidden; else p.hidden = true; }); }
-function removePlane(id: string) { edit(() => dropPlane(plan, id)); plane = ""; show(); say("Spiegelebene entfernt"); }
+function removePlane(id: string) { const axis = plan.planes?.[id]?.axis; edit(() => dropPlane(plan, id)); plane = ""; show(); say(axis ? "Achse entfernt" : "Spiegelebene entfernt"); }
 /** Öffnet das Namensfeld im Baum, für die gewählte Gruppe oder Ebene */
-function rename() { const g = exactly(plan, chosen()); if (!plane && !(sel.length && g)) return; if (plane) parts.reveal([]); else parts.reveal(chain(plan.groups, g!).slice(1)); parts.name(plane ? `p:${plane}` : `g:${g}`); left(); }
+function rename() { const g = exactly(plan, chosen()); if (!plane && !(sel.length && g)) return; if (plane) parts.reveal([], "planes"); else parts.reveal(chain(plan.groups, g!).slice(1), roomKey(chosen()[0])); parts.name(plane ? `p:${plane}` : `g:${g}`); left(); }
 const parts = new Tree({
-  nodes: () => outline(plan, inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => new Set(sel), plane: () => plane, focus: () => inGroup, layers: () => viewer.hidden, veiled: () => viewer.veiled, hiddenPlane: (id) => !!plan.planes?.[id]?.hidden,
+  nodes: () => outline(plan, inRoom ? inside(plan, inRoom) : activeItems(plan), !inRoom), sel: () => new Set(sel), plane: () => plane, focus: () => inGroup, layers: () => viewer.hidden, veiled: () => viewer.veiled, hiddenPlane: (id) => !!plan.planes?.[id]?.hidden,
   choose(n, more) {
-    if (n.kind === "plane") { pickPlane(n.id); return; }
+    if (n.kind === "plane" || n.kind === "axis") { pickPlane(n.id); return; }
     if (dragged) commit(); const on = new Set(sel), add = more && sel.length > 0; plane = "";
     // Eine Zeile aus einer anderen Gruppe öffnet diese, beim Dazuwählen die engste gemeinsame
     const was = inGroup; inGroup = (add ? common(plan, plan.items.filter((i) => on.has(i.id) || n.ids.includes(i.id))) : n.up) ?? ""; if (add && inGroup && chain(plan.groups, n.up).indexOf(inGroup) < 0 && n.up !== inGroup) inGroup = plan.groups?.[inGroup]?.in ?? "";
     if (add && n.ids.every((i) => on.has(i))) for (const i of n.ids) on.delete(i);
     sel = add ? grab([...on, ...n.ids.filter((i) => !sel.includes(i))]) : grab(n.ids); viewer.under = null; show(); if (was !== inGroup) bar();
   },
-  enter(n) { if (n.kind === "group") enterGroup(n.id); else if (n.kind === "asm") openItem(plan.items.find((i) => i.id === n.ids[0])); else if (n.kind === "item") openItem(plan.items.find((i) => i.id === n.id)); },
-  menu(n, x, y) { if (n.kind === "plane" ? plane !== n.id : !n.ids.every((i) => sel.includes(i))) this.choose(n, false); viewer.under = null; menu(x, y); },
-  eye(n, on) { if (n.kind === "plane") { hidePlane(n.id); return; } if (n.kind === "layer") { if (on) viewer.hidden.delete(n.id as Part["layer"]); else viewer.hidden.add(n.id as Part["layer"]); } else for (const i of n.ids) if (on) viewer.veiled.delete(i); else viewer.veiled.add(i); show(); },
-  rename(n, name) { edit(() => { if (n.kind === "plane") plan.planes![n.id].name = name; else if (n.kind === "group") (plan.groups ??= {})[n.id] = { ...plan.groups?.[n.id], name }; }); },
+  enter(n) { if (n.kind === "room") openRoom(n.id); else if (n.kind === "group") enterGroup(n.id); else if (n.kind === "asm") openItem(plan.items.find((i) => i.id === n.ids[0])); else if (n.kind === "item") openItem(plan.items.find((i) => i.id === n.id)); },
+  menu(n, x, y) { if (n.kind === "plane" || n.kind === "axis" ? plane !== n.id : !n.ids.every((i) => sel.includes(i))) this.choose(n, false); viewer.under = null; menu(x, y); },
+  eye(n, on) { if (n.kind === "plane" || n.kind === "axis") { hidePlane(n.id); return; } if (n.part && on) viewer.hidden.delete(n.id as Part["layer"]); if (n.kind === "layer" && !n.part) { if (on) viewer.hidden.delete(n.id as Part["layer"]); else viewer.hidden.add(n.id as Part["layer"]); } else for (const i of n.ids) if (on) viewer.veiled.delete(i); else viewer.veiled.add(i); show(); },
+  rename(n, name) { edit(() => { if (n.kind === "plane" || n.kind === "axis") plan.planes![n.id].name = name; else if (n.kind === "group") (plan.groups ??= {})[n.id] = { ...plan.groups?.[n.id], name }; }); },
 });
 function selectAll() { sel = activeItems(plan).filter((i) => !truss?.others.has(i.id) && (!viewer.inside || viewer.inside.ids.has(i.id)) && viewer.seen(i) && (!inGroup || chain(plan.groups, i.group).includes(inGroup))).map((i) => i.id); show(); }
 
@@ -882,9 +892,9 @@ function partsList(): HTMLElement[] {
     h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name)))]),
     ...(updates() ?? []), ...(inCloud() ? cloud!.shelf() : []),
     ...(isStage() ? planner.left().filter((c): c is HTMLElement => c instanceof HTMLElement) : []),
-    h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Spiegelebene anlegen, an der sich Teile spiegeln lassen", onclick: () => newPlane() }, "+ Ebene")),
+    h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Ebene zum Spiegeln oder Achse für Kreise anlegen", onclick: (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); planeMenu(r.left, r.bottom); } }, "+ Ebene, Achse")),
     ...(inGroup ? [h("div", { className: "group-open" }, h("span", {}, `In „${groupName(plan, inGroup)}“`), h("button", { id: "group-leave", title: "Escape", onclick: leaveGroup }, "Verlassen"))] : []),
-    ...(plan.items.length ? [parts.element] : [h("p", { className: "muted" }, plan.level && plan.kind === "rack" ? "Noch nichts. Fang mit einem Gehäuse an." : "Noch nichts. Fang mit Podesten oder Traversen an.")]),
+    ...(plan.items.length || plan.planes || (!inRoom && plan.rooms) ? [parts.element] : [h("p", { className: "muted" }, plan.level && plan.kind === "rack" ? "Noch nichts. Fang mit einem Gehäuse an." : "Noch nichts. Fang mit Podesten oder Traversen an.")]),
     h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen"))];
 }
 /** Übernimmt neue Fassungen von Teilen, als ein Schritt für Rückgängig */

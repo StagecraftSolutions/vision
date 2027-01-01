@@ -493,6 +493,7 @@ export class Viewer {
     if (this.tape) { this.showTape(); return; }
     if (this.seek) { this.showTrace(); return; }
     const plane = this.plane.on && this.plan.planes?.[this.plane.on], border = this.borders.find((b) => b.id === this.plane.on);
+    if (plane && plane.axis && border && !this.frozen && !this.safe) { this.gizmo.only = (g) => g.kind === "move"; this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[1]).multiplyScalar(0.5); this.gizmo.quaternion.identity(); return; }
     if (plane && border && !this.frozen && !this.safe) { const n = new Vector3(...plane.by).normalize(); this.gizmo.only = (g) => (g.kind === "move" && g.axis === 0) || (g.kind === "turn" && g.axis === 1); this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[2]).multiplyScalar(0.5); this.gizmo.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), n); return; }
     if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
     if (items.length === 1 && !this.plan.level?.startsWith("komp")) this.showRings(items[0].id);
@@ -505,6 +506,10 @@ export class Viewer {
     const list = Object.entries(this.plan.planes ?? {}).filter(([id, p]) => !p.hidden || id === this.plane.on || id === this.plane.shown); if (!list.length || this.plan.level === "komponente") return;
     const b = new Box3(), one = new Box3(); for (const o of this.objs.values()) if (o.visible) b.union(one.setFromPoints(corners(o.userData.part)).applyMatrix4(o.matrixWorld)); if (b.isEmpty()) b.set(new Vector3(-2000, 0, -2000), new Vector3(2000, 2500, 2000)); b.expandByScalar(500); b.min.y = Math.max(b.min.y, 0);
     for (const [id, p] of list) {
+      if (p.axis) {
+        const n = new Vector3(...p.by).normalize(), at = new Vector3(...p.at), on = id === this.plane.on || id === this.plane.shown; let lo = Infinity, hi = -Infinity; for (let k = 0; k < 8; k++) { const t = new Vector3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).sub(at).dot(n); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+        const from = at.clone().addScaledVector(n, lo), to = at.clone().addScaledVector(n, hi), s = label(p.name); this.planes.add(this.stroke([from, to], on ? MIRROR.on : MIRROR.off)); s.position.copy(to); this.planes.add(s); this.borders.push({ id, q: [from, to, to, to], wide: s.userData.sign }); continue;
+      }
       const n = new Vector3(...p.by).normalize(), at = this.planeAt(p, b), u = Math.abs(n.y) > 0.99 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0).cross(n).normalize(), w = n.clone().cross(u).normalize(), on = id === this.plane.on || id === this.plane.shown; if (w.y < 0) w.negate(); let hu = 0, hw = 0;
       for (let k = 0; k < 8; k++) { const d = new Vector3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).sub(at); hu = Math.max(hu, Math.abs(d.dot(u))); hw = Math.max(hw, Math.abs(d.dot(w))); }
       const c = (a: number, e: number) => at.clone().addScaledVector(u, a * hu).addScaledVector(w, e * hw), q = [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)], edge = new LineSegments2(new LineSegmentsGeometry().setPositions([0, 1, 1, 2, 2, 3, 3, 0].flatMap((k) => q[k].toArray())), on ? MIRROR.on : MIRROR.off); edge.raycast = () => {}; edge.renderOrder = 2; this.planes.add(edge);
@@ -818,10 +823,10 @@ export class Viewer {
     };
     /** Zug an einer Spiegelebene: entlang ihrer Richtung oder um die Hochachse */
     const shiftPlane = (e: PointerEvent, p: { id: string; at: Vec3; by: Vec3 }) => {
-      const n = new Vector3(...p.by).normalize(); let at = new Vector3(...p.at), by = n.clone();
+      const axis = this.plan.planes?.[p.id]?.axis, n = axis ? this.gizmo.dir(held!.grip!.axis) : new Vector3(...p.by).normalize(); let at = new Vector3(...p.at), by = n.clone();
       if (held!.grip!.kind === "move") {
         const a = onAxis(held!.ray, held!.at, n), b = onAxis(ray.ray, held!.at, n); if (a === null || b === null) return; const from = at.dot(n), to = from + b - a, goal = this.grid && !e.altKey ? Math.round(to / this.grid) * this.grid : Math.round(to);
-        at.addScaledVector(n, goal - from); this.on.plane?.(p.id, at.toArray() as Vec3, p.by, false); this.on.hint(`Spiegelebene um ${signed(goal - from)} verschoben. Alt: ohne Raster`);
+        at.addScaledVector(n, goal - from); this.on.plane?.(p.id, at.toArray() as Vec3, p.by, false); this.on.hint(`${axis ? "Achse" : "Spiegelebene"} um ${signed(goal - from)} verschoben. Alt: ohne Raster`);
       } else {
         const up = new Vector3(0, 1, 0), plane = new Plane().setFromNormalAndCoplanarPoint(up, held!.pivot), a = held!.ray.intersectPlane(plane, new Vector3())?.sub(held!.pivot), b = ray.ray.intersectPlane(plane, new Vector3())?.sub(held!.pivot); if (!a || !b) return;
         let deg = (Math.atan2(a.clone().cross(b).y, a.dot(b)) * 180) / Math.PI; const step = e.altKey ? 0.1 : e.shiftKey ? 1 : 15; deg = Math.round(deg / step) * step + 0; by.applyAxisAngle(up, (deg * Math.PI) / 180); at = held!.pivot.clone();

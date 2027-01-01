@@ -3,7 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from "three";
 import { between, carry, shifted, spot, toStart } from "./arrange.ts";
 import { link, linked } from "./axes.ts";
 import { clampsOf, docksOf } from "./joints.ts";
-import { chain, exactly, makeGroup, membersOf, regroup, samePlane } from "./groups.ts";
+import { chain, exactly, makeGroup, membersOf, regroup, sameDatum } from "./groups.ts";
 import { extent, newId, type Item, type Part, type Plan, type Quat, type Twin, type Vec3 } from "./plan.ts";
 import { setPatch } from "./patch.ts";
 import { cargo } from "./rack.ts";
@@ -107,7 +107,7 @@ export function pair(plan: Plan, a: string[], b: string[], how: Twin): { of: str
   for (const l of [from, [...to.values()]]) if (l.length > 1 && !exactly(plan, l) && !l.every((i) => i.asm && i.asm.id === l[0].asm?.id)) makeGroup(plan, l.map((i) => i.id));
   align(plan, of, 0); return { of };
 }
-/** Verschiebt oder dreht eine Spiegelebene. Was daran gespiegelt ist, folgt auf der anderen Seite. `sel` bestimmt, welche Seite stehen bleibt, sonst das Vorbild */
+/** Verschiebt oder dreht eine Spiegelebene oder Achse. Was daran gespiegelt ist, folgt auf der anderen Seite, was darum im Kreis steht, ebenso. `sel` bestimmt, welche Seite stehen bleibt, sonst das Vorbild */
 export function movePlane(plan: Plan, id: string, at: Vec3, by: Vec3, sel: string[] = []): void {
   const p = plan.planes?.[id]; if (!p) return; p.at = clean(at, 100) as Vec3; p.by = clean(v(by).normalize().toArray(), 1e6) as Vec3; const on = new Set(sel);
   for (const [of, t] of Object.entries(plan.twins ?? {})) if (t.plane === id) { t.at = [...p.at]; t.by = [...p.by]; const all = [...members(plan.items, of)].sort((a, b) => a[0] - b[0]); if (all.length) align(plan, of, (all.find(([, l]) => l.some((i) => on.has(i.id))) ?? all[0])[0]); }
@@ -127,17 +127,17 @@ export function settle(plan: Plan, before: Item[], sel: string[] = []): void {
     if (fresh.length) { const all = mates([...plan.items], plan.parts); for (const [n, l] of now) for (const ids = new Set(l.map((i) => i.id));;) { const add = fresh.filter((i) => !i.twin && (all.some((m) => (m.a.item === i.id && ids.has(m.b.item)) || (m.b.item === i.id && ids.has(m.a.item))) || cargo(ids, plan.items, plan.parts).includes(i))); if (!add.length) break; for (const i of add) { i.twin = { of, n, src: i.id }; ids.add(i.id); if (l[0].group && !i.group && l.every((x) => x.group === l[0].group)) i.group = l[0].group; } } now = members(plan.items, of); }
     const changed = [...now].filter(([n, l]) => was.has(n) && sign(l, plan.items) !== sign(was.get(n)!, before)).map(([n]) => n), t = plan.twins[of], plane = t.plane ? plan.planes?.[t.plane] : undefined; if (t.plane && !plane) delete t.plane;
     const lead = () => (changed.length ? changed : [...now.keys()].sort((a, b) => a - b)).find((n) => now.get(n)!.some((i) => chosen.has(i.id))) ?? changed[0] ?? Math.min(...now.keys());
-    if (plane && (JSON.stringify(plane.at) !== JSON.stringify(t.at) || JSON.stringify(plane.by) !== JSON.stringify(t.by))) { const same = !changed.length && samePlane(plane, t); t.at = [...plane.at]; t.by = [...plane.by]; if (!same) align(plan, of, lead()); continue; }
+    if (plane && (JSON.stringify(plane.at) !== JSON.stringify(t.at) || JSON.stringify(plane.by) !== JSON.stringify(t.by))) { const same = !changed.length && sameDatum(t, plane); t.at = [...plane.at]; t.by = [...plane.by]; if (!same) align(plan, of, lead()); continue; }
     // Die Traverse unter der Linie wurde bewegt: Was daran aufgereiht ist, geht mit
     const rail = t.track?.rail, under = rail ? plan.items.find((i) => i.id === rail) : undefined; if (rail && !under) delete t.track!.rail; const shift = under && old.has(rail!) ? moveOf(under, before) : null;
     if (shift) { const all = changed.length === now.size && shared([...now.values()].flat(), before), along = all && all.elements.every((x, k) => Math.abs(x - shift.elements[k]) < (k > 11 ? 1 : 1e-4)), n = lead(); shifted(t, shift); if (!along) { if (!changed.length) for (const i of now.get(n)!) Object.assign(i, carry(i, shift)); align(plan, of, n); } continue; }
     if (!changed.length) continue;
     if (changed.length === now.size) {
       const d = shared([...now.values()].flat(), before);
-      if (d && !t.mirror) { shifted(t, d); continue; }
+      if (d && !t.mirror && !plane) { shifted(t, d); continue; }
       if (d) {
         const at = clean(v(t.at).applyMatrix4(d).toArray(), 100) as Vec3, by = clean(v(t.by).applyQuaternion(new Quaternion().setFromRotationMatrix(d)).toArray(), 1e4) as Vec3; if (!plane) { t.at = at; t.by = by; continue; }
-        if (went.has(t.plane!) || samePlane({ at, by }, plane)) continue;
+        if (went.has(t.plane!) || sameDatum({ at, by }, plane)) continue;
         const rest = Object.entries(plan.twins).filter(([k, x]) => k !== of && x.plane === t.plane).flatMap(([k]) => plan.items.filter((i) => i.twin?.of === k)), e = rest.length ? shared([...[...now.values()].flat(), ...rest], before) : d;
         if (e) { went.add(t.plane!); plane.at = at; plane.by = by; for (const x of Object.values(plan.twins)) if (x.plane === t.plane) { x.at = [...at]; x.by = [...by]; } continue; }
       }

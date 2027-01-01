@@ -129,6 +129,6 @@ Bereich am Artikel, „Vollbild“ öffnet ihn groß.
 - Spiegelsymmetrisch, Reihe, Linie (Gurt, Rohr, Pfad) und Kreis, Bedienung in [bedienung.md](bedienung.md). `arrange.ts` rechnet die Plätze, `twin.ts` hält die Exemplare gleich.
 - Alle Exemplare werden gemeinsam bearbeitet: verschieben, verstellen, ansetzen, löschen, Farbe. Welches man anfasst, ist egal.
 - **Einzeln bearbeiten** löst ein Exemplar heraus, **Anordnung lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
-- Bewegt man alle zusammen, wandern Spiegelebene, Linie und Kreis mit. Ein Teil gehört höchstens zu einer Anordnung.
+- Bewegt man alle zusammen, wandern Spiegelebene, Achse, Linie und Kreis mit. Ein Teil gehört höchstens zu einer Anordnung.
 - Echte Teile lassen sich nicht umstülpen. Vision dreht sie so, dass ihre Anschlüsse spiegelbildlich liegen, ein Knebel kann auf der anderen Seite sitzen.
 - Im Plan: `Plan.twins` (Ebene, Abstand, `track` für Linien oder `arc` für Kreise) und `Item.twin` (Verbund, Nummer, Vorbild). `edit()` in `main.ts` ruft nach jeder Änderung `settle` auf.

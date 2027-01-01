@@ -29,6 +29,8 @@ const ICON: Record<string, string> = {
   auge: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
   augezu: '<path d="M4 4l16 16M9.5 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.6A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9"/>',
   ebene: '<path d="M7 7l10-4v14L7 21z"/>',
+  raum: '<path d="M4 20V6l8-3 8 3v14M4 20h16M9.5 20v-6h5v6"/>',
+  achse: '<path d="M5 19 19 5" stroke-dasharray="5 2.5 1 2.5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',
   spiegel: '<path d="M12 3v18M9 7 3 17h6zM15 7l6 10h-6z"/>',
   symmetrie: '<path d="M12 3v18" stroke-dasharray="3 2.5"/><rect x="3.5" y="8" width="5" height="8" rx="1"/><rect x="15.5" y="8" width="5" height="8" rx="1"/>',
   reihe: '<rect x="2.5" y="9" width="4.5" height="6" rx="1"/><rect x="9.75" y="9" width="4.5" height="6" rx="1"/><rect x="17" y="9" width="4.5" height="6" rx="1"/>',

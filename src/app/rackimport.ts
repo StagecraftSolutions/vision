@@ -12,7 +12,7 @@ export interface ImportCtx { parts: Map<string, Part>; keys: Map<string, Key>; c
 const LABEL = { neu: "neu", da: "schon übernommen", neuer: "neuere Fassung", mehr: "jetzt mit Steckern, Texten und Kabeln", beides: "neuere Fassung, in Vision geändert" };
 
 /** Alle JSON-Dateien eines Ordners und seiner Unterordner */
-async function walk(dir: FileSystemDirectoryHandle, deep = 3): Promise<File[]> {
+export async function walk(dir: FileSystemDirectoryHandle, deep = 3): Promise<File[]> {
   const out: File[] = [];
   for await (const [name, e] of dir.entries()) {
     if (e.kind === "file") { if (/\.json$/i.test(name)) out.push(await (e as FileSystemFileHandle).getFile()); }

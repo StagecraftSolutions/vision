@@ -30,7 +30,7 @@ import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
 import { cargo, cases, moveTo, HE, nextSlot, number, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
-import { rackImport } from "./rackimport.ts";
+import { rackImport, walk } from "./rackimport.ts";
 import { fromRack, rackProjects, titleOf, type RackProject } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
@@ -50,6 +50,8 @@ import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
 import { address, PatchView } from "./patchview.ts";
 import { ROADMAP } from "./roadmap.ts";
+import { Home } from "./landing.ts";
+import { BASE, known, RACKS, sample, STARTS } from "../core/starts.ts";
 import { compare, freshen, plain, START, TEMPLATES } from "../core/filing.ts";
 import { Conflict, download, meta, Store, type Rec } from "./store.ts";
 import { Viewer, type Spot, type View } from "./viewer.ts";
@@ -61,6 +63,10 @@ let undo: string[] = [], redo: string[] = [];
 let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { plan: Plan; undo: string[]; redo: string[]; spot: Spot; sel: string[]; room: string; of?: string; buy?: Plan["buy"] }[] = [];
 /** Offener Raum der Venue, leer: die ganze Venue */
 let inRoom = "";
+/** Ein Rack, eine Bühne oder eine Blende allein geöffnet, ohne Design darunter. „Fertig“ führt zur Startseite */
+let solo = false;
+/** Der nächste Plan kommt nur als Bild hinter die Startseite */
+let behind = false;
 
 const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
 const viewer = new Viewer($("stage"), source, {
@@ -128,7 +134,10 @@ function edit(f: () => void) {
   if (state() === before) { show(); return; }
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; touch(); show();
 }
-function touch() { plan.updated = new Date().toISOString(); store.filed(plan.id).dirty = true; savedText(); clearTimeout(timer); timer = window.setTimeout(() => void save(), 500); }
+function touch() {
+  const f = store.filed(plan.id); f.dirty = true; if (f.example && !TEMPLATES.some(([k]) => k === f.example)) { delete f.example; delete f.sum; }   // Beispiele der Startseite sind ab der ersten Änderung eigene Pläne
+  plan.updated = new Date().toISOString(); savedText(); clearTimeout(timer); timer = window.setTimeout(() => void save(), 500);
+}
 /** Merkt den Entwurf im Browser. In die Datei schreibt erst `saveFile` */
 async function save() {
   clearTimeout(timer);
@@ -136,13 +145,13 @@ async function save() {
   if (now === last) return;
   const p = structuredClone(slim(plan));
   try { await store.draft(p); last = now; storageError = ""; } catch { storageError = NO_DRAFT; }
-  if (p.level) await reload(); else current(p.id);
+  if (p.level) await reload(); if (!p.level || (solo && !trail.length)) current(p.id);
   // Nur bei einer neuen Meldung neu zeichnen, sonst verschwindet, was gerade getippt wird
   savedText(); if (storageError !== told) right();
 }
 const NO_DRAFT = "Dieser Browser merkt sich gerade keine Änderungen. Bitte mit „Speichern“ als Datei sichern, bevor du die Seite schließt.";
 /** Was der nächste Start öffnet: ein unverändertes Beispiel frisch, sonst diesen Plan */
-function current(id: string) { const f = store.filed(id); void meta.set("current", f.example && !f.dirty ? `beispiel:${f.example}` : id).catch(() => {}); }
+function current(id: string) { if (home.open) return; const f = store.filed(id); void meta.set("current", f.example && !f.dirty ? `beispiel:${f.example}` : id).catch(() => {}); }
 /** Speichern-Knopf, Cmd+S und Strg+S: schreibt den Plan in seine Datei. Ergebnis: ob er jetzt dort steht */
 let saving = false;
 async function saveFile(force = false): Promise<boolean> {
@@ -155,7 +164,7 @@ async function saveFile(force = false): Promise<boolean> {
     if (store.ready) await store.write(p, force); else await store.export(p, force);
     conflict = null; storageError = ""; if (mine !== plan) return true;
     if (state() === now) last = now; else { last = ""; store.filed(plan.id).dirty = true; await save(); }
-    if (p.level) await reload(); else current(p.id);
+    if (p.level) await reload(); if (!p.level || (solo && !trail.length)) current(p.id);
     restoreBar.hidden = true; say(store.filed(p.id).how === "download" ? "Als Datei gesichert" : "Gespeichert"); return true;
   } catch (e) {
     if ((e as Error).name === "AbortError") return false;   // Auswahl oder Teilen abgebrochen: Entwurf bleibt
@@ -177,19 +186,23 @@ function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(befo
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { document.body.classList.remove("boot"); if (!behind) home.close(); rig.hide(); if (!inside) { trail = []; solo = false; } inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
 /** Öffnet den Editor über dem, was gerade offen ist */
 async function enter(doc: Plan, fresh = false, of?: string) {
+  if (home.open) { openSolo(doc, fresh); return; }
   if (dragged) commit(); await save(); trail.push({ plan, undo, redo, spot: viewer.spot(), sel, room: inRoom, ...(of ? { of, buy: doc.buy } : {}) }); openPlan(doc, true); if (fresh) { last = ""; touch(); }
 }
+/** Öffnet ein Dokument für sich allein, ohne Design darunter */
+function openSolo(doc: Plan, fresh = false) { home.close(); openPlan(doc); solo = !!doc.level; if (fresh) { last = ""; touch(); } current(plan.id); show(); }
 async function leave() {
   if (dragged) commit(); await save();
   // „Fertig“ schließt die Arbeit ab: Ist ein Ordner verbunden, kommt der Stand auch in die Datei
   if (store.ready && !conflict && store.filed(plan.id).dirty && (await store.get(plan.id).catch(() => undefined))) await saveFile();
   if (conflict) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return; }
+  if (solo && !trail.length) { await reload(); void meta.set("current", HOME).catch(() => {}); fromEditor = false; await home.show(); return; }
   const buy = plan.buy;
   // Ohne Speicher bleibt die Änderung wenigstens bis zum Neuladen erhalten
   if (storageError) { docs = [...docs.filter((d) => d.id !== plan.id), structuredClone(slim(plan))]; lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); } else await reload();
@@ -257,15 +270,19 @@ function loadRacks(files?: File[]) {
   const title = "Aus der Rack-Manufaktur"; if (!lib.keys.size) { frame(title, h("p", { className: "note" }, "Die Library ist nicht erreichbar. Ohne sie fehlen Gehäuse und Geräte, bitte später noch einmal versuchen.")); return; }
   rackImport({ parts: lib.parts, keys: lib.keys, connectors: () => lib.connectors(), wiring: () => lib.wiring(), inlays: () => lib.inlays(), sysboxx: () => lib.sysboxx(), docs: () => docs, show: (...kids) => frame(title, ...kids), async take(list) {
     for (const d of list) await store.save(d);
-    area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
+    area = "baugruppe"; filter = ""; await reload(); dialog.close(); if (list.length === 1) await enter(list[0]); else if (home.open) await home.update(); say(list.length === 1 ? `„${list[0].name}“ übernommen` : `${list.length} Racks übernommen`);
   } }, files);
 }
 /** Fertige Racks zum Übernehmen, aus Geräten der Library (public/vorlagen/racks.json, Format der Rack-Manufaktur) */
+async function rackSamples() {
+  const r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null), cables = (await lib.wiring().catch(() => null))?.cables, inserts = (await lib.inlays().catch(() => null))?.inlays, plates = await lib.sysboxx().catch(() => null);
+  if (!list.length || !lib.keys.size || !cons) throw new Error("Die Beispiele brauchen die Geräte der Library, und die ist nicht erreichbar. Bitte später noch einmal versuchen.");
+  return { list, build(p: RackProject): Plan { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons, cables, inserts, plates); return notes ? { ...doc, notes } : doc; } };
+}
 async function exampleRacks() {
-  const title = "Beispielracks", r = await fetch("/vorlagen/racks.json").catch(() => null), list = r?.ok ? ((await r.json()) as { info: string; rack: RackProject }[]) : [], cons = await lib.connectors().catch(() => null), cables = (await lib.wiring().catch(() => null))?.cables, inserts = (await lib.inlays().catch(() => null))?.inlays, plates = await lib.sysboxx().catch(() => null);
-  if (!list.length || !lib.keys.size || !cons) { frame(title, h("p", { className: "note" }, "Die Beispiele brauchen die Geräte der Library, und die ist nicht erreichbar. Bitte später noch einmal versuchen.")); return; }
-  const take = async (p: RackProject) => { const { imported, notes, ...doc } = fromRack(p, lib.parts, lib.keys, cons, cables, inserts, plates), d: Plan = notes ? { ...doc, notes } : doc; dialog.close(); area = "baugruppe"; await enter(d, true); };
-  frame(title, h("p", { className: "muted" }, "Jedes Beispiel wird eine eigene Baugruppe, die du danach frei ändern kannst."), h("ul", { id: "rack-examples" }, ...list.map(({ info, rack }) => h("li", {}, h("span", {}, h("b", {}, titleOf(rack)), h("br"), h("small", { className: "muted" }, info)), h("button", { onclick: () => void take(rack) }, "Übernehmen")))));
+  const title = "Beispielracks", s = await rackSamples().catch((e) => { fail(title, e); return null; }); if (!s) return;
+  const take = async (p: RackProject) => { const d = s.build(p); dialog.close(); area = "baugruppe"; await enter(d, true); };
+  frame(title, h("p", { className: "muted" }, "Jedes Beispiel wird eine eigene Baugruppe, die du danach frei ändern kannst."), h("ul", { id: "rack-examples" }, ...s.list.map(({ info, rack }) => h("li", {}, h("span", {}, h("b", {}, titleOf(rack)), h("br"), h("small", { className: "muted" }, info)), h("button", { onclick: () => void take(rack) }, "Übernehmen")))));
 }
 /** Einlagen für Schubladen, nachgeladen beim ersten Blick auf eine */
 let inlays: Inlays | null = null, asked = 0, sys: Sysboxx | null = null, askedSys = 0;
@@ -322,7 +339,7 @@ function place(part: Part, near: (string | undefined)[]): Item {
 }
 let said = 0;
 /** Kurze Meldung über der Zeichenfläche */
-function say(t: string) { $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
+function say(t: string) { if (home.open) { home.say(t); return; } $("hint").textContent = t; clearTimeout(said); said = window.setTimeout(() => { if ($("hint").textContent === t) $("hint").textContent = ""; }, 3000); }
 /** Auswahl samt dem Inhalt von Gehäusen und Wannen: was beim Bewegen und Kopieren mitgeht */
 const loaded = () => { const c = chosen(); return [...c, ...cargo(c.map((i) => i.id), activeItems(plan), plan.parts)]; };
 /** Im Design wird ein lose gebautes Rack immer als Ganzes gewählt, geändert wird es im eigenen Editor */
@@ -595,8 +612,8 @@ function left() {
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
   if (trail.length || plan.level) {
-    const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
-    const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : plan.kind === "rack" ? "Rack bearbeiten" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, trail.at(-1)?.of ? "„Fertig“ übernimmt die Änderung im Design und bringt dich an dieselbe Stelle zurück." : "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
+    const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, !up && solo ? "Fertig, zur Startseite" : `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
+    const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : plan.kind === "rack" ? "Rack bearbeiten" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, trail.at(-1)?.of ? "„Fertig“ übernimmt die Änderung im Design und bringt dich an dieselbe Stelle zurück." : solo && !up ? `Steht danach unter „${plan.level === "komponente" ? "Komponenten" : "Baugruppen"}“ bereit und lässt sich in jedes Design einsetzen.` : "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
     if (flat.sheet && (plan.level === "komponente" || flatItem)) { const at = $("left").scrollTop; $("left").replaceChildren(...head, ...palette(flat).filter((c): c is Node => c instanceof Node)); $("left").scrollTop = at; return; }
     if (plan.level === "komponente") { $("left").replaceChildren(...head); return; }
     $("left").replaceChildren(...head, h("div", { className: "choice" }, h("label", {}, "Art", h("select", { id: "doc-kind", onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value as Kind; edit(() => { plan.kind = k; }); } }, ...kinds(plan.kind ?? "sonstiges")))), ...partsList()); return;
@@ -778,7 +795,7 @@ function bar() {
 }
 
 // ---------- Fenster ----------
-const dialog = $<HTMLDialogElement>("dialog");
+const dialog = $<HTMLDialogElement>("dialog"); dialog.addEventListener("close", () => { if (home.open) void home.update(); });
 const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("broad"); dialog.replaceChildren(h("header", {}, h("h1", {}, title), h("button", { onclick: () => dialog.close() }, "Schließen")), ...kids.filter((c): c is Node => c instanceof Node)); if (!dialog.open) dialog.showModal(); };
 /** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */
 async function orderLines() {
@@ -823,8 +840,8 @@ async function fresh(key: string): Promise<Plan> {
   const p = readPlan(await r.text()); p.id = newId(); return p;
 }
 /** Öffnet ein Beispiel im aktuellen Stand. Eigene Änderungen daran werden ein Entwurf, das Beispiel selbst bleibt unverändert */
-async function template(key: string) {
-  const p = await fresh(key); if (dragged) commit(); await save();
+async function template(key: string, loaded?: Plan) {
+  const p = loaded ?? await fresh(key); if (dragged) commit(); await save();
   exampleDate = p.updated; store.example(p, key); openPlan(p); renewExample(); await offerDraft(key, p);
 }
 const restoreBar = $("restore");
@@ -839,12 +856,67 @@ async function offerDraft(key: string, now: Plan) {
       h("button", { onclick: go(async () => { const p = { ...r.plan, name: `${r.plan.name} (eigener Plan)`, updated: new Date().toISOString() }; await store.own(p); openPlan(p); const n = $<HTMLInputElement>("name"); n.focus(); n.select(); }) }, "Als neuen Plan anlegen"), drop));
   restoreBar.hidden = false;
 }
+/** Liest den verbundenen Ordner ein und zeigt eine neuere Fassung des offenen Plans */
+async function readFolder(fill: "" | "fill" | "all" = "") { const t = (await store.sync(fill)).find((p) => p.id === plan.id), alone = solo; await reload(); if (t) { behind = home.open; openPlan(t, trail.length > 0); behind = false; solo = alone; } storageError = ""; }
+
+// ---------- Startseite ----------
+/** Steht in `current`, wenn zuletzt die Startseite offen war */
+const HOME = "start";
+const home = new Home({
+  begin, racks: () => void exampleRacks(), file: () => void plans(), old: () => void oldRacks(),
+  recent: async () => [...(await store.all()), ...(await store.all("baugruppe")), ...(await store.all("komponente"))].filter((r) => !r.example).sort((a, b) => b.updated.localeCompare(a.updated)).map((r) => r.plan),
+  open(p) { openSolo(p); },
+  folder: () => ({ can: store.canPick, name: store.dir?.name ?? "", ready: store.ready }),
+  async connect(other, old) {
+    if (other || !store.dir) { await store.pick(); await readFolder("all"); } else if (await store.connect(true)) await readFolder("fill"); else throw new Error("Der Ordner ist noch nicht verbunden. Der Browser braucht deine Erlaubnis.");
+    savedText(); if (old) await oldRacks(store.dir!);
+  },
+  back: () => (fromEditor ? plan.name : ""), closed() { left(); current(plan.id); },
+});
+let fromEditor = false, bootDone!: () => void, libDone!: () => void;
+/** Ablage gelesen, Library geladen */
+const booted = new Promise<void>((r) => { bootDone = r; }), libReady = new Promise<void>((r) => { libDone = r; });
+/** Hinter der Startseite baut sich die Bühne auf. Auf schmalen Schirmen und bei Datensparen steht dort ein Bild */
+async function backdrop() {
+  if (innerWidth <= 900 || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const p = await fresh(START).catch(() => null); if (!p || !home.open || plan.items.length) return;
+  exampleDate = p.updated; store.example(p, START); behind = true; openPlan(p); behind = false;
+}
+/** Alte Projekte aus dem verbundenen Ordner anbieten. Ohne Angabe oder ohne Fund fragt das Fenster nach Ordner oder Dateien */
+async function oldRacks(dir?: FileSystemDirectoryHandle) {
+  await libReady; const found: File[] = []; if (dir) for (const f of await walk(dir)) if (rackProjects(await f.text().catch(() => "")).length) found.push(f);
+  if (dir && !found.length) home.say("Ordner verbunden. Alte Rack-Projekte liegen nicht darin, du kannst einen anderen Ordner auswählen."); loadRacks(found.length ? found : undefined);
+}
+/** Ein Eintrag der Startseite: `rack` fängt neu an, `rack-side` öffnet das Beispiel. Erst Änderungen machen daraus etwas Eigenes */
+async function begin(key: string): Promise<void> {
+  await booted;
+  if (!STARTS.some((s) => s.key === key)) { await openSample(key); return; }
+  const group = (kind: Kind, name: string, folder: string) => { openSolo({ ...emptyPlan(name), level: "baugruppe", kind }, true); picker.show(folder); };
+  if (key === "design" || key === "venue") { area = key === "venue" ? "raum" : "design"; openSolo(emptyPlan(key === "venue" ? "Neue Venue" : "Neues Design"), true); if (key === "venue") viewer.fit(); return; }
+  if (key === "rackblende") { await shelfOn.panel(); return; }
+  await libReady;
+  if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(); }
+  else if (key === "buehne") group("buehne", "Neue Bühne", "buehne");
+  else if (key === "traversen") group("traversen", "Neues Traversenkonstrukt", "rigging/traversen");
+  else if (key === "line-array") await openSample("line-array-6");
+}
+async function openSample(key: string) {
+  if (TEMPLATES.some(([k]) => k === key)) { const p = await fresh(key); area = "design"; home.close(); await template(key, p); return; }
+  let p: Plan;
+  if (Object.hasOwn(RACKS, key)) { await libReady; const s = await rackSamples(), r = s.list.find((x) => titleOf(x.rack) === RACKS[key]); if (!r) throw new Error("Das Beispiel ist nicht erreichbar."); p = s.build(r.rack); }
+  else p = sample(key, BASE[key] ? await fresh(BASE[key]) : undefined, key.startsWith("rackblende") ? await lib.connectors().catch(() => null) : null);
+  if (key.startsWith("venue")) area = "raum"; else if (!p.level) area = "design";
+  exampleDate = p.updated; store.example(slim(p), key); openSolo(p); renewExample();
+  const head = key.startsWith("line-array") && plan.items.find((i) => i.part === "dbtechnologies_drk_208"); if (head) openArray(head.id);
+}
+$("to-home").onclick = async () => { if (dragged) commit(); await save(); rig.hide(); if (viewer.view === "live") setView(before); mirror.close(); fromEditor = true; await home.show(); };
+
 async function plans(message = "") {
   await save().catch(() => {});
   const all = await store.all().catch(() => []);
   const run = (f: () => Promise<unknown>) => async () => { try { await f(); await plans(); } catch (e) { if ((e as Error).name !== "AbortError") await plans(e instanceof Conflict ? "In der Datei liegt eine andere Fassung, siehe rechts." : (e as Error).message); } savedText(); };
   const fromTemplate = (f: string) => async () => { try { await template(f); dialog.close(); } catch (e) { await plans((e as Error).message); } };
-  const sync = async (fill: "" | "fill" | "all" = "") => { const t = (await store.sync(fill)).find((p) => p.id === plan.id); await reload(); if (t) openPlan(t, trail.length > 0); storageError = ""; };
+  const sync = readFolder;
   const folder = !store.canPick ? h("p", { className: "note info" }, "In diesem Browser lässt sich kein Ordner wählen, das geht in Chrome und Edge. Änderungen bleiben hier als Entwurf, „Speichern“ legt den Plan als Datei ab, auf dem Handy über das Teilen-Menü. Zurück kommt er über „Datei öffnen“.")
     : h("div", {}, h("p", {}, store.dir ? store.ready ? `„Speichern“ schreibt in den Ordner „${store.dir.name}“, je Plan eine Datei.` : `Der Ordner „${store.dir.name}“ muss nach dem Neustart wieder verbunden werden.` : "Wähle einen Ordner, dann liegt jeder Plan dort als eigene Datei."),
       h("div", { className: "row" }, store.dir && !store.ready && h("button", { className: "main", onclick: run(async () => { if (await store.connect(true)) await sync("fill"); }) }, "Verbinden"), h("button", { className: store.dir ? "" : "main", onclick: run(async () => { await store.pick(); await sync("all"); }) }, store.dir ? "Anderen Ordner wählen" : "Ordner wählen"), store.ready && h("button", { onclick: run(() => sync()) }, "Neu einlesen"), store.dir && h("button", { onclick: run(() => store.unlink()) }, "Trennen")));
@@ -876,8 +948,9 @@ async function plans(message = "") {
 
 // ---------- Tasten ----------
 addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); if (!e.repeat && !document.querySelector("dialog[open]")) void saveFile(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); if (!e.repeat && !home.open && !document.querySelector("dialog[open]")) void saveFile(); return; }
   if (document.querySelector("dialog[open]")) return;
+  if (home.open) { if (e.key === "Escape" && fromEditor) home.close(); return; }
   if (rig.open) {
     const k = e.key.toLowerCase(), text = (e.target as HTMLElement).matches?.("input:not([type=range],[type=checkbox])");
     if (k === "escape") { e.preventDefault(); $("array-back").click(); } else if ((e.ctrlKey || e.metaKey) && !text && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) step(redo, undo); else step(undo, redo); }
@@ -921,15 +994,24 @@ addEventListener("beforeunload", (e) => { if (storageError && store.filed(plan.i
 // ---------- Start ----------
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) LOOK.motion = false;
 tabs(); bar(); listen(ctx); last = state();   // der leere Plan vor dem Laden ist kein Entwurf
+const query = new URLSearchParams(location.search), wish = known(query.get("start") ?? "") ? query.get("start")! : "", level = LEVELS.find(([a]) => a === query.get("ebene"));
+// Neu laden soll dort weitermachen, wo man ist, und nicht noch einmal beginnen
+if (query.has("start")) { query.delete("start"); history.replaceState(null, "", `${location.pathname}${query.size ? `?${query}` : ""}`); }
 try {
   await store.init(); if (store.ready) await store.sync();
   await reload();
-  const cur = await meta.get<string>("current"), rec = (cur && !cur.startsWith("beispiel:") && (await store.get(cur))) || undefined;
-  // Zuletzt ein Beispiel oder noch nichts Eigenes: das Beispiel im aktuellen Stand, frühere Änderungen daran auf Nachfrage
-  const own = rec ?? (cur?.startsWith("beispiel:") ? undefined : (await store.all()).find((r) => !r.example)), old = own?.example === "einfach" && plain(own.plan, examplePlan()), key = old ? START : own?.example ?? cur?.replace(/^beispiel:/, "") ?? "";
-  if (own && !own.example) openPlan(own.plan);
-  else { try { await template(TEMPLATES.some(([k]) => k === key) ? key : START); } catch { if (own) openPlan(own.plan); else await template("einfach"); } }
-} catch { const p = examplePlan(); exampleDate = p.updated; store.example(p, "einfach"); openPlan(p); storageError = NO_DRAFT; savedText(); right(); }
-await refresh();
+  const cur = await meta.get<string>("current"), rec = (cur && !cur.startsWith("beispiel:") && (await store.get(cur))) || undefined, all = await store.all(), example = cur?.startsWith("beispiel:") ? cur.slice(9) : "";
+  // Die Startseite sieht, wer neu ist, sie zuletzt offen hatte oder dort nur ein Beispiel angesehen hat
+  if (wish || (!level && (cur === HOME || (!cur && !all.length && !docs.length) || (example && !TEMPLATES.some(([k]) => k === example))))) {
+    await home.show(); bootDone(); void (wish ? begin(wish).catch((e) => home.say((e as Error).message)) : Promise.resolve()).then(backdrop);
+  } else {
+    // Zuletzt ein Beispiel oder noch nichts Eigenes: das Beispiel im aktuellen Stand, frühere Änderungen daran auf Nachfrage
+    const own = rec ?? (example ? undefined : all.find((r) => !r.example)), old = own?.example === "einfach" && plain(own.plan, examplePlan()), key = old ? START : own?.example ?? example;
+    if (own && !own.example) openSolo(own.plan);
+    else { try { await template(TEMPLATES.some(([k]) => k === key) ? key : START); } catch { if (own) openPlan(own.plan); else await template("einfach"); } }
+  }
+} catch { const p = examplePlan(); exampleDate = p.updated; store.example(p, "einfach"); openPlan(p); storageError = NO_DRAFT; savedText(); right(); if (!level) { bootDone(); await home.show(); if (wish) void begin(wish).catch((e) => home.say((e as Error).message)); } }
+bootDone();
+await refresh(); libDone();
 // Direkt in eine Ebene: ?ebene=komponente&art=rack. Dorthin soll später die Adresse der Rack-Manufaktur zeigen
-{ const q = new URLSearchParams(location.search), e = LEVELS.find(([a]) => a === q.get("ebene")), k = q.get("art"); if (e) { area = e[0]; if (k && Object.hasOwn(KINDS, k)) filter = k as Kind; left(); } }
+if (level) { const k = query.get("art"); area = level[0]; if (k && Object.hasOwn(KINDS, k)) filter = k as Kind; left(); }

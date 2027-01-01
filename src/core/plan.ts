@@ -1,6 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import { validStock, type Count } from "./sync.ts";
 import { validCounts, type Counts } from "./deckparts.ts";
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
@@ -194,6 +195,8 @@ export interface Item {
   locked?: true;
   /** Gehört zur Venue: trägt und rastet, zählt aber nicht als Material (src/core/house.ts) */
   house?: true;
+  /** Artikel in StageCraft, wenn mehrere dasselbe Gerät der Library meinen (src/core/sync.ts) */
+  article?: string;
 }
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
@@ -236,6 +239,8 @@ export interface Plan {
   imported?: Imported;
   /** Publikum für die Lautsprecherberechnung: Anfang und Ende in m ab dem Array, Ohrhöhe in m. Ohne Angabe schätzt Vision */
   listen?: { from: number; to: number; ear: number };
+  /** Abgleich mit der Materialliste in StageCraft, je Artikel (src/core/sync.ts) */
+  stock?: Record<string, Count>;
   /** Hinweise und Annahmen, immer sichtbar */
   notes?: string[];
 }
@@ -286,6 +291,8 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.patch !== undefined && !validPatch(i.patch))) throw new Error("Der Plan enthält unlesbare DMX-Adressen.");
   if (p.counts !== undefined && !validCounts(p.counts)) throw new Error("Der Plan enthält unlesbare Mengen.");
   if (p.lift !== undefined && !(Number.isFinite(p.lift) && p.lift >= 1 && p.lift <= 3)) throw new Error("Der Plan enthält einen unlesbaren Zuschlag für Motoren.");
+  if (p.stock !== undefined && !validStock(p.stock)) throw new Error("Der Plan enthält einen unlesbaren Abgleich mit StageCraft.");
+  if (p.items.some((i) => i.article !== undefined && typeof i.article !== "string")) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");

@@ -383,3 +383,6 @@ section#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: rela
 @media (min-width: 901px) { body.split #left { grid-area: 2 / 1 } body.split #stage { grid-area: 2 / 2; margin-right: 50% } body.split #right { grid-area: 2 / 3 } }
 body.only-live { display: block; height: 100dvh } body.only-live > :not(#stage) { display: none } body.only-live #stage { height: 100% }
 @media (max-width: 900px) { .bar .desk, section#mirror { display: none } }
+/* In StageCraft eingebettet: Startseite und lokale Pläne entfallen */
+body.hosted #plans, body.hosted #road { display: none } body.hosted #to-home { pointer-events: none } #sc-rows, #sc-lacks, #sc-overs, #sc-frees { margin: 6px 0 }
+#aside { margin-top: 10px } #aside summary { padding: 6px 0; cursor: pointer; font-weight: 600 }

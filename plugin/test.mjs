@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { PROJECT, probe, session as session2, SUB } from "./probe.mjs";
 import { manifest, service } from "./server.mjs";
 
 const SECRET = "ab".repeat(24);
@@ -60,4 +61,39 @@ test("einrichten, verbinden, anzeigen", async (t) => {
   // nach einem Neustart sind die Zugangsdaten noch da
   const again = service({ url, dataDir });
   assert.equal((await again.check()).connected, true);
+});
+
+test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Preise", async (t) => {
+  const p = await probe();
+  t.after(p.close);
+  const call = async (action, body = {}, claims = {}) => {
+    const res = await fetch(`${p.vision}/ui/api/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: session2(claims), project: PROJECT, subproject: SUB, ...body }) });
+    return [res.status, await res.json()];
+  };
+  const [, project] = await call("project");
+  assert.deepEqual([project.name, project.write, project.subprojects.length, "customerName" in project], ["Sommerfest", true, 2, false]);
+  assert.equal((await call("project", {}, { permissions: [] }))[0], 403);
+  assert.equal((await call("save", { baseRev: 0, data: {} }, { permissions: ["project.read"] }))[0], 403);
+  assert.equal((await call("plan", {}, { org: "o2" }))[0], 403);
+  assert.equal((await call("plan", {}, { exp: 1 }))[0], 401);
+  assert.equal((await call("plan", { subproject: "../plugins" }))[0], 400);
+  assert.equal((await call("toString"))[0], 404);
+
+  assert.deepEqual(await call("save", { baseRev: 0, data: { a: 1 }, syncMode: "auto" }), [200, { rev: 1 }]);
+  const [status, conflict] = await call("save", { baseRev: 0, data: {} });
+  assert.deepEqual([status, conflict.code, conflict.details], [409, "plan_conflict", { rev: 1 }]);
+  const [, plan] = await call("plan");
+  assert.deepEqual([plan.data, plan.syncMode], [{ a: 1 }, "auto"]);
+  assert.equal((await call("save", { baseRev: 1, data: "x".repeat(2_200_000) }))[0], 413);
+
+  const [, { material, known }] = await call("material");
+  assert.equal(material.lines.length, 4);
+  assert.deepEqual(Object.keys(known[0]), ["id", "name", "libraryId"]); // keine Preise an den Browser
+  const [short, lack] = await call("apply", { changes: [{ lineId: material.lines[0].id, qty: 9 }] });
+  assert.deepEqual([short, lack.code, lack.details.shortages[0].shortage], [409, "shortage", 1]);
+  const [, after] = await call("apply", { changes: [{ lineId: material.lines[0].id, qty: 6 }] });
+  assert.deepEqual([after.lines[0].qty, after.lines[0].pricedQty], [6, 4]);
+  await call("prices");
+  assert.equal((await call("material"))[1].material.lines[0].pricedQty, 6);
+  assert.equal((await fetch(`${p.vision}/assets/..%2f..%2fplugin/server.mjs`)).status, 404);
 });

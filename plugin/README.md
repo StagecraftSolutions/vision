@@ -3,7 +3,10 @@
 Ein kleiner Dienst, der Vision über die Plugin-Schnittstelle an das eigene StageCraft anbindet (StageCraft:
 `docs/13-plugins.md`). Die allgemeine Vision-Seite (Port 8760, ohne Anmeldung) bleibt davon unberührt.
 
-**Stand:** Grundgerüst. In StageCraft erscheint der Menüpunkt „Vision“ und zeigt, ob die Verbindung steht.
+Im Projekt erscheint der Reiter „Vision“ mit dem Planer, abgeglichen mit dem Material: [docs/stagecraft.md](../docs/stagecraft.md). Der Menüpunkt „Vision“
+zeigt, ob die Verbindung steht. Wer das Plugin schon eingerichtet hat, muss es in StageCraft „Aktualisieren“ und den neuen Rechten zustimmen.
+
+Ausprobieren ohne StageCraft, mit erfundenen Daten: `npm run build && node plugin/probe.mjs`, dann http://localhost:8762.
 
 ## Betrieb
 

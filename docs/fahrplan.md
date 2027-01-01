@@ -7,7 +7,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 
 | Bereich | Schon da | Als Nächstes | Später |
 |---|---|---|---|
-| Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Bolzen, Verbinder und Diagonalen in der Materialliste (#6, #7), Vorlagen M und L | | Abgleich mit StageCraft (#8 bis #14, #31) |
+| Bühne | setzen, einrasten, Höhe, Füße nach 4-2-2-1, Geländer einrasten, Bolzen, Verbinder und Diagonalen in der Materialliste (#6, #7), Vorlagen M und L | Abgleich mit StageCraft gebaut, wartet auf die Schnittstelle dort ([stagecraft.md](stagecraft.md)) | |
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)), Patch ([patch.md](patch.md)), MVR einlesen und sichern ([mvr.md](mvr.md)) | | GDTF (#24) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | | |
@@ -15,7 +15,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Bauanleitung, Deckel, Rollenbrett, Schubladen mit Inhalt und SYSBOXX, Verkabelung im Rack ([verkabelung.md](verkabelung.md)), Stückliste und Anfrage ([stueckliste.md](stueckliste.md)), Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Abgleich mit der Rack-Manufaktur, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern, Flammen, CO₂ und Nebelkanonen per Taste oder Knopf ([effekte.md](effekte.md)), Live-Bild neben dem Plan, Lampen nach Art-Net und sACN ([dmx.md](dmx.md)) | mehrere Szenen je Plan, Laser (#62, Entwurf in [laser.md](laser.md)) | einzelne Pixel nach DMX |
-| Ablage | Entwurf im Browser, Speichern in Ordner oder Datei, Beispiele immer aktuell (#3, [speichern.md](speichern.md)) | | StageCraft |
+| Ablage | Entwurf im Browser, Speichern in Ordner oder Datei, Beispiele immer aktuell (#3, [speichern.md](speichern.md)) | Plan am Unterprojekt in StageCraft ([stagecraft.md](stagecraft.md)) | |
 | Library | laden, Teileauswahl mit Ordnern, Suche und Mengen, Änderungen übernehmen | | |
 
 ## Vorbereitet für StageCraft

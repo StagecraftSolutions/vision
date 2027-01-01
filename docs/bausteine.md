@@ -47,7 +47,7 @@ Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Man
   ohne Angabe bleibt sie offen und gilt nie als in Ordnung. Der Wert ersetzt keinen Nachweis der Venue.
 - **Traversen der Venue:** setzen wie sonst, dann „Gehört zur Venue“ ankreuzen.
 - All das trägt das Zeichen `house` am Objekt (`src/core/house.ts`): Es rastet und rechnet mit, fehlt aber in Material, Gewicht und Stückliste.
-- Offen (#22): Modell und Flugpunkte aus der Location in StageCraft laden.
+- Offen (#22), dafür fehlt ein Aufruf in StageCraft: Modell und Flugpunkte aus der Location in StageCraft laden.
 
 ## Geprüfte CAD-Projekte (31.12.2026)
 - [CADCraft](https://github.com/storytold/cadcraft) (ArtCraft): 2D-Zeichnen in der Art von AutoCAD, 3D fast noch

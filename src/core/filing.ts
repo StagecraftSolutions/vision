@@ -19,7 +19,7 @@ export interface Filed {
   dirty?: boolean;
   /** Entwurf zu diesem Beispiel, noch kein eigener Plan */
   example?: string;
-  how?: "ordner" | "datei" | "download";
+  how?: "ordner" | "datei" | "download" | "stagecraft";
   /** Einzelne Datei auf dem Gerät, ohne Ordner */
   handle?: FileSystemFileHandle;
 }

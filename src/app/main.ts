@@ -52,6 +52,7 @@ import { $, h, type Child } from "./dom.ts";
 import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
 import { fromBase64, readModel, readShell } from "./own.ts";
+import { hosted, StageCraft } from "./stagecraft.ts";
 import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
@@ -61,7 +62,7 @@ import { address, PatchView } from "./patchview.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Home } from "./landing.ts";
 import { BASE, known, RACKS, sample, STARTS } from "../core/starts.ts";
-import { compare, freshen, plain, START, TEMPLATES } from "../core/filing.ts";
+import { compare, freshen, plain, stamp, START, TEMPLATES } from "../core/filing.ts";
 import { describe, Notice, type News } from "./notice.ts";
 import { Conflict, download, meta, Store, type Rec } from "./store.ts";
 import { WAYS } from "../core/measure.ts";
@@ -178,7 +179,7 @@ function edit(f: () => void) {
 }
 function touch() {
   const f = store.filed(plan.id); f.dirty = true; if (f.example && !TEMPLATES.some(([k]) => k === f.example)) { delete f.example; delete f.sum; }   // Beispiele der Startseite sind ab der ersten Änderung eigene Pläne
-  plan.updated = new Date().toISOString(); savedText(); clearTimeout(timer); timer = window.setTimeout(() => void save(), 500);
+  plan.updated = new Date().toISOString(); cloud?.count(); savedText(); clearTimeout(timer); timer = window.setTimeout(() => void save(), 500);
 }
 /** Merkt den Entwurf im Browser. In die Datei schreibt erst `saveFile` */
 async function save() {
@@ -197,7 +198,8 @@ function current(id: string) { if (home.open) return; const f = store.filed(id);
 /** Speichern-Knopf, Cmd+S und Strg+S: schreibt den Plan in seine Datei. Ergebnis: ob er jetzt dort steht */
 let saving = false;
 async function saveFile(force = false): Promise<boolean> {
-  if (saving) return false; saving = true;
+  if (saving) return false; if (inCloud()) { const ok = await saveCloud(force); if (ok) void cloud!.saved(); return ok; }
+  saving = true;
   try {
     (document.activeElement as HTMLElement | null)?.blur?.(); if (dragged) commit(); await save();
     if (store.dir && !store.ready && !(await store.connect(true))) { say(`Der Ordner „${store.dir.name}“ ist nicht verbunden. Unter „Pläne“ lässt er sich verbinden oder trennen`); return false; }
@@ -214,7 +216,39 @@ async function saveFile(force = false): Promise<boolean> {
     say("Nicht gespeichert, siehe Hinweis"); return false;
   } finally { saving = false; savedText(); right(); }
 }
+/** Plan des Unterprojekts in StageCraft offen */
+const inCloud = () => !!cloud && plan.id === cloud.id;
+async function saveCloud(force: boolean): Promise<boolean> {
+  if (!cloud!.write) { say("Dir fehlt in StageCraft das Recht, Projekte zu ändern"); return false; }
+  if (conflict && !force) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return false; }
+  saving = true;
+  try {
+    (document.activeElement as HTMLElement | null)?.blur?.(); if (dragged) commit(); await save();
+    const now = state(), mine = plan, p = structuredClone(slim(plan)), theirs = await cloud!.save(p); if (mine !== plan) return !theirs;
+    if (theirs === "weg") { conflict = null; say("Der Plan wurde in StageCraft gelöscht. Noch einmal speichern legt ihn neu an"); return false; }
+    if (theirs) { conflict = theirs; say("Nicht gespeichert, siehe Hinweis"); return false; }
+    conflict = null; storageError = ""; await store.settle(p, "stagecraft"); if (state() === now) last = now; else { last = ""; store.filed(plan.id).dirty = true; await save(); }
+    say("Gespeichert"); return true;
+  } catch (e) { storageError = (e as Error).message; say("Nicht gespeichert, siehe Hinweis"); return false; } finally { saving = false; savedText(); right(); }
+}
+/** Öffnet den Plan eines Unterprojekts. Ein Entwurf aus diesem Browser geht vor, solange in StageCraft nichts Neueres liegt */
+async function openSub(sub: string) {
+  if (inCloud()) { if (dragged) commit(); await save(); }
+  const { plan: p, base } = await cloud!.load(sub), rec = await store.get(p.id).catch(() => undefined), draft = rec?.dirty && stamp(rec.plan) !== stamp(p) ? rec.plan : null;
+  storageError = ""; openPlan(draft ?? p); const f = store.filed(p.id);
+  if (!draft) { f.dirty = false; if (cloud!.rev) await store.settle(p, "stagecraft"); cloud!.based(); } else { f.dirty = true; if ((base ?? 0) !== cloud!.rev && cloud!.rev) conflict = p; else say("Nicht gespeicherte Änderungen wiederhergestellt"); }
+  savedText(); right(); viewer.fit(); void cloud!.refresh();
+}
+const cloud: StageCraft | null = hosted ? new StageCraft({
+  plan: () => plan, on: () => plan.id === cloud!.id, part: (id) => lib.parts.get(id), hidden: (id) => !!lib.entries.find((e) => e.id === id)?.folder.startsWith("kabel"),
+  put: (part, article) => add([{ part, count: 1, article }]), save: () => void saveFile(), open: (sub) => void openSub(sub).catch((e) => fail("StageCraft", e)), redraw: () => { if (inCloud()) show(); }, say: (t) => say(t),
+  async fill(from) { try { const p = typeof from === "string" ? await fresh(from) : readPlan(await from.text()); if (p.level) throw new Error("Das ist eine Baugruppe oder Komponente, kein Plan."); openPlan({ ...p, id: plan.id, name: plan.name, stock: plan.stock }); last = ""; touch(); show(); viewer.fit(); } catch (e) { fail("Plan einsetzen", e); } },
+}) : null;
 function savedText() {
+  if (inCloud()) {
+    const f = store.filed(plan.id), bad = !!conflict || !!storageError, open = bad || !!f.dirty;
+    $("saved").textContent = bad ? "Nicht gespeichert" : f.dirty ? "Nicht gespeicherte Änderungen" : cloud!.rev ? "Gespeichert in StageCraft" : "Neuer Plan"; $("saved").title = ""; $("saved").classList.toggle("open", open); $("save").classList.toggle("main", open); return;
+  }
   const f = store.filed(plan.id), bad = !!conflict || !!storageError, open = bad || !!f.dirty;
   $("saved").textContent = bad ? "Nicht gespeichert" : f.dirty ? (f.sum || f.example ? "Nicht gespeicherte Änderungen" : "Noch nicht gespeichert") : f.example ? "Beispiel" : f.how === "download" ? "Als Datei gesichert" : `Gespeichert in ${f.how === "datei" ? f.handle!.name : store.dir?.name ?? "Datei"}`;
   $("saved").title = open && !storageError ? "Die Änderungen liegen als Entwurf in diesem Browser. Speichern schreibt sie in die Datei." : "";
@@ -351,13 +385,13 @@ function remake(f: (p: Part) => { p?: Partial<Part>; make?: Make }) { edit(() =>
 
 // ---------- Handgriffe ----------
 /** Setzt Teile in den Plan: an das ausgewählte Teil oder das zuletzt gesetzte, sonst frei daneben */
-function add(list: { part: Part; count: number }[]) {
+function add(list: { part: Part; count: number; article?: string }[]) {
   if (plan.level === "komponente") return;
   const at = sel.length === 1 ? sel[0] : "", made: string[] = [];
   edit(() => {
-    for (const { part, count } of list) {
+    for (const { part, count, article } of list) {
       if (!plan.parts[part.id]) { plan.parts[part.id] = structuredClone(part); bring(part); }
-      for (let n = 0; n < count; n++) { const item = berthed(part) ?? place(part, [made.at(-1), at, berth?.c]); plan.items.push(item); made.push(item.id); }
+      for (let n = 0; n < count; n++) { const item = berthed(part) ?? place(part, [made.at(-1), at, berth?.c]); if (article) item.article = article; plan.items.push(item); made.push(item.id); }
     }
     if (inRoom) { const at = placed(plan); into(plan.items.filter((i) => made.includes(i.id) && at.get(i.id) !== inRoom)); } sel = made;
   }); berth = null;
@@ -753,7 +787,7 @@ function partsList(): HTMLElement[] {
   const text = { laden: "Library wird geladen …", aktuell: `Library-Stand ${lib.commit}${lib.date ? ` vom ${new Date(lib.date).toLocaleDateString("de")}` : ""}`, gemerkt: `Library nicht erreichbar, gemerkter Stand ${lib.commit}`, fehlt: "Library nicht erreichbar. Beispielteile gehen trotzdem." }[lib.state];
   return [h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
     h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
-    ...(updates() ?? []),
+    ...(updates() ?? []), ...(inCloud() ? cloud!.shelf() : []),
     ...(isStage() ? planner.left().filter((c): c is HTMLElement => c instanceof HTMLElement) : []),
     h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Spiegelebene anlegen, an der sich Teile spiegeln lassen", onclick: () => newPlane() }, "+ Ebene")),
     ...(inGroup ? [h("div", { className: "group-open" }, h("span", {}, `In „${groupName(plan, inGroup)}“`), h("button", { id: "group-leave", title: "Escape", onclick: leaveGroup }, "Verlassen"))] : []),
@@ -803,8 +837,10 @@ function counted(x: ReturnType<typeof deckParts>[number]) {
 }
 function right() {
   const items = chosen(), out: Child[] = [];
-  if (conflict) out.push(h("div", { className: "note" }, "In der Datei liegt eine andere Fassung dieses Plans, zum Beispiel von einem anderen Gerät.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.settle(t, store.ready ? "ordner" : "datei"); await reload(); openPlan(t, trail.length > 0); } }, "Fassung aus der Datei laden"), h("button", { onclick: () => void saveFile(true) }, "Mit meiner überschreiben")));
+  if (conflict && inCloud()) out.push(h("div", { className: "note", id: "sc-conflict" }, `${cloud!.by || "Jemand"} hat diesen Plan inzwischen gespeichert. Es wurde nichts überschrieben.`, h("br"), h("button", { onclick: async () => { const t = conflict!; await store.settle(t, "stagecraft"); cloud!.based(); openPlan(t); void cloud!.refresh(); } }, "Diese Fassung laden"), h("button", { onclick: () => void saveFile(true) }, "Mit meiner überschreiben")));
+  else if (conflict) out.push(h("div", { className: "note" }, "In der Datei liegt eine andere Fassung dieses Plans, zum Beispiel von einem anderen Gerät.", h("br"), h("button", { onclick: async () => { const t = conflict!; await store.settle(t, store.ready ? "ordner" : "datei"); await reload(); openPlan(t, trail.length > 0); } }, "Fassung aus der Datei laden"), h("button", { onclick: () => void saveFile(true) }, "Mit meiner überschreiben")));
   if (storageError) out.push(h("div", { className: "note" }, storageError));
+  if (inCloud() && !items.length && !plane && viewer.view !== "live") out.push(...cloud!.panel());
   for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
   if (viewer.view === "live") {
     const l = [...effectPanel(ctx, true), ...lampPanel(ctx)]; out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
@@ -851,7 +887,7 @@ function right() {
     if (!fixed && !slot && !(p && isPoint(p))) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), together && h("button", { id: "group-enter", title: "Auch per Doppelklick", onclick: () => enterGroup(full!) }, "Gruppe öffnen"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), groupsOf(items).length > 0 && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
-      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "symmetric", title: "Zweites Exemplar an einer Spiegelebene, beide Seiten werden gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegelsymmetrisch"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "symmetric", title: "Zweites Exemplar an einer Spiegelebene, beide Seiten werden gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegelsymmetrisch"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), inCloud() && cloud!.canShelve(items) && h("button", { id: "shelve", title: "Nimmt es aus dem Plan, in der Materialliste bleibt es", onclick: () => { const ids = items.map((i) => i.id); edit(() => { cloud!.shelve(ids); sel = []; }); } }, "Zurücklegen"), !items.every((i) => i.locked) && h("button", { title: inCloud() ? "Entf: senkt auch die Menge in der Materialliste" : "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
     out.push(...twinPanel(items));
     if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
@@ -895,7 +931,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  mirror.update(); dmx.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right();
+  mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
@@ -1136,7 +1172,10 @@ tabs(); bar(); listen(ctx); last = state();   // der leere Plan vor dem Laden is
 const query = new URLSearchParams(location.search), wish = known(query.get("start") ?? "") ? query.get("start")! : "", level = LEVELS.find(([a]) => a === query.get("ebene"));
 // Neu laden soll dort weitermachen, wo man ist, und nicht noch einmal beginnen
 if (query.has("start")) { query.delete("start"); history.replaceState(null, "", `${location.pathname}${query.size ? `?${query}` : ""}`); }
-try {
+if (cloud) {
+  document.body.classList.add("hosted");
+  try { await store.init(); await reload(); await cloud.begin(); await openSub(cloud.sub); } catch (e) { openPlan(emptyPlan()); fail("StageCraft", e); }
+} else try {
   await store.init(); if (store.ready) await store.sync();
   await reload();
   const cur = await meta.get<string>("current"), rec = (cur && !cur.startsWith("beispiel:") && (await store.get(cur))) || undefined, all = await store.all(), example = cur?.startsWith("beispiel:") ? cur.slice(9) : "";

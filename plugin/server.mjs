@@ -3,7 +3,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = (p) => new URL(p, import.meta.url);
@@ -14,12 +14,13 @@ export const manifest = {
   key: "vision",
   name: "Vision",
   version,
-  description: "Bühnenplaner und Visualisierung. Zeigt bisher nur, ob Vision mit StageCraft verbunden ist.",
+  description: "Bühnenplaner und Visualisierung. Plan am Unterprojekt, abgeglichen mit dem Material.",
   author: "StageCraft",
   homepage: "https://github.com/StagecraftSolutions/vision",
-  api: "read",
-  permissions: ["project.read"],
+  api: "write",
+  permissions: ["project.read", "project.write", "catalog.read"],
   nav: [{ label: "Vision", url: "ui/", icon: "map", permission: "project.read" }],
+  slots: [{ slot: "project.tab", label: "Vision", url: "ui/project?id={id}", permission: "project.read" }],
 };
 
 // Aussehen: der aus StageCraft erzeugte Block LOOK aus der App, dazu deren Schriften
@@ -29,6 +30,21 @@ const FONTS = fileURLToPath(here("../public/assets/fonts/"));
 
 const PAGES = { "/": "start.html", "/einrichten": "setup.html", "/ui/": "index.html" };
 const SCRIPTS = { "/ui/app.js": "app.js", "/setup.js": "setup.js" };
+
+// Der Planer selbst: derselbe Bau wie auf der allgemeinen Seite
+const DIST = fileURLToPath(here("../dist/"));
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".html": "text/html", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff": "font/woff", ".woff2": "font/woff2", ".glb": "model/gltf-binary", ".wasm": "application/wasm" };
+const LIBRARY = "https://library.stagecraft.solutions";
+
+const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+/** Fehler, den die Seite anzeigen oder auswerten darf */
+class Refused extends Error {
+  constructor(status, body) {
+    super(body.error);
+    this.status = status;
+    this.body = body;
+  }
+}
 
 const same = (a, b) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
@@ -74,6 +90,60 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
     return data;
   }
 
+  /** Aufruf der StageCraft-API mit dem Token des Plugins */
+  async function api(method, path, body) {
+    let res;
+    try {
+      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
+    } catch {
+      throw new Refused(502, { error: "StageCraft ist nicht erreichbar." });
+    }
+    const data = await res.json().catch(() => null);
+    if (res.ok) return data;
+    const code = typeof data?.error === "string" ? data.error : "";
+    const text = {
+      401: "StageCraft lehnt den API-Token ab. Die Verwaltung muss ihn unter /einrichten neu eintragen.",
+      403: code === "module_disabled" ? "Das Modul „Vision“ ist in StageCraft abgeschaltet." : "Dem Plugin fehlt in StageCraft ein Recht. Bitte unter Einstellungen, Plugins „Aktualisieren“.",
+      404: "Das gibt es in StageCraft nicht, oder StageCraft ist noch zu alt für Vision.",
+      409: "In StageCraft hat sich inzwischen etwas geändert.",
+      413: "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien.",
+    }[res.status] ?? `StageCraft antwortet mit Fehler ${res.status}.`;
+    throw new Refused(res.status === 401 ? 502 : res.status, { error: text, code, details: res.status === 409 ? (data?.details ?? null) : null });
+  }
+
+  /** Artikel mit Verknüpfung zur Library, damit ein neues Teil im Plan seinen Artikel findet */
+  let known = { at: 0, list: null };
+  async function articles() {
+    if (known.list && Date.now() - known.at < 5 * 60_000) return known.list;
+    const list = [];
+    for (let offset = 0, total = 1, n = 0; offset < total && n < 200; n++) {
+      const page = await api("GET", `/articles?limit=200&offset=${offset}`);
+      total = page?.total ?? 0;
+      const items = page?.items ?? [];
+      if (!items.length) break;
+      offset += items.length;
+      for (const a of items) if (a.libraryId) list.push({ id: a.id, name: a.name, libraryId: a.libraryId });
+    }
+    known = { at: Date.now(), list };
+    return list;
+  }
+
+  /** Was die Seite darf. Es gelten die Rechte aus der Sitzung, der Token des Plugins allein reicht nicht */
+  const actions = {
+    project: { right: "project.read", id: "project", run: async (id, _, claims) => {
+      const p = await api("GET", `/projects/${id}`);
+      return { name: p.name ?? "", write: claims.permissions.includes("project.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
+    } },
+    plan: { right: "project.read", id: "subproject", run: (id) => api("GET", `/subprojects/${id}/vision-plan`) },
+    save: { right: "project.write", id: "subproject", run: (id, b) => api("PUT", `/subprojects/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data, ...(["warn", "auto"].includes(b.syncMode) ? { syncMode: b.syncMode } : {}) }) },
+    material: { right: "project.read", id: "subproject", run: async (id) => {
+      const [material, list] = await Promise.all([api("GET", `/subprojects/${id}/vision-material`), articles().catch(() => [])]);
+      return { material, known: list };
+    } },
+    apply: { right: "project.write", id: "subproject", run: (id, b) => api("POST", `/subprojects/${id}/vision-material`, { changes: b.changes, force: b.force === true }) },
+    prices: { right: "project.write", id: "subproject", run: (id) => api("POST", `/subprojects/${id}/accept-prices`, {}) },
+  };
+
   async function check() {
     if (!access || !url) {
       state = { connected: false, reason: url ? "Noch nicht eingerichtet" : "Die Adresse von StageCraft fehlt (STAGECRAFT_URL)", context: null, checkedAt: null };
@@ -102,7 +172,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
   }
 
   const server = createServer(async (req, res) => {
-    const send = (status, body, type = "application/json; charset=utf-8", embeddable = false) => {
+    const send = (status, body, type = "application/json; charset=utf-8", embeddable = false, app = false) => {
       let parent = "'none'";
       try {
         if (embeddable) parent = new URL(state.context?.publicUrl || url).origin;
@@ -113,17 +183,22 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         "x-robots-tag": "noindex",
-        "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${parent}`,
+        // Der Planer lädt die Library und zeichnet Bilder und Modelle aus dem Speicher
+        "content-security-policy": app
+          ? `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: ${LIBRARY}; img-src 'self' blob: data: ${LIBRARY}; font-src 'self' data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors ${parent}`
+          : `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${parent}`,
       });
       res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
-    const json = async () => {
+    const json = async (max = 16_384) => {
       const parts = [];
       let size = 0;
       for await (const c of req) {
-        if ((size += c.length) > 16_384) throw new Error("Anfrage zu groß");
-        parts.push(c);
+        // zu Ende lesen, sonst bricht der Browser ab und die Meldung kommt nie an
+        if ((size += c.length) > 24_000_000) req.destroy();
+        else if (size <= max) parts.push(c);
       }
+      if (size > max) throw new Refused(413, { error: "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien." });
       return JSON.parse(Buffer.concat(parts).toString("utf8") || "{}") ?? {};
     };
     try {
@@ -135,7 +210,16 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if (PAGES[path]) return send(200, readFileSync(here(`./ui/${PAGES[path]}`)), "text/html; charset=utf-8", path === "/ui/");
         if (SCRIPTS[path]) return send(200, readFileSync(here(`./ui/${SCRIPTS[path]}`)), "text/javascript; charset=utf-8");
         const font = /^\/assets\/fonts\/([\w.-]+\.(css|woff2))$/.exec(path);
+        if (path === "/ui/project") {
+          try {
+            return send(200, readFileSync(join(DIST, "index.html")), "text/html; charset=utf-8", true, true);
+          } catch {
+            return send(503, "Der Planer fehlt in diesem Dienst (npm run build).", "text/plain; charset=utf-8", true);
+          }
+        }
         if (font) return send(200, readFileSync(join(FONTS, font[1])), font[2] === "css" ? "text/css" : "font/woff2");
+        const file = normalize(join(DIST, path)), type = TYPES[extname(file)];
+        if (type && /^\/(assets|start|vorlagen)\//.test(path) && file.startsWith(DIST.endsWith(sep) ? DIST : DIST + sep)) return send(200, readFileSync(file), type);
       }
       if (req.method === "POST" && req.headers["content-type"]?.startsWith("application/json")) {
         if (path === "/einrichten") {
@@ -145,6 +229,18 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
             return send(400, { error: e instanceof SyntaxError ? "Anfrage ungültig" : e.message });
           }
           return send(200, { ok: true });
+        }
+        const action = Object.hasOwn(actions, path.slice(8)) && path.startsWith("/ui/api/") ? actions[path.slice(8)] : null;
+        if (action) {
+          const body = await json(2_100_000);
+          const claims = verifySession(access?.secret, body.session);
+          if (!claims) return send(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
+          if (!state.context) await check();
+          if (claims.org !== state.context?.organization?.id) return send(403, { error: "Dieses Vision ist mit einer anderen Organisation verbunden." });
+          claims.permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
+          if (!claims.permissions.includes(action.right)) return send(403, { error: action.right === "project.write" ? "Dir fehlt in StageCraft das Recht, Projekte zu ändern." : "Dir fehlt in StageCraft das Recht, Projekte zu sehen." });
+          if (!ID.test(body[action.id] ?? "")) return send(400, { error: "Anfrage ungültig" });
+          return send(200, await action.run(body[action.id], body, claims));
         }
         if (path === "/ui/api/status") {
           const claims = verifySession(access?.secret, (await json()).session);
@@ -156,6 +252,8 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
       }
       send(404, { error: "nicht gefunden" });
     } catch (e) {
+      if (e instanceof Refused) return send(e.status, e.body);
+      if (e instanceof SyntaxError) return send(400, { error: "Anfrage ungültig" });
       if (e.code === "ENOENT") return send(404, { error: "nicht gefunden" });
       log.error("Fehler:", e.name, e.code ?? "");
       if (!res.headersSent) send(500, { error: "Interner Fehler" });

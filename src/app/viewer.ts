@@ -540,6 +540,8 @@ export class Viewer {
     }
     g.userData.of = o; g.position.copy(o.position); g.quaternion.copy(o.quaternion); into.add(g);
   }
+  /** Rot auch ohne Last: mehr gesetzt als frei oder in der Materialliste gestrichen */
+  flagged: string[] = [];
   private alarms = new Map<string, Alarm>(); private weighed = { key: "", took: 0, at: 0 };
   /**
    * Färbt Lasten rot, die nicht gehalten werden, und orange, was der Hersteller so nicht belegt. Das tragende Teil bekommt nur die Umrandung.
@@ -549,6 +551,7 @@ export class Viewer {
     const w = this.weighed, t = performance.now(); if (moved && w.took > 12 && t - w.at < w.took * 6) { this.follow(this.alerts); return this.said; }   // große Pläne: nicht bei jedem Bild
     const list = this.plan.level === "komponente" ? [] : loads(items, this.plan.parts, this.plan.lift).filter(alarmOf), on = new Map<string, Alarm>(), by = new Map<string, Alarm>();
     for (const kind of ["warn", "over"] as const) for (const l of list) if (alarmOf(l) === kind) { for (const id of l.on) on.set(id, kind); for (const id of l.ids) by.set(id, kind); }
+    for (const id of this.flagged) on.set(id, "over");
     this.alarms = new Map([...by, ...on]); w.took = performance.now() - t; w.at = t;
     const key = JSON.stringify([[...on], [...by]]);
     if (!moved || again || key !== w.key) { wipe(this.alerts); for (const [id, a] of this.alarms) { const o = this.objs.get(id); if (o?.visible) this.outline(o, a, this.alerts, on.has(id)); } w.key = key; } else this.follow(this.alerts);

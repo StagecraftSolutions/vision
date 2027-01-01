@@ -15,6 +15,8 @@ import { hitchOf, slides } from "../core/joints.ts";
 import { ground, type Ground, type Standing } from "../core/ground.ts";
 import type { Field } from "../core/truss.ts";
 import { hanging, lengthFor, ropes, sag, type Hung } from "../core/safety.ts";
+import { isLamp, writeMvr } from "../core/mvr.ts";
+import { openMvr } from "./mvrpanel.ts";
 import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
@@ -853,13 +855,15 @@ async function plans(message = "") {
   const choose = async () => { if (!store.canFile) { file.click(); return; } try { const o = await store.open(); await read(o.file, o.handle); } catch (e) { if ((e as Error).name !== "AbortError") await plans((e as Error).message); } };
   const row = (r: Rec) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.dirty && h("span", { className: "tag open" }, "nicht gespeichert"), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
     h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all()).find((x) => !x.example)?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen"));
+  const mvr = h("input", { type: "file", accept: ".mvr", hidden: true, id: "mvr-file", onchange: () => { const f = mvr.files?.[0]; if (f) void openMvr(f, { plan: () => plan, lamps: () => [...lib.parts.values()].filter(isLamp), modes: () => lib.modes, edit, say, select: (ids) => { sel = ids; show(); }, show: frame, close: () => dialog.close() }); } });
   const own = all.filter((r) => !r.example), drafts = all.filter((r) => r.example);
   frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     own.length ? h("ul", {}, ...own.map(row)) : h("p", { className: "muted" }, "Noch kein eigener Plan. Ein geändertes Beispiel wird mit „Speichern“ zu einem."),
     drafts.length ? h("h2", {}, "Nicht gespeicherte Änderungen an Beispielen") : null, drafts.length ? h("ul", {}, ...drafts.map(row)) : null,
     h("h2", {}, "Beispiele"), h("p", { className: "muted" }, "Öffnen immer im aktuellen Stand, mit den Daten der Library."), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t))),
     h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", onclick: () => { openPlan(emptyPlan()); last = ""; touch(); dialog.close(); } }, "Neuer Plan"), h("button", { onclick: () => void choose() }, "Datei öffnen"),
-      h("button", { title: "Zusätzliche Kopie, zum Beispiel zum Weitergeben", onclick: () => download(slim(plan)) }, "Kopie herunterladen"), file));
+      h("button", { title: "Zusätzliche Kopie, zum Beispiel zum Weitergeben", onclick: () => download(slim(plan)) }, "Kopie herunterladen"), file),
+    plan.level ? null : h("p", { className: "muted" }, "MVR tauscht Lampen, Nummern und Adressen mit Lichtpulten und anderen Planungsprogrammen aus."), plan.level ? null : h("div", { className: "row" }, h("button", { id: "mvr-in", onclick: () => mvr.click() }, "MVR einlesen"), h("button", { id: "mvr-out", title: "Offener Plan mit Bühne und Traversen als 3D-Modell, ohne GDTF-Dateien", onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; b.disabled = true; b.textContent = "Wird gepackt …"; try { saveAs(`${plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan"}.mvr`, writeMvr(activeItems(plan), plan.parts, await viewer.glbs(isLamp)) as Uint8Array<ArrayBuffer>, "application/zip"); b.textContent = "Als MVR sichern"; } catch (x) { await plans((x as Error).message); } b.disabled = false; } }, "Als MVR sichern"), mvr));
 }
 
 // ---------- Tasten ----------

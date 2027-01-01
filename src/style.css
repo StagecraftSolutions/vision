@@ -322,3 +322,4 @@ dialog.broad { width: min(1080px, calc(100vw - 32px)) } .goods { margin: 0 } .go
 .picker.one .c-qty, .picker.one .pk-qty { visibility: hidden }
 input.count { width: 58px; padding: 1px 4px; text-align: right; font-weight: 600 }
 .lift { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px } .lift input { width: 70px }
+#mvr-types li > * { flex: 1 1 50% }

@@ -226,6 +226,21 @@ export class Viewer {
     this.draw();
   }
   private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
+  /** Alles außer Lampen als GLB für den Austausch, gleiche Teile in gleicher Stellung nur einmal */
+  async glbs(skip: (p: Part) => boolean): Promise<{ files: Map<string, Uint8Array>; of: Map<string, string> }> {
+    const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js"), out = { files: new Map<string, Uint8Array>(), of: new Map<string, string>() }, seen = new Map<string, string>(), plain = new Map<string, MeshStandardMaterial>();
+    for (const i of this.active()) {
+      const o = this.objs.get(i.id), part = this.plan.parts[i.part]; if (!o || skip(part)) continue; const key = JSON.stringify([i.part, i.finish, i.joints, i.hitch, i.face, i.rail, o.userData.legs]);
+      let name = seen.get(key); if (name === undefined) {
+        const g = new Group(), back = o.matrixWorld.clone().invert(); g.scale.setScalar(0.001);
+        o.traverseVisible((n) => { const m = n as Mesh; if (!m.isMesh || !m.geometry.getAttribute("position") || /^(beam|lens|cable)$/.test(m.name)) return; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial; if (!mat.isMeshStandardMaterial) return; const c = `#${mat.color.getHexString()}`, t = new Mesh(m.geometry, plain.get(c) ?? plain.set(c, new MeshStandardMaterial({ color: mat.color, roughness: 0.6 })).get(c)!); t.applyMatrix4(back.clone().multiply(m.matrixWorld)); g.add(t); });
+        name = ""; if (g.children.length) try { const wrap = new Group(); wrap.add(g); wrap.updateMatrixWorld(true); const b = new Uint8Array(await new GLTFExporter().parseAsync(wrap, { binary: true }) as ArrayBuffer); name = `${part.id.replace(/[^a-z0-9_-]+/gi, "_").slice(0, 60)}_${seen.size}.glb`; out.files.set(name, b); } catch (e) { console.warn("GLB", part.id, e); }
+        seen.set(key, name);
+      }
+      if (name) out.of.set(i.id, name);
+    }
+    for (const m of plain.values()) m.dispose(); return out;
+  }
   static live(v: Viewer) { return Live.usable(v.renderer); }
   /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
   press(ids: string[], by: string) { if (this.view !== "live") return; this.live!.effects.press(ids, by); this.draw(); }

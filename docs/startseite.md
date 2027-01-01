@@ -8,6 +8,10 @@ Stellt Vision neuen Nutzern vor, öffnet jeden Konfigurator einzeln und erklärt
 - Wer zuletzt einen einzelnen Konfigurator mit „Fertig, zur Startseite“ verlassen oder dort nur ein Beispiel ohne Änderung angesehen hat.
 - Alle anderen landen wie bisher in dem Plan, der zuletzt offen war. Zur Startseite führt ein Klick auf „Vision“ oben links.
 
+## Neues anlegen
+„Neues Design anlegen“ und unter „Pläne“ der Knopf „Neuer Plan“ fragen zuerst, was es werden soll: ein großes Design, eine Venue oder nur
+ein Teil (`chooseNew` in `main.ts`). „Venue planen“, „Rack bauen“ und die Knöpfe der einzelnen Bereiche öffnen direkt.
+
 ## Einzeln öffnen
 Ein Rack, eine Bühne, ein Traversenkonstrukt oder eine Rackblende geht ohne Design darunter auf (`solo`). „Fertig“ führt zur
 Startseite, das Ergebnis liegt unter „Baugruppen“ oder „Komponenten“ und lässt sich in jedes Design einsetzen. Auch nach dem
@@ -27,6 +31,10 @@ Jeder Eintrag hat eine Adresse, zum Beispiel für Verweise von außen:
 - Sie entstehen beim Öffnen aus den Vorlagen in `public/vorlagen/` oder im Code. Erst die erste Änderung macht daraus etwas Eigenes.
 - Neues Beispiel: in `STARTS` eintragen, in `sample` bauen, Bild zeichnen mit `node scripts/startbilder.mjs <Adresse> <key>`.
   Ändert sich das Aussehen der Teile, die Bilder neu zeichnen.
+
+## Vorschau und Geplantes
+`next` in `STARTS` kennzeichnet, was noch nicht fertig ist: die Schallberechnung als Vorschau (GLL geplant, #45) und GDTF für das Licht (#24).
+Beides ist mit den Herstellern der Formate noch nicht geklärt, deshalb steht dort „geplant“ und nichts von einer Partnerschaft.
 
 ## Ordner und alte Rack-Projekte
 „Ordner verbinden“ ist dieselbe Ablage wie unter „Pläne“ ([speichern.md](speichern.md)). Mit dem Haken „Projekte der Rack-Manufaktur

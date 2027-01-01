@@ -33,7 +33,8 @@ export function lampList(c: Ctx): Child[] {
     ...kinds.map((p) => { const mine = all.filter((l) => l.part === p), ids = mine.map((l) => l.item.id), full = ids.every((i) => sel.has(i));
       return h("section", {}, h("h2", {}, p.name), h("div", { className: "chips" }, h("button", { className: full ? "on" : "", "aria-pressed": full, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...sel, ...ids])] : ids) }, "Alle"),
         ...mine.map((l) => { const on = sel.has(l.item.id), s = settings(l.item, p), b = h("button", { className: on ? "on" : "", "aria-pressed": on, title: `${p.name} ${l.no}, ${s.dim} %. Umschalt wählt dazu`, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? (on ? [...sel].filter((x) => x !== l.item.id) : [...sel, l.item.id]) : [l.item.id]) }, h("i"), l.no);
-          const dot = b.firstElementChild as HTMLElement; dot.style.background = s.wheel ? wheelOf(optics(p)!)[s.wheel - 1][1] : optics(p)!.mix ? l.item.color ?? DEFAULT_COLOR : "#fff4e0"; dot.style.opacity = String(0.15 + 0.85 * (s.dim / 100)); return b; }))); })];
+          const dot = b.firstElementChild as HTMLElement; dot.style.background = s.wheel ? wheelOf(optics(p)!)[s.wheel - 1][1] : optics(p)!.mix ? l.item.color ?? DEFAULT_COLOR : "#fff4e0"; dot.style.opacity = String(0.15 + 0.85 * (s.dim / 100)); return b; }))); }),
+    h("p", { className: "muted" }, "Lampen sind eigene, vereinfachte Modelle. Geplant: Daten der Lampen aus GDTF-Dateien.")];
 }
 
 /** Alle Einstellungen der ausgewählten Lampen. Bei mehreren gilt eine Änderung für alle, die sie können */

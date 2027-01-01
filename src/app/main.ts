@@ -293,14 +293,15 @@ const shelfOn = {
   edit: (d: Plan) => void enter(d), insert: put,
   async copy(d: Plan) { const c = renew(d); c.name += " (Kopie)"; if (c.level === "komponente") partOf(c).name = c.name; c.updated = new Date().toISOString(); try { await store.save(c); await reload(); } catch (e) { fail("Kopieren", e); } },
   async remove(d: Plan) { try { await store.remove(d.id); await reload(); } catch (e) { fail("Löschen", e); } },
-  rack: () => { frame("Neues Rack", ...newRack(housings(), (name, part, rail) => {
+  /** `alone`: ohne das offene Design darunter */
+  rack: (alone = false) => { frame("Neues Rack", ...newRack(housings(), (name, part, rail) => {
     const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind: "rack", parts: { [part.id]: structuredClone(part) }, items: [{ id: newId(), part: part.id, pos: [0, stand(part), 0], rot: [0, 0, 0, 1], ...(rail ? { rail } : {}) }] };
-    dialog.close(); void enter(doc, true);
+    dialog.close(); if (alone) openSolo(doc, true); else void enter(doc, true);
   })); },
   load: () => loadRacks(), examples: () => void exampleRacks(),
   housing: () => void enter(component("Neues Rackgehäuse", "rack", "racks", { kind: "gehaeuse", he: 6, w: 550, d: 600, pad: 30, use: 450, rear: "optional", free: true }), true),
   assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
-  panel: () => void enter(component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }), true),
+  panel: (alone = false) => { const doc = component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }); if (alone) openSolo(doc, true); else void enter(doc, true); },
   box: () => void enter(component("Neuer Kasten", filter || "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 400] }), true),
   async model(f: File) { try { const { make, data } = await readModel(f), c = component(f.name.replace(/\.glb$/i, ""), filter || "sonstiges", "sonstiges", make); c.files = { [make.file]: data }; await enter(c, true); } catch (e) { fail("3D-Datei", e); } },
 };
@@ -962,7 +963,7 @@ async function readFolder(fill: "" | "fill" | "all" = "") { const t = (await sto
 /** Steht in `current`, wenn zuletzt die Startseite offen war */
 const HOME = "start";
 const home = new Home({
-  begin, racks: () => void exampleRacks(), file: () => void plans(), old: () => void oldRacks(),
+  begin, create: chooseNew, racks: () => void exampleRacks(), file: () => void plans(), old: () => void oldRacks(),
   recent: async () => [...(await store.all()), ...(await store.all("baugruppe")), ...(await store.all("komponente"))].filter((r) => !r.example).sort((a, b) => b.updated.localeCompare(a.updated)).map((r) => r.plan),
   open(p) { openSolo(p); },
   folder: () => ({ can: store.canPick, name: store.dir?.name ?? "", ready: store.ready }),
@@ -988,16 +989,27 @@ async function oldRacks(dir?: FileSystemDirectoryHandle) {
 }
 /** Ein Eintrag der Startseite: `rack` fängt neu an, `rack-side` öffnet das Beispiel. Erst Änderungen machen daraus etwas Eigenes */
 async function begin(key: string): Promise<void> {
-  await booted;
+  await booted; if (!home.open) { if (dragged) commit(); await save(); if (viewer.view === "live") setView(before); }
   if (!STARTS.some((s) => s.key === key)) { await openSample(key); return; }
   const group = (kind: Kind, name: string, folder: string) => { openSolo({ ...emptyPlan(name), level: "baugruppe", kind }, true); picker.show(folder); };
   if (key === "design" || key === "venue") { area = key === "venue" ? "raum" : "design"; openSolo(emptyPlan(key === "venue" ? "Neue Venue" : "Neues Design"), true); if (key === "venue") viewer.fit(); return; }
-  if (key === "rackblende") { await shelfOn.panel(); return; }
+  if (key === "rackblende") { shelfOn.panel(true); return; }
   await libReady;
-  if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(); }
+  if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(true); }
   else if (key === "buehne") { openSolo({ ...emptyPlan("Neue Bühne"), level: "baugruppe", kind: "buehne" }, true); openDecks(); }
   else if (key === "traversen") group("traversen", "Neues Traversenkonstrukt", "rigging/traversen");
   else if (key === "line-array") await openSample("line-array-6");
+}
+/** „Neues Design“ fragt zuerst, was es werden soll: das Ganze oder nur ein Teil */
+function chooseNew() {
+  const note = h("p", { className: "note", hidden: true }), pick = (key: string, title: string, text: string) => h("li", {}, h("button", { "data-new": key, onclick: async () => {
+    // Beim Rack folgt im selben Fenster die Wahl des Gehäuses
+    if (key !== "rack") { dialog.close(); say("Wird geöffnet …"); }
+    try { await begin(key); } catch (e) { if (key === "rack") { note.textContent = (e as Error).message; note.hidden = false; } else say((e as Error).message); }
+  } }, h("b", {}, title), h("small", {}, text)));
+  frame("Was möchtest du planen?", h("h2", {}, "Alles zusammen"), h("ul", { className: "new-list" }, pick("design", "Großes Design", "Bühne, Traversen, Licht, Ton und Racks in einem Plan"), pick("venue", "Venue", "Räume nach Maß, in jedem lässt sich einzeln planen")),
+    h("h2", {}, "Nur ein Teil"), h("p", { className: "muted" }, "Racks, Bühnen, Traversenkonstrukte und Rackblenden kannst du später in ein großes Design einsetzen."),
+    h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen")), note);
 }
 async function openSample(key: string) {
   if (TEMPLATES.some(([k]) => k === key)) { const p = await fresh(key); area = "design"; home.close(); await template(key, p); return; }
@@ -1040,7 +1052,7 @@ async function plans(message = "") {
     own.length ? h("ul", {}, ...own.map(row)) : h("p", { className: "muted" }, "Noch kein eigener Plan. Ein geändertes Beispiel wird mit „Speichern“ zu einem."),
     drafts.length ? h("h2", {}, "Nicht gespeicherte Änderungen an Beispielen") : null, drafts.length ? h("ul", {}, ...drafts.map(row)) : null,
     h("h2", {}, "Beispiele"), h("p", { className: "muted" }, "Öffnen immer im aktuellen Stand, mit den Daten der Library."), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t))),
-    h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", onclick: () => { openPlan(emptyPlan()); last = ""; touch(); dialog.close(); } }, "Neuer Plan"), h("button", { onclick: () => void choose() }, "Datei öffnen"),
+    h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", id: "plan-new", onclick: chooseNew }, "Neuer Plan"), h("button", { onclick: () => void choose() }, "Datei öffnen"),
       h("button", { title: "Zusätzliche Kopie, zum Beispiel zum Weitergeben", onclick: () => download(slim(plan)) }, "Kopie herunterladen"), file),
     plan.level ? null : h("p", { className: "muted" }, "MVR tauscht Lampen, Nummern und Adressen mit Lichtpulten und anderen Planungsprogrammen aus."), plan.level ? null : h("div", { className: "row" }, h("button", { id: "mvr-in", onclick: () => mvr.click() }, "MVR einlesen"), h("button", { id: "mvr-out", title: "Offener Plan mit Bühne und Traversen als 3D-Modell, ohne GDTF-Dateien", onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; b.disabled = true; b.textContent = "Wird gepackt …"; try { saveAs(`${plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan"}.mvr`, writeMvr(activeItems(plan), plan.parts, await viewer.glbs(isLamp)) as Uint8Array<ArrayBuffer>, "application/zip"); b.textContent = "Als MVR sichern"; } catch (x) { await plans((x as Error).message); } b.disabled = false; } }, "Als MVR sichern"), mvr));
 }

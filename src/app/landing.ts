@@ -7,7 +7,7 @@ import { icon } from "./picker.ts";
 export interface Folder { can: boolean; name: string; ready: boolean }
 export interface HomeCtx {
   /** Beginnt neu (`rack`) oder öffnet ein Beispiel (`rack-side`) */
-  begin(key: string): Promise<void>; racks(): void;
+  begin(key: string): Promise<void>; /** Fragt, was neu entstehen soll */ create(): void; racks(): void;
   recent(): Promise<Plan[]>; open(p: Plan): void; file(): void;
   folder(): Folder; connect(other: boolean, old: boolean): Promise<void>; old(): void;
   /** Name des Plans, zu dem es zurückgeht. Leer beim ersten Besuch */
@@ -36,7 +36,7 @@ export class Home {
   private link(key: string, props: Record<string, unknown>, ...kids: Child[]) { return h("a", { href: `?start=${key}`, "data-start": key, onclick: (e: MouseEvent) => { if (!PLAIN(e)) return; e.preventDefault(); void this.run(() => this.c.begin(key)); }, ...props }, ...kids); }
   private sample(s: Sample) { return this.link(s.key, { className: "home-sample" }, h("img", { src: `/start/${s.key}.webp`, alt: "", width: 480, height: 300, loading: "lazy" }), h("span", {}, s.title)); }
   private row(s: Start) {
-    return h("section", { className: "home-row", id: `start-${s.key}` }, h("div", {}, h("h3", {}, s.title), h("p", {}, s.text), this.link(s.key, { className: "button" }, s.fresh), s.key === "rack" && h("button", { className: "link", onclick: () => this.c.racks() }, "Alle Beispielracks")),
+    return h("section", { className: "home-row", id: `start-${s.key}` }, h("div", {}, h("h3", {}, s.title), h("p", {}, s.text), s.next && h("p", { className: "home-next" }, h("span", { className: "tag jetzt" }, s.next.tag), ` ${s.next.text}`), this.link(s.key, { className: "button" }, s.fresh), s.key === "rack" && h("button", { className: "link", onclick: () => this.c.racks() }, "Alle Beispielracks")),
       h("div", { className: "home-samples" }, ...s.samples.map((x) => this.sample(x))));
   }
 
@@ -48,7 +48,7 @@ export class Home {
         h("div", { className: "home-intro" }, h("h1", {}, "Bühnen, Racks und Venues in 3D planen"),
           h("p", {}, "Plane eine ganze Veranstaltung oder nur ein einzelnes Rack. Vision läuft im Browser, ohne Anmeldung, und deine Pläne bleiben auf deinem Gerät."),
           h("h2", {}, "Was möchtest du machen?"),
-          h("div", { className: "home-go" }, this.link("design", { className: "button main" }, "Neues Design anlegen"), this.link("venue", { className: "button" }, "Venue planen"), this.link("rack", { className: "button" }, "Rack bauen")),
+          h("div", { className: "home-go" }, h("button", { className: "main", id: "home-new", onclick: () => this.c.create() }, "Neues Design anlegen"), this.link("venue", { className: "button" }, "Venue planen"), this.link("rack", { className: "button" }, "Rack bauen")),
           h("p", { className: "home-more" }, "Oder nur ein Teil: ", ...["line-array", "buehne", "traversen", "rackblende"].flatMap((k, i) => [i ? ", " : "", h("a", { href: `#start-${k}`, onclick: (e: MouseEvent) => { e.preventDefault(); $(`start-${k}`).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, STARTS.find((s) => s.key === k)!.title)])), this.note)),
       h("div", { className: "home-body" }, ...this.last(recent),
         h("h2", {}, "Einzeln konfigurieren oder ein Beispiel öffnen"), h("p", { className: "home-lead" }, "Jeder Konfigurator geht für sich allein auf. Racks, Bühnen, Traversenkonstrukte und Rackblenden kannst du später in jedes Design einsetzen."),

@@ -6,11 +6,11 @@ import type { Connectors, Text } from "./panel.ts";
 
 export interface Sample { key: string; title: string }
 /** Ein Bereich der Startseite. `key` ist auch die Adresse: ?start=rack beginnt neu, ?start=rack-side öffnet das Beispiel */
-export interface Start { key: string; title: string; text: string; fresh: string; samples: Sample[] }
+export interface Start { key: string; title: string; text: string; fresh: string; samples: Sample[]; /** Was hier noch Vorschau oder geplant ist */ next?: { tag: "Vorschau" | "geplant"; text: string } }
 export const STARTS: Start[] = [
   { key: "rack", title: "Rack", text: "Gehäuse wählen, Geräte nach Höheneinheiten einbauen, verkabeln. Stückliste und Bauanleitung entstehen dabei.", fresh: "Neues Rack", samples: [
     { key: "rack-side", title: "Side-Rack mit Stagebox" }, { key: "rack-endstufen", title: "Endstufen-Rack" }, { key: "rack-funk", title: "Funk-Rack" }, { key: "rack-lichtnetz", title: "Lichtnetz-Rack" }] },
-  { key: "line-array", title: "Line-Array", text: "Zahl der Elemente, Lochpositionen und Winkel einstellen. Daneben steht, wo der Schall im Publikum ankommt.", fresh: "Line-Array einstellen", samples: [
+  { key: "line-array", title: "Line-Array", text: "Zahl der Elemente, Lochpositionen und Winkel einstellen. Daneben steht, wo der Schall im Publikum ankommt.", fresh: "Line-Array einstellen", next: { tag: "Vorschau", text: "Die Schallberechnung nutzt bisher nur Datenblattwerte. Geplant sind gemessene Lautsprecherdaten im Format GLL." }, samples: [
     { key: "line-array-6", title: "6 Elemente je Seite" }, { key: "line-array-4", title: "4 Elemente je Seite" }] },
   { key: "buehne", title: "Bühne aus Podesten", text: "Podeste legen, Geländer und Treppe ansetzen. Füße und Verbinder zählt Vision mit.", fresh: "Neue Bühne", samples: [
     { key: "buehne-ohne-gelaender", title: "6 × 4 m ohne Geländer" }, { key: "buehne-mit-gelaender", title: "6 × 4 m mit Geländer und Treppe" }] },
@@ -19,7 +19,7 @@ export const STARTS: Start[] = [
   { key: "rackblende", title: "Rackblende", text: "Stecker und Beschriftung auf der Blende anordnen, dann die Bohrschablone als PDF oder DXF ausgeben.", fresh: "Neue Rackblende", samples: [
     { key: "rackblende-signal", title: "Signalblende, 1 HE" }, { key: "rackblende-strom", title: "Stromblende, 2 HE" }] },
   { key: "venue", title: "Venue", text: "Saal, Foyer und Nebenräume nach Maß anlegen und in jedem Raum einzeln planen.", fresh: "Neue Venue", samples: [{ key: "venue-saal", title: "Saal mit Foyer" }] },
-  { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht.", fresh: "Neues Design", samples: [
+  { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht.", fresh: "Neues Design", next: { tag: "geplant", text: "Die Live-Ansicht zeigt Licht bisher mit eigenen Lampenmodellen. Künftig sollen die Daten der Lampen aus GDTF-Dateien kommen." }, samples: [
     { key: "buehne_l", title: "Bühne L, 9 × 7 m" }, { key: "buehne_m", title: "Bühne M, 7 × 5 m" }, { key: "beispiel_effekte", title: "Flammen, CO₂ und Nebel" }, { key: "beispiel_gabellift", title: "Traverse auf Gabelliften" }] },
 ];
 /** Name in public/vorlagen/racks.json */

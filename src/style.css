@@ -196,6 +196,7 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 @media print { #array, .noprint { display: none } .arr-manual, dialog ol li, dialog .note { break-inside: avoid } }
 @media (max-width: 1600px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
 @media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } #name { flex: 1 1 200px } #saved { flex: 1 1 200px; text-align: left } }
+.muted + .new-list { margin-top: 8px } .new-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px } .new-list li { display: block; padding: 0; border: 0 } .new-list button { display: grid; gap: 2px; width: 100%; height: 100%; padding: 10px 14px; align-content: start; text-align: left } .new-list b { font-weight: 500 } .new-list small { font-size: 12px; color: var(--sc-muted) }
 /* Startseite: liegt über dem Editor, hinter dem Kopf steht dessen 3D-Bild */
 #home { position: fixed; inset: 0; z-index: 4; overflow-y: auto; outline: 0 } #home[hidden] { display: none }
 body.home { display: block; height: 100%; background: var(--vis-stage) } body.home > header, body.home > aside, body.home > #mirror, body.home .stage > :not(canvas) { display: none }
@@ -218,6 +219,7 @@ body.home .stage { position: fixed; inset: 0 0 auto 36%; height: min(78vh, 680px
 .home-last { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px } .home-last li { padding: 0; border: 0 } #home .home-last button { display: grid; gap: 2px; width: 100%; text-align: left } .home-last b { font-weight: 500; overflow-wrap: anywhere } .home-last small { color: var(--sc-muted); font-size: 12px }
 .home-last + .row { margin-bottom: 40px }
 .home-row { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px 32px; padding: 24px 0; border-bottom: 1px solid var(--sc-line) } .home-row p { margin-bottom: 12px; color: var(--sc-fg-2) }
+.home-row .home-next { font-size: 13px; color: var(--sc-muted) }
 .home-samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px }
 .home-sample { display: block; color: inherit; text-decoration: none } .home-sample img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; background: var(--vis-stage); border-radius: var(--sc-radius-control) } .home-sample span { display: block; margin-top: 5px; font-size: 13px } .home-sample:hover span { color: var(--sc-accent); text-decoration: underline } .home-sample:hover img { outline: 2px solid var(--sc-accent) }
 .home-files { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 56px; margin-top: 40px } .home-files ol { margin: 12px 0; padding-left: 20px } .home-files ol li { display: list-item; padding: 3px 0; border: 0 } .home-files > div > p:last-child { margin-top: 12px; color: var(--sc-muted) }

@@ -43,16 +43,17 @@
   und Rohren ein, sonst zählt die Stelle auf der Oberfläche oder dem Boden.
 - Die Maße bleiben beim Wechsel der Ansicht stehen, bis „Fertig“ oder Escape. Sie werden nicht im Plan gespeichert.
 
-## Bühnenplaner
+## Bühne
 
-Podeste auswählen und rechts oder per Rechtsklick „Im Bühnenplaner öffnen“. Die Draufsicht füllt dann die ganze Zeichenfläche, vorn ist unten. Ein einzelnes Podest bringt alle mit, an denen es hängt. Die übrigen Teile des Plans bleiben blass sichtbar.
+Eine Bühne hat eigene Ansichten in 2D, sie füllen die ganze Zeichenfläche. „3D“ zeigt dieselbe Bühne räumlich zum Überprüfen, die Auswahl bleibt beim Wechsel erhalten. Eine Bühne von der Startseite oder aus den Baugruppen öffnet von oben.
 
-- **Setzen** (Taste N): Ein Klick setzt ein Podest, es rastet an den Nachbarn ein. Aufziehen belegt eine Fläche.
-- **Auswählen:** Ziehen verschiebt, Umschalt wählt dazu, R dreht um 90°, Entf löscht.
-- **Ganze Fläche:** Breite und Tiefe eingeben, Vision belegt sie mit dem gewählten Podest und am Rand mit kleineren aus demselben System. Geht das Maß nicht auf, gilt das nächste mögliche. Die bisherigen Podeste dieser Ansicht werden ersetzt.
-- Podeste, die ineinander liegen, sind rot umrandet. Gelbe Punkte sind die Füße.
+- **Oben, Setzen** (Taste N): Ein Klick setzt ein Podest, es rastet an den Nachbarn ein. Aufziehen belegt eine Fläche. Vorn ist unten.
+- **Oben, Auswählen:** Ziehen verschiebt, Umschalt wählt dazu, R dreht um 90°, Entf löscht. Gelbe Punkte sind die Füße. Podeste, die ineinander liegen, sind rot umrandet.
+- **Vorn, Seite, Hinten:** Boden, Füße und jede Höhe mit Maß. Ziehen nach oben oder unten ändert die Höhe der Auswahl in 10-cm-Schritten, seitlich rastet es ein. Setzen geht nur von oben.
+- **Höhe:** gilt für die Auswahl, ohne Auswahl für die ganze Bühne samt Geländer, beim Setzen für die nächsten Podeste. So entstehen Stufen.
+- **Ganze Fläche:** Breite und Tiefe eingeben, Vision belegt sie mit dem gewählten Podest und am Rand mit kleineren aus demselben System. Geht das Maß nicht auf, gilt das nächste mögliche. Die bisherigen Podeste werden ersetzt.
 
-„Bühne“ auf der Startseite beginnt gleich hier. Neue Podeste kommen in dieselbe Gruppe. Schräg stehende lassen sich nur in 3D bearbeiten. „Fertig“ oder Escape führt zurück. Rechnung: `src/core/decks.ts`, Ansicht: `src/app/deckplan.ts`.
+Im Design führen „Als Bühne bearbeiten“ rechts oder ein Rechtsklick dorthin, mit den ausgewählten Podesten. Ein einzelnes bringt alle mit, an denen es hängt. Alles andere bleibt dann blass sichtbar, „Fertig“ führt zurück. In einer Baugruppe lassen sich auch Geländer und Treppen verschieben. Schräg stehende Podeste gehen nur in 3D. Rechnung: `src/core/decks.ts`, Ansicht: `src/app/deckplan.ts`.
 
 ## Ersetzen
 - „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).

@@ -19,10 +19,16 @@
   Ecken, Mitten und Rohrenden hell; auf Rohren geht jede Stelle im Raster. Es wird nur verschoben, nicht gedreht.
 - Pfeiltasten schieben 10 mm (Umschalt 100), Bild auf/ab die Höhe, R dreht passend zur Ansicht.
 
+## Messen
+- „Messen“ (M) misst von Punkt zu Punkt: **Frei** (kürzester Abstand, dazu Neigung), **Lotrecht** (nur die Höhe), **Waagerecht**
+  (nur im Grundriss) und **Winkel** (erster Schenkel, Scheitel, zweiter Schenkel). Punkte rasten an Verbindungspunkten, Ecken, Mitten
+  und Rohren ein, sonst zählt die Stelle auf der Oberfläche oder dem Boden.
+- Die Maße bleiben beim Wechsel der Ansicht stehen, bis „Fertig“ oder Escape. Sie werden nicht im Plan gespeichert.
+
 ## Ersetzen
 - „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).
 
 ## Patch
 - Der Reiter „Patch“ zeigt alle Lampen als Tabelle über die ganze Fläche ([patch.md](patch.md)).
 
-Code: `src/app/gizmo.ts` (Griffe), `src/app/viewer.ts` (Ziehen), `src/core/build.ts` (Zusammenhalt), `src/core/points.ts` (Punkte).
+Code: `src/app/gizmo.ts` (Griffe), `src/app/viewer.ts` (Ziehen), `src/core/build.ts` (Zusammenhalt), `src/core/points.ts` (Punkte), `src/core/measure.ts` (Messen).

@@ -20,6 +20,7 @@ input:not([type=range], [type=checkbox]), select { width: 100%; min-width: 0; pa
 /* feste Breite, damit die Kopfzeile beim Wechsel der Meldung nicht springt */
 #saved { width: 188px; font-size: 13px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-muted) } #saved.open { color: var(--sc-warn); font-weight: 500 }
 #restore { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 12px 14px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #restore[hidden] { display: none } #restore b { display: block; font-weight: 600 }
+#restore section + section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sc-line) } #restore details { margin-top: 6px } #restore summary { cursor: pointer; font-size: 13px } #restore ul { max-height: 24vh; overflow: auto } #restore li label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px } #restore li small { display: block }
 .tabs { display: flex; margin: 0 auto; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); padding: 2px }
 .tabs button { border: 0; padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--sc-muted) }
 .tabs button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }

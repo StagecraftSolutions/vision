@@ -51,6 +51,7 @@ import { icon, Picker } from "./picker.ts";
 import { address, PatchView } from "./patchview.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { compare, freshen, plain, START, TEMPLATES } from "../core/filing.ts";
+import { describe, Notice, type News } from "./notice.ts";
 import { Conflict, download, meta, Store, type Rec } from "./store.ts";
 import { Viewer, type Spot, type View } from "./viewer.ts";
 
@@ -156,7 +157,7 @@ async function saveFile(force = false): Promise<boolean> {
     conflict = null; storageError = ""; if (mine !== plan) return true;
     if (state() === now) last = now; else { last = ""; store.filed(plan.id).dirty = true; await save(); }
     if (p.level) await reload(); else current(p.id);
-    restoreBar.hidden = true; say(store.filed(p.id).how === "download" ? "Als Datei gesichert" : "Gespeichert"); return true;
+    notice.ask([]); say(store.filed(p.id).how === "download" ? "Als Datei gesichert" : "Gespeichert"); return true;
   } catch (e) {
     if ((e as Error).name === "AbortError") return false;   // Auswahl oder Teilen abgebrochen: Entwurf bleibt
     if (e instanceof Conflict) conflict = e.theirs; else storageError = `Die Datei ließ sich nicht schreiben. ${store.dir ? "Bitte den Ordner unter „Pläne“ neu verbinden." : "Bitte noch einmal versuchen."} ${storageError ? "" : "Die Änderungen liegen weiter im Browser."}`;
@@ -177,7 +178,7 @@ function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(befo
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); restoreBar.hidden = true; show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { rig.hide(); if (!inside) trail = []; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); sel = []; undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -592,6 +593,7 @@ const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hi
 const RACK_AREAS = [["rack", "rack", "Rackteile"], ["audio", "audio", "Audio"], ["funk", "funk", "Funk"], ["netzwerk", "netzwerk", "Netzwerk"], ["strom", "strom", "Strom"], ["video", "video", "Video"]] as const;
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() {
+  newParts();   // die Leiste gilt in jeder Ansicht, der Hinweis links nur im Design
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
   if (trail.length || plan.level) {
@@ -638,16 +640,24 @@ function partsList(): HTMLElement[] {
     ...[...used.values()].map(({ part, count }) => h("button", { className: "part", title: "Noch eins in den Plan setzen", onclick: () => add([{ part, count: 1 }]) }, h("span", {}, part.name), h("small", {}, count))),
     h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen"))];
 }
+/** Übernimmt neue Fassungen von Teilen, als ein Schritt für Rückgängig */
+const take = (ps: Part[]) => edit(() => { for (const p of ps) { plan.parts[p.id] = structuredClone(p); bring(p); } });
+const notice: Notice = new Notice((ps) => { take(ps); say(`${ps.length === 1 ? "Ein Teil" : `${ps.length} Teile`} aktualisiert`); });
+/** Teile mit neuer Fassung. Beim Öffnen fragt die Leiste oben nach denen der Library, zurück kommt, was links stehen soll */
+function newParts(): News[] {
+  // Ist die Library älter als ein Beispiel, gibt es nichts zu übernehmen
+  const f = store.filed(plan.id), c = f.example && exampleDate && !(Date.parse(lib.date) > Date.parse(exampleDate)) ? [] : changedParts(plan, lib.parts);
+  const news = plan.level === "komponente" || (f.example && !f.dirty) ? [] : c.filter((x) => x.now.source === "library");
+  return notice.parts(plan.id, news) ? c.filter((x) => !news.includes(x)) : c;
+}
 /** Hinweis, wenn verwendete Teile in der Library geändert wurden */
 function updates(): HTMLElement[] | null {
-  // Ist die Library älter als ein Beispiel, gibt es nichts zu übernehmen
-  const f = store.filed(plan.id), c = f.example && exampleDate && !(Date.parse(lib.date) > Date.parse(exampleDate)) ? [] : changedParts(plan, lib.parts), a = plan.level ? [] : outdated(plan, docs);
-  const take = (ps: Part[]) => edit(() => { for (const p of ps) { plan.parts[p.id] = structuredClone(p); bring(p); } });
+  const rest = newParts(), a = plan.level ? [] : outdated(plan, docs);
   const asm = a.map(({ doc, count }) => h("div", { className: "note", "data-asm": doc.id }, "Die Baugruppe ", h("b", {}, doc.name), ` wurde geändert. ${count === 1 ? "Ein Exemplar im Design hat" : `${count} Exemplare im Design haben`} noch den alten Stand.`, h("div", {}, h("button", { className: "main", onclick: () => edit(() => update(plan, doc)) }, "Aktualisieren"))));
-  if (!c.length) return asm;
-  return [...asm, h("div", { className: "note", id: "updates" }, `${c.length === 1 ? "Ein Teil wurde" : `${c.length} Teile wurden`} ${c.every((x) => x.now.source === "eigen") ? "" : "in der Library "}aktualisiert.`,
-    ...c.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${x.fields.join(", ")}${x.fields.includes("Maße") ? ` (${x.old.size.join(" × ")} → ${x.now.size.join(" × ")} mm)` : ""}`, c.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
-    h("button", { className: "main", onclick: () => take(c.map((x) => x.now)) }, c.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
+  if (!rest.length) return asm;
+  return [...asm, h("div", { className: "note", id: "updates" }, `${rest.length === 1 ? "Ein Teil wurde" : `${rest.length} Teile wurden`} ${rest.every((x) => x.now.source === "eigen") ? "" : "in der Library "}aktualisiert.`,
+    ...rest.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${describe(x)}`, rest.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
+    h("button", { className: "main", onclick: () => take(rest.map((x) => x.now)) }, rest.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
 async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (patchOn || cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
 /** Ein Beispiel ohne eigene Änderungen folgt der Library von selbst */
@@ -827,17 +837,15 @@ async function template(key: string) {
   const p = await fresh(key); if (dragged) commit(); await save();
   exampleDate = p.updated; store.example(p, key); openPlan(p); renewExample(); await offerDraft(key, p);
 }
-const restoreBar = $("restore");
 /** Fragt, was mit früheren, nicht gespeicherten Änderungen an diesem Beispiel geschehen soll. Ohne Antwort bleiben sie unter „Pläne“ */
 async function offerDraft(key: string, now: Plan) {
   const r = (await store.all().catch((): Rec[] => [])).find((x) => x.example === key && x.id !== now.id && !plain(x.plan, now)); if (!r) return;
   const when = new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" });
   const go = (f: () => Promise<unknown>) => async () => { if (dragged) commit(); await save(); try { await f(); } catch (e) { fail("Entwurf", e); } };
-  const drop = h("button", { onclick: async () => { if (!drop.dataset.sure) { drop.dataset.sure = "1"; drop.textContent = "Wirklich verwerfen?"; return; } await go(async () => { await store.remove(r.id); restoreBar.hidden = true; })(); } }, "Verwerfen");
-  restoreBar.replaceChildren(h("p", {}, h("b", {}, "Nicht gespeicherte Änderungen"), h("span", {}, `An diesem Beispiel hast du zuletzt am ${when} etwas geändert. Du siehst gerade das Beispiel im aktuellen Stand.`)),
+  const drop = h("button", { onclick: async () => { if (!drop.dataset.sure) { drop.dataset.sure = "1"; drop.textContent = "Wirklich verwerfen?"; return; } await go(async () => { await store.remove(r.id); notice.ask([]); })(); } }, "Verwerfen");
+  notice.ask([h("p", {}, h("b", {}, "Nicht gespeicherte Änderungen"), h("span", {}, `An diesem Beispiel hast du zuletzt am ${when} etwas geändert. Du siehst gerade das Beispiel im aktuellen Stand.`)),
     h("div", { className: "row" }, h("button", { className: "main", onclick: go(async () => openPlan(r.plan)) }, "Wiederherstellen"),
-      h("button", { onclick: go(async () => { const p = { ...r.plan, name: `${r.plan.name} (eigener Plan)`, updated: new Date().toISOString() }; await store.own(p); openPlan(p); const n = $<HTMLInputElement>("name"); n.focus(); n.select(); }) }, "Als neuen Plan anlegen"), drop));
-  restoreBar.hidden = false;
+      h("button", { onclick: go(async () => { const p = { ...r.plan, name: `${r.plan.name} (eigener Plan)`, updated: new Date().toISOString() }; await store.own(p); openPlan(p); const n = $<HTMLInputElement>("name"); n.focus(); n.select(); }) }, "Als neuen Plan anlegen"), drop)]);
 }
 async function plans(message = "") {
   await save().catch(() => {});

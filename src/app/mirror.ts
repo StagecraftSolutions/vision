@@ -12,6 +12,7 @@ const viewer = new Viewer(host, { modelUrl: (f) => lib.modelUrl(f), viewUrl: (id
 let id = "";
 ch.onmessage = (e: MessageEvent<ToMirror | ToEditor>) => {
   const m = e.data; if (m.to !== "bild") return; if ("bye" in m) { hint.textContent = "Der Editor ist geschlossen. Das Bild zeigt den letzten Stand."; return; }
+  if ("dmx" in m) { if (id) viewer.drive(m.dmx); return; }
   for (const [k, v] of Object.entries(m.files ?? {})) files.set(k, v);
   viewer.hidden = new Set(m.hidden); viewer.inside = m.inside; hint.textContent = ""; viewer.show(m.plan, m.sel);
   if (id !== m.plan.id) { const first = !id; id = m.plan.id; if (first) { if (!Viewer.live(viewer)) { hint.textContent = "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen."; return; } viewer.setView("live"); } else viewer.start(); }

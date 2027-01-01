@@ -1,8 +1,9 @@
 // Verbindung zwischen Editor und Live-Bild, das daneben oder in einem eigenen Fenster läuft. Beide im selben Browser, nichts geht über das Netz.
 import type { Layer, Plan, Vec3 } from "../core/plan.ts";
+import type { Driven } from "../core/dmx.ts";
 import { h } from "./dom.ts";
 
-export type ToMirror = { to: "bild"; plan: Plan; sel: string[]; hidden: Layer[]; inside: { room: string; ids: Set<string> } | null; files?: Record<string, string> } | { to: "bild"; bye: true };
+export type ToMirror = { to: "bild"; plan: Plan; sel: string[]; hidden: Layer[]; inside: { room: string; ids: Set<string> } | null; files?: Record<string, string> } | { to: "bild"; bye: true } | { to: "bild"; dmx: Map<string, Driven> | null };
 export type ToEditor = { to: "editor"; hello: true } | { to: "editor"; sel: string[] } | { to: "editor"; aim: Map<string, Vec3>; done: boolean };
 type State = Omit<Extract<ToMirror, { plan: Plan }>, "to" | "files">;
 export interface MirrorHost { state(): State; files(): Record<string, string>; select(ids: string[]): void; aim(points: Map<string, Vec3>, done: boolean): void; changed(): void }
@@ -15,10 +16,12 @@ export class Mirror {
   private get url() { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("livebild", this.id); return u.href; }
   private listen() {
     if (this.ch) return; this.ch = new BroadcastChannel(`vision-live-${this.id}`);
-    this.ch.onmessage = (e: MessageEvent<ToEditor | ToMirror>) => { const m = e.data; if (m.to !== "editor") return; if ("hello" in m) { this.sent.clear(); this.send(); } else if ("sel" in m) this.host.select(m.sel); else this.host.aim(m.aim, m.done); };
+    this.ch.onmessage = (e: MessageEvent<ToEditor | ToMirror>) => { const m = e.data; if (m.to !== "editor") return; if ("hello" in m) { this.sent.clear(); this.send(); if (this.dmx) this.drive(this.dmx); } else if ("sel" in m) this.host.select(m.sel); else this.host.aim(m.aim, m.done); };
   }
   /** Nach jeder Änderung, gebündelt */
   update() { if (this.ch && !this.timer) this.timer = window.setTimeout(() => this.send(), 60); }
+  drive(dmx: Map<string, Driven> | null) { this.dmx = dmx; this.ch?.postMessage({ to: "bild", dmx } satisfies ToMirror); }
+  private dmx: Map<string, Driven> | null = null;
   private send() {
     clearTimeout(this.timer); this.timer = 0; if (!this.ch) return;
     const all = this.host.files(), fresh = Object.fromEntries(Object.entries(all).filter(([k, v]) => this.sent.get(k) !== v.length)); for (const [k, v] of Object.entries(fresh)) this.sent.set(k, v.length);

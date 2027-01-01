@@ -15,6 +15,7 @@ import { hitchOf, slides } from "../core/joints.ts";
 import { ground, type Ground, type Standing } from "../core/ground.ts";
 import type { Field } from "../core/truss.ts";
 import { hanging, lengthFor, ropes, sag, type Hung } from "../core/safety.ts";
+import { DmxIn } from "./dmxin.ts";
 import { Mirror } from "./link.ts";
 import { isLamp, writeMvr } from "../core/mvr.ts";
 import { openMvr } from "./mvrpanel.ts";
@@ -578,6 +579,9 @@ function setView(v: View) {
 /** Live-Bild neben dem Editor oder in einem eigenen Fenster */
 const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files: undefined }, sel, hidden: [...viewer.hidden], inside: viewer.inside }), files: () => Object.assign({}, ...docs.map((d) => d.files ?? {}), plan.files ?? {}), changed: () => bar(),
   select(ids) { sel = plan.level ? whole(ids, activeItems(plan)) : racked(whole(ids, activeItems(plan))); show(); }, aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); } });
+/** Lampen nach Art-Net und sACN */
+const dmx = new DmxIn({ plan: () => plan, modes: () => lib.modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
+const dmxButton = () => h("button", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", onclick: () => dmx.open() }, dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung");
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
 const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hint() {
@@ -754,14 +758,14 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  mirror.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
+  mirror.update(); dmx.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
 function bar() {
-  if (patchOn) { $("bar").replaceChildren(...patch.bar()); return; }
+  if (patchOn) { $("bar").replaceChildren(...patch.bar(), dmxButton()); return; }
   if (flatNow() && flat.sheet) { $("bar").replaceChildren(...flatBar(flat).filter((c): c is Node => c instanceof Node)); return; }
-  if (viewer.view === "live") { $("bar").replaceChildren(...[...fireBar(ctx), ...lookBar(ctx, (t) => { $("hint").textContent = t; })].filter((c): c is Node => c instanceof Node)); return; }
+  if (viewer.view === "live") { $("bar").replaceChildren(...[...fireBar(ctx), ...lookBar(ctx, (t) => { $("hint").textContent = t; }), dmxButton()].filter((c): c is Node => c instanceof Node)); return; }
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);

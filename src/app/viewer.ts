@@ -7,6 +7,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { only as assemblyOf, whole } from "../core/build.ts";
+import type { Driven } from "../core/dmx.ts";
 import { onTube, points, tubes, type Point } from "../core/points.ts";
 import { feet } from "../core/feet.ts";
 import { hitchBox, hitchOf, partMatrix } from "../core/joints.ts";
@@ -180,7 +181,7 @@ export class Viewer {
     if (live !== (from === "live")) { const now = { pos: this.persp.position.clone(), target: this.c3.target.clone() }; if (this.kept) { this.persp.position.copy(this.kept.pos); this.c3.target.copy(this.kept.target); fit = false; } this.kept = now; }
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
     if (!live) this.live?.effects.clear();
-    if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); else this.scene.add(this.marks);
+    if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); else this.scene.add(this.marks);
     if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); }
     if (fit) this.fit(); this.style(); this.draw();
   }
@@ -248,7 +249,7 @@ export class Viewer {
   /** Neue Lichtwerte zeigen, ohne die Oberfläche neu zu bauen (während an einem Regler gezogen wird) */
   relight() {
     for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if ((p.beam || p.effect) && o) this.pose(o, i, p); }
-    if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i])));
+    if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)])));
     this.style(); this.draw();
   }
   /** Neue Stellungen zeigen, während an einem Regler gezogen wird */
@@ -291,11 +292,19 @@ export class Viewer {
       const part = plan.parts[i.part], glass = !!part.bay && plan.level === "baugruppe", rail = part.bay ? railOf(i, part.bay) : null, text = texts.get(i.part)! + (i.finish ?? "") + rail + glass + (i.face ? JSON.stringify(i.face) : "") + (i.lids ? JSON.stringify(i.lids) : "") + (i.drawer ? JSON.stringify(i.drawer) : ""); let o = this.objs.get(i.id);
       if (o && o.userData.key !== text) { this.scene.remove(o); this.objs.delete(i.id); o = undefined; }
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face, i); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
-      this.pose(o, i, part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
+      this.pose(o, this.as(i), part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
     this.feet(); this.wire(); this.sound(); this.refresh();
   }
   private cables: Cable[] = [];
+  /** Lampen nach DMX-Werten, ohne den Plan zu ändern. null: wieder wie im Plan */
+  private over = new Map<string, Driven>();
+  private as(i: Item): Item { const d = this.over.get(i.id); if (!d) return i; const { aim: _, ...rest } = i; return { ...rest, light: { ...i.light, ...d.light }, ...(d.color ? { color: d.color } : {}) }; }
+  drive(on: Map<string, Driven> | null) {
+    const was = this.over; this.over = on ?? new Map(); let n = 0;
+    for (const i of this.plan.items) { const a = was.get(i.id), b = this.over.get(i.id), o = this.objs.get(i.id); if (!o || (!a && !b) || (a && b && JSON.stringify(a) === JSON.stringify(b))) continue; this.pose(o, this.as(i), this.plan.parts[i.part]); n++; }
+    if (n) this.refresh();
+  }
   /** Hängt jedes Kabel an das Teil, an dem es beginnt, damit es beim Bewegen des Racks mitgeht */
   private wire() {
     const by = new Map<string, Cable[]>(); for (const c of this.cables) (by.get(c.item) ?? by.set(c.item, []).get(c.item)!).push(c);
@@ -310,7 +319,7 @@ export class Viewer {
   /** Ein Modell ist da. Viele auf einmal werden zusammen beim nächsten Bild nachgezogen */
   private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
   private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); }); }
-  private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, i]))); this.style(); this.draw(); }
+  private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); this.style(); this.draw(); }
   private walls = "";
   private active() { const l = activeItems(this.plan); return this.inside ? l.filter((i) => this.inside!.ids.has(i.id)) : l; }
   /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */

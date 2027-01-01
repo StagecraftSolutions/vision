@@ -1,6 +1,7 @@
 // Übersetzt Library-Artikel in Teile und liefert Beispielteile, solange die Library noch keine Traversen und Lampen hat.
 import { hitchBox } from "./joints.ts";
 import type { Bay, CaseBody, Clamp, Dock, Hitch, Joint, Kit, Layer, Part, Rail, Rated, Strand, Vec3 } from "./plan.ts";
+import type { DmxChannel } from "./dmx.ts";
 import { GOBOS, STATICS, type Optics, type Side } from "./light.ts";
 import { BOUNDS } from "./bounds.ts";
 import { GEAR } from "./gear.ts";
@@ -39,7 +40,7 @@ export interface Article {
   /** Anschlüsse vorn und hinten */
   io?: Io | null;
   sound?: Omit<Sound, "max"> | null;
-  dmx?: { modes?: { name: string; footprint: number }[] } | null;
+  dmx?: { modes?: { name: string; footprint: number; channels?: DmxChannel[] }[] } | null;
   loads?: Rated[] | null;
   motion?: (Omit<Joint, "type"> & { type: string; drive?: string })[] | null; strands?: Strand[] | null;
   beam?: { part?: string; lens: { origin: Vec3; axis: Vec3; d: number }; edge: "soft" | "hard"; angle: [number, number]; lumens?: number | [number, number]; kelvin?: number; source?: string; doors?: { part?: string; offset: number; leaves: { side: Side; part: string; length: number }[] }; assumed?: string[] } | null;

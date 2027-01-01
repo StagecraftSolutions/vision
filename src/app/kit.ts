@@ -1,6 +1,6 @@
 // Gehäuse, Blenden, Schubladen und Wannen im Rack. Den Zeichencode (public/assets/case3d.js und parts3d.js) teilen sich
 // Library, Rack-Manufaktur und Vision: dort ändern, hier nur kopieren. Er stammt aus einer älteren Fassung von three.
-import { BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, EdgesGeometry, EquirectangularReflectionMapping, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, LineBasicMaterial, LineSegments, type Material, type Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, EdgesGeometry, EquirectangularReflectionMapping, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, LineBasicMaterial, LineSegments, type Material, type Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Drawer, Item, Kit, Part } from "../core/plan.ts";
 import { HE, units } from "../core/rack.ts";
@@ -15,19 +15,20 @@ class OldTexture extends CanvasTexture { constructor(c: HTMLCanvasElement) { sup
 /** Viele gleiche Kleinteile (Bürsten): Hier genügt die Fläche, die sie zusammen füllen */
 class Bristles extends Mesh { private at: Vector3[] = []; setMatrixAt(_: number, m: Matrix4) { this.at.push(new Vector3().setFromMatrixPosition(m)); }
   fill() { const a = this.at.reduce((s, x) => s.min(x), this.at[0].clone()), b = this.at.reduce((s, x) => s.max(x), this.at[0].clone()), h = new Vector3(); this.geometry.computeBoundingBox(); this.geometry.boundingBox!.getSize(h); b.add(h); a.sub(h).add(b).multiplyScalar(0.5); const s = b.clone().sub(a).multiplyScalar(2); return new BoxGeometry(s.x, s.y, 1).translate(a.x, a.y, a.z); } }
-const OLD = {
-  BoxGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, Path, PlaneGeometry, Shape, SphereGeometry, Vector3,
+export const OLD = {
+  Box3, BoxGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, Path, PlaneGeometry, Shape, SphereGeometry, Vector3,
   BufferGeometry, CatmullRomCurve3, EquirectangularReflectionMapping, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial, RepeatWrapping, TorusGeometry, TubeGeometry, Vector2,
   MeshLambertMaterial: class { constructor(o: Any) { return new MeshStandardMaterial({ ...o, metalness: 0, roughness: 0.95 }); } },
   Color: OldColor, CanvasTexture: OldTexture, InstancedMesh: Bristles, sRGBEncoding: "",
   MeshPhongMaterial: class { constructor(o: Any) { const { shininess = 18, specular: _, ...rest } = o; if (rest.transparent) return GLASS; return new MeshStandardMaterial({ ...rest, metalness: shininess > 40 ? 0.3 : 0.05, roughness: Math.max(0.35, 0.85 - shininess / 120) }); } },
 };
 /** Ein Netz je Material statt hunderter Einzelteile */
-function flat(from: Object3D): Group {
+export function flat(from: Object3D): Group {
   const out = new Group(), sets = new Map<Material, BufferGeometry[]>(), edges: BufferGeometry[] = []; let ink: Material | null = null;
   from.updateMatrixWorld(true); const back = from.matrixWorld.clone().invert();
+  const far = Math.max(0, ...from.children.map((o) => o.userData.travel ?? 0));
   const walk = (o: Object3D) => {
-    if (o !== from && o.userData.travel) { const g = flat(o); g.name = "kasten"; g.userData.mm = true; out.add(g); return; }   // fährt für sich aus
+    if (o !== from && o.userData.travel) { const g = flat(o), share = o.userData.travel / far; if (share < 1) { g.name = "schiene"; g.userData = { mm: true, share }; } else { g.name = "kasten"; g.userData.mm = true; } out.add(g); return; }   // fährt für sich aus
     const m = o as Mesh, at = back.clone().multiply(o.matrixWorld);
     if ((o as Any).isLineSegments) { edges.push(m.geometry.clone().applyMatrix4(at)); ink = m.material as Material; }
     else if (m.isMesh) {
@@ -44,13 +45,13 @@ function flat(from: Object3D): Group {
 }
 
 const scripts = new Map<string, Promise<void>>();
-function script(name: string) {
+export function script(name: string) {
   let p = scripts.get(name);
   if (!p) { p = new Promise<void>((ok, no) => { const s = document.createElement("script"); s.src = `/assets/${name}`; s.onload = () => ok(); s.onerror = () => { scripts.delete(name); no(new Error(name)); }; document.head.append(s); }); scripts.set(name, p); }
   return p;
 }
 const done = new Map<string, Promise<Group | null>>();
-const once = (key: string, make: () => Promise<Group>) => { let p = done.get(key); if (!p) { p = make().catch(() => { done.delete(key); return null; }); done.set(key, p); } return p.then((g) => g?.clone() ?? null); };
+export const once = (key: string, make: () => Promise<Group>) => { let p = done.get(key); if (!p) { p = make().catch(() => { done.delete(key); return null; }); done.set(key, p); } return p.then((g) => g?.clone() ?? null); };
 
 /** ProCase-Gehäuse nach den Maßen der Library. `glass`: durchsichtige Wände zum Einbauen */
 export function drawnCase(p: Part, rail: number | null, glass: boolean, lids: Item["lids"] = {}): Promise<Group | null> {

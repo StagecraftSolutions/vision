@@ -87,10 +87,12 @@ export class Library {
   wiring(): Promise<Wiring> {
     const key = `kabel:${this.base}`;
     return (this.wires ??= fetch(`${this.base}rackmanufaktur/wiring.json`, { cache: "no-cache" }).then(async (r) => {
-      if (!r.ok) throw new Error(String(r.status)); const { faces, terminations, ioFaces, cables, plugs } = (await r.json()) as Wiring; if (!faces || !ioFaces || !cables || !plugs) throw new Error("unlesbar");
-      const d: Wiring = { faces, terminations: terminations ?? {}, ioFaces, cables, plugs }; await meta.set(key, d).catch(() => {}); return d;
+      if (!r.ok) throw new Error(String(r.status)); const { faces, terminations, ioFaces, cables, plugs, models3d } = (await r.json()) as Wiring; if (!faces || !ioFaces || !cables || !plugs) throw new Error("unlesbar");
+      const d: Wiring = { faces, terminations: terminations ?? {}, ioFaces, cables, plugs, ...(models3d ? { models3d } : {}) }; await meta.set(key, d).catch(() => {}); return d;
     }).catch(async (e) => { const d = await meta.get<Wiring>(key).catch(() => undefined); if (d) return d; this.wires = null; throw e; }));
   }
+  /** 3D-Formen der Stecker, Schalter und Anschlüsse, null bei einer älteren Library */
+  forms(): Promise<unknown> { return this.wiring().then((w) => w.models3d ?? null, () => null); }
   /** Alles für die Verkabelung dieser Teile. Ohne maßstäbliche Ansicht verteilen sich die Anschlüsse gleichmäßig */
   async kit(parts: Iterable<Part>): Promise<Kit> {
     const [wiring, cons] = await Promise.all([this.wiring(), this.connectors(), ...[...parts].map(async (p) => {

@@ -29,13 +29,14 @@ import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
-import { cargo, cases, moveTo, HE, nextSlot, number, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
+import { cargo, cases, defaultRail, moveTo, placeAt, setRail, type Berth, HE, nextSlot, number, onTray, railOf, slotOf, stepTo, trayPlace, FRONT, units, type Slot } from "../core/rack.ts";
 import { rackImport } from "./rackimport.ts";
 import { fromRack, rackProjects, titleOf, type RackProject } from "../core/rackfile.ts";
 import { newRack, rackPanel, slotPanel, stand, type RackCtx } from "./rackpanel.ts";
 import { AREAS as LEVELS, kinds, maker, shelf, type Area } from "./bausteine.ts";
 import { flatBar, palette, picked, save as saveAs, sheetForm, stripForm } from "./blende.ts";
 import { Cabling } from "./cabling.ts";
+import { Berths, rowName } from "./berth.ts";
 import { byShop, HAVE, lines, mergeOwn } from "../core/order.ts";
 import { orderPanel } from "./order.ts";
 import { bytes, stripPdf } from "../core/drill.ts";
@@ -62,7 +63,7 @@ let docs: Plan[] = [], area: Area = "design", filter: Kind | "" = "", trail: { p
 /** Offener Raum der Venue, leer: die ganze Venue */
 let inRoom = "";
 
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
 const viewer = new Viewer($("stage"), source, {
   open(id) { return cabling.on || openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { if (cabling.on) { cabling.clear(); show(); return; } sel = plan.level === "komponente" ? [] : plan.level ? whole(ids, activeItems(plan)) : racked(whole(ids, activeItems(plan))); show(); },
@@ -75,6 +76,17 @@ const viewer = new Viewer($("stage"), source, {
 
 // ---------- Verkabeln ----------
 const cabling = new Cabling($("stage"), { plan: () => plan, items: () => activeItems(plan), edit, show: () => show(), say, viewer, hint(t) { $("hint").textContent = t; }, load: (parts) => lib.kit(parts), save: (name, text) => saveAs(name, text, "text/csv") });
+/** HE, in die das nächste Teil aus der Auswahl kommt, gewählt über das Plus im Rack */
+let berth: { c: string; at: Berth; name: string } | null = null;
+new Berths($("stage"), { plan: () => plan, items: () => activeItems(plan), viewer, on: () => plan.level === "baugruppe" && plan.kind === "rack" && !cabling.on && !flatNow() && !patchOn,
+  add(c, at) { berth = { c: c.id, at, name: `${rowName(at, plan.parts[c.part].bay!.he)} ${at.side}` }; picker.show(); } });
+/** Setzt das erste Teil an die gewählte HE, weitere darunter. null: kein Teil mit Rackmaß oder dort kein Platz */
+function berthed(part: Part): Item | null {
+  const b = berth, c = b && activeItems(plan).find((i) => i.id === b.c), he = units(part); if (!b || !c || !he) return null;
+  if (b.at.side === "hinten" && railOf(c, plan.parts[c.part].bay!) === null) setRail(c, defaultRail(plan.parts[c.part].bay!), activeItems(plan), plan.parts);
+  const pose = placeAt(part, c, activeItems(plan), plan.parts, b.at); if (!pose) { say(`An ${b.name} ist kein Platz für „${part.name}“, es sitzt an der nächsten freien Stelle`); return null; }
+  const item: Item = { id: newId(), part: part.id, ...pose }, s = slotOf(item, [...activeItems(plan), item], plan.parts); if (s) b.at = { side: b.at.side, u: s.u - 1, he: 1 }; return item;
+}
 function startWiring() { sel = []; flatItem = ""; cabling.on = true; if (viewer.view === "hinten") show(); else setView("hinten"); }
 
 // ---------- Rackblenden in 2D ----------
@@ -296,10 +308,10 @@ function add(list: { part: Part; count: number }[]) {
   edit(() => {
     for (const { part, count } of list) {
       if (!plan.parts[part.id]) { plan.parts[part.id] = structuredClone(part); bring(part); }
-      for (let n = 0; n < count; n++) { const item = place(part, [made.at(-1), at]); plan.items.push(item); made.push(item.id); }
+      for (let n = 0; n < count; n++) { const item = berthed(part) ?? place(part, [made.at(-1), at, berth?.c]); plan.items.push(item); made.push(item.id); }
     }
     if (inRoom) { const at = placed(plan); into(plan.items.filter((i) => made.includes(i.id) && at.get(i.id) !== inRoom)); } sel = made;
-  });
+  }); berth = null;
   if (made.length > 1) say(`${made.length} Teile hinzugefügt`); offer(made);
 }
 function place(part: Part, near: (string | undefined)[]): Item {
@@ -559,10 +571,12 @@ function selectAll() { sel = activeItems(plan).filter((i) => (!viewer.inside || 
 
 // ---------- Oberfläche ----------
 const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"], ["hinten", "Hinten"]];
+/** Im Rack zählen vorn und hinten, der Rest steht dahinter. Die Tasten bleiben gleich */
+const RACK_VIEWS = [2, 4, 3, 0];
 function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
-    ...VIEWS.map(([v, n], i) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
+    ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
     ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Nummern, Modi und DMX-Adressen aller Lampen", onclick: openPatch }, "Patch")]));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
 }
@@ -585,6 +599,7 @@ const dmxButton = () => h("button", { id: "dmx-in", title: "Lampen folgen dem Li
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
 const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hint() {
+  if (berth) return `Das Teil kommt an ${berth.name}, weitere darunter.`;
   const one = sel.length === 1 && plan.items.find((i) => i.id === sel[0]);
   return one ? `Passende Teile rasten an „${plan.parts[one.part].name}“ ein.` : "Mehrere Teile auf einmal wählen, die Menge steht rechts in der Zeile.";
 } });
@@ -778,6 +793,7 @@ function bar() {
 }
 
 // ---------- Fenster ----------
+$("picker").addEventListener("close", () => { queueMicrotask(() => { berth = null; }); });
 const dialog = $<HTMLDialogElement>("dialog");
 const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("broad"); dialog.replaceChildren(h("header", {}, h("h1", {}, title), h("button", { onclick: () => dialog.close() }, "Schließen")), ...kids.filter((c): c is Node => c instanceof Node)); if (!dialog.open) dialog.showModal(); };
 /** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */

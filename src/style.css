@@ -87,6 +87,9 @@ button.note { justify-content: flex-start; border: 0; text-align: left }
 #cabling text { fill: var(--vis-text); stroke: var(--vis-stage); stroke-width: 4; paint-order: stroke; font-size: 12px; font-weight: 600; text-anchor: middle } #cabling text.on { fill: var(--vis-pick) }
 #cabling .port { fill: var(--vis-stage); stroke: var(--vis-text); stroke-width: 1.5; pointer-events: all; cursor: pointer; touch-action: none } #cabling .port:hover { stroke-width: 3 } #cabling .port.hidden { stroke-dasharray: 2 2; fill-opacity: 0.35 } #cabling .port.on { fill: var(--vis-pick); stroke: var(--vis-text) }
 #cabling .port.ok { fill: var(--vis-guide) } #cabling .port.make, #cabling .port.warn { fill: var(--vis-maybe) } #cabling .port.bad { opacity: 0.25; cursor: default } #cabling .band { stroke: var(--vis-pick); stroke-width: 2; stroke-dasharray: 6 4 }
+#berth { position: absolute; box-sizing: border-box; pointer-events: none; display: grid; place-items: center; border: 2px solid var(--vis-pick); background: color-mix(in srgb, var(--vis-pick) 18%, transparent) } #berth[hidden] { display: none } #berth.taken { background: none }
+#berth span { position: absolute; left: 0; bottom: 100%; max-width: 100%; padding: 1px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vis-ink); background: var(--vis-pick) }
+#berth-add { display: grid; place-items: center; width: var(--tall); height: var(--tall); min-height: 0; padding: 0; pointer-events: auto; border: 0; border-radius: var(--sc-radius-control); color: var(--vis-ink); background: var(--vis-pick) } #berth-add[hidden] { display: none } #berth-add:hover { background: var(--vis-text) }
 .ports summary { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; cursor: pointer; font-size: 13px } .ports summary span { display: grid } .ports summary small { flex: none } .ports .part span { min-width: 0; overflow-wrap: anywhere } .ports .part small { max-width: 50%; text-align: right }
 .cable { justify-content: flex-start; align-items: baseline } .cable span { display: grid; min-width: 0; overflow-wrap: anywhere } .cable .swatch { align-self: center } .swatch { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border-radius: 50% } /* look-ok: Farbpunkt eines Kabels, wie der Punkt im Bild */
 #flat text { fill: var(--vis-text); text-anchor: middle; font-family: var(--sc-family-sans); pointer-events: none } #flat .size { fill: var(--vis-guide) }
@@ -324,7 +327,7 @@ input.count { width: 58px; padding: 1px 4px; text-align: right; font-weight: 600
 .lift { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px } .lift input { width: 70px }
 #mvr-types li > * { flex: 1 1 50% }
 /* Live-Bild neben dem Editor, und allein im eigenen Fenster */
-#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: relative; border-left: 1px solid var(--sc-line); background: var(--vis-stage) } #mirror[hidden] { display: none } #mirror iframe { width: 100%; height: 100%; border: 0; display: block } #mirror .row { position: absolute; top: 8px; right: 8px; margin: 0 }
+section#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: relative; border-left: 1px solid var(--sc-line); background: var(--vis-stage) } section#mirror[hidden] { display: none } section#mirror iframe { width: 100%; height: 100%; border: 0; display: block } #mirror .row { position: absolute; top: 8px; right: 8px; margin: 0 }
 @media (min-width: 901px) { body.split #left { grid-area: 2 / 1 } body.split #stage { grid-area: 2 / 2; margin-right: 50% } body.split #right { grid-area: 2 / 3 } }
 body.only-live { display: block; height: 100dvh } body.only-live > :not(#stage) { display: none } body.only-live #stage { height: 100% }
-@media (max-width: 900px) { .bar .desk, #mirror { display: none } }
+@media (max-width: 900px) { .bar .desk, section#mirror { display: none } }

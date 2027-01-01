@@ -70,6 +70,23 @@ export function nextSlot(p: Part, c: Item, items: Item[], parts: Parts, side: Si
   for (const [strict, any] of [[true, false], [false, false], [true, true], [false, true]]) for (let u = total - he; u >= 0; u -= 0.5) if ((any || clear(u)) && (strict ? !taken.some((s) => s.side === side && hits(s, { u, he })) : free(p, side, u, taken))) return seat(p, c, parts, side, u);
   return null;
 }
+/** Platz an einer bestimmten HE: Oberkante bündig mit dieser HE, sonst so nah wie möglich, aber immer über dieser HE. null: dort passt es nicht */
+export function placeAt(p: Part, c: Item, items: Item[], parts: Parts, at: Berth): Pose | null {
+  const he = units(p), total = parts[c.part].bay!.he, taken = slots(c, items, parts); if (!he) return null;
+  const top = at.u + at.he - he, tries = Array.from({ length: Math.round(Math.abs(he - at.he) * 2) + 1 }, (_, k) => top + (k / 2) * Math.sign(at.u - top));
+  for (const strict of [true, false]) for (const u of tries) if (u >= -0.01 && u + he <= total + 0.01 && (strict ? !taken.some((s) => s.side === at.side && hits(s, { u, he })) : free(p, at.side, u, taken))) return seat(p, c, parts, at.side, u);
+  return null;
+}
+/** Eine HE einer Rackseite, belegt oder frei. `u` zählt ab Unterkante der Öffnung */
+export interface Berth { side: Side; u: number; he: number; taken?: Slot }
+/** Was an dieser Höhe (mm ab Unterkante der Öffnung) sitzt: das Einbauteil in voller Höhe, sonst die freie HE oder ihr freier Rest */
+export function berthAt(c: Item, items: Item[], parts: Parts, side: Side, y: number): Berth | null {
+  const total = parts[c.part].bay!.he, k = y / HE; if (k < 0 || k >= total) return null;
+  const all = slots(c, items, parts).filter((s) => s.side === side), on = all.filter((s) => k >= s.u && k < s.u + s.he).sort((a, b) => +cover(b.part) - +cover(a.part))[0];
+  if (on) return { side, u: on.u, he: on.he, taken: on };
+  const top = total - Math.floor(total - k), u = Math.max(0, top - 1, ...all.filter((s) => s.u + s.he <= k).map((s) => s.u + s.he)), end = Math.min(top, ...all.filter((s) => s.u > k).map((s) => s.u));
+  return { side, u, he: Math.round((end - u) * 100) / 100 };
+}
 /** Passende Plätze für ein gezogenes Teil */
 export function places(i: Item, c: Item, fixed: Item[], parts: Parts, side: Side): { pose: Pose; u: number }[] {
   const p = parts[i.part], he = units(p), taken = slots(c, fixed, parts), out: { pose: Pose; u: number }[] = []; if (!he) return out;

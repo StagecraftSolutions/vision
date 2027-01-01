@@ -70,6 +70,11 @@ Gehäuse über „Rackteile“ einsetzen. Je 2 HE gibt es eine Reihe mit 12 Brei
 
 ## Ansichten und Beispiele
 
+- **Vorn und Hinten** sind waagerecht gesperrt, denn jedes Rack ist 19 Zoll breit. Mausrad, Ziehen und Wischen fahren nur senkrecht durch die
+  HE. Ein hohes Rack beginnt oben, „Alles zeigen“ zeigt es ganz. Beim Verkabeln bleibt die Ansicht frei, damit auch kleine Buchsen zu treffen sind.
+- **Plus an der HE:** Der Zeiger hebt die HE hervor, auf dem Handy ein Tipp. Auf einer freien HE öffnet das Plus die Teileauswahl, das gewählte
+  Teil sitzt dann mit der Oberkante an dieser HE, weitere darunter. Reicht der Platz nach unten nicht, rückt es hoch. In der Ansicht „Hinten“
+  baut das Plus hinten ein und setzt dafür, wenn nötig, die hintere Schiene. Code: `src/app/berth.ts`, `placeAt` in `src/core/rack.ts`.
 - Ein Rack öffnet sich in der Ansicht „Vorn“. „Hinten“ zeigt die Rückseite, bei Geräten mit der hinteren Zeichnung aus der
   Library. „3D“ bleibt jederzeit möglich.
 - „Baugruppen“, „Beispielracks“ enthält fertig bestückte Racks zum Ändern, zum Beispiel ein Side-Rack mit Stagebox. Sie verwenden
@@ -101,7 +106,16 @@ Eigene Rackblenden öffnen sich in der Ansicht „2D“. Im Rack führt „In 2D
 - **Bohrschablone:** PDF im Maßstab 1:1 und DXF mit den Ebenen `CUT`, `PANEL` und `ENGRAVE`. Texte sind Umrisse. Vor dem Bohren
   das Kontrollmaß im Ausdruck nachmessen.
 - **Meldungen:** Elemente übereinander, zu nah am Rand oder unter einem Stecker, Stecker zu groß für die Bauhöhe.
-- **Noch flach:** In 3D sind Stecker Bilder auf der Blende, keine plastischen Modelle.
+- **In 3D** sind die Stecker plastische Modelle, siehe [3D-Formen](#3d-formen).
+
+## 3D-Formen
+
+Anschlüsse, Schalter, Griffe und Sicherungen stehen plastisch auf Geräten und Blenden, wie in der Rack-Manufaktur. Die Formen
+kommen aus der Library (`rackmanufaktur/wiring.json`, Feld `models3d`), gebaut vom gemeinsamen Zeichencode `public/assets/rack3d.js`.
+
+- **Geräte:** nur solche, deren Ansicht in der Library als maßstäblich geprüft ist (`real`). Die übrigen bleiben ein Kasten mit Bild.
+- **Stecker ohne Modell** in der Library zeigen weiter ihre Zeichnung, ebenso alles, solange die Formen ohne Netz fehlen.
+- **Einbindung:** `src/app/forms.ts`. Gleiche Werkstoffe werden je Gerät zu einem Netz zusammengefasst.
 
 ## Abgleich
 

@@ -21,6 +21,7 @@ import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
 import { Live } from "./live.ts";
 import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
+import { deviceForm } from "./forms.ts";
 import { Intro } from "./intro.ts";
 import { soundCones } from "./soundcone.ts";
 import { LOOK } from "../core/light.ts";
@@ -33,6 +34,8 @@ const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
   oben: { look: [0, -1, 0], up: [0, 0, -1] }, vorn: { look: [0, 0, -1], up: [0, 1, 0] }, seite: { look: [-1, 0, 0], up: [0, 1, 0] }, hinten: { look: [0, 0, 1], up: [0, 1, 0] },
 };
 const FAR = 60000;
+/** So viel Höhe zeigt ein Rack von vorn mindestens, etwa 12 HE */
+const TALL = 600;
 /** Kamera und Ansicht, zu denen es nach dem Bearbeiten zurückgeht */
 export interface Spot { view: View; pos: Vector3; target: Vector3; flat: Vector3; half: number; zoom: number; look: Vector3 | null }
 /** Kräftige Umrandung: heller Strich auf dunklem Grund, damit sie sich von jedem Hintergrund abhebt */
@@ -74,7 +77,7 @@ export interface ViewerEvents {
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; forms(): Promise<unknown>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
 
 /** Verlegtes Kabel: Weg im Raum, Durchmesser und das Teil, an dem es beginnt */
 export interface Cable { id: string; item: string; way: Vec3[]; color: number; d: number }
@@ -124,6 +127,7 @@ export class Viewer {
     this.sun.position.set(4000, 9000, 6000);
     this.marks.add(this.alerts, this.glows, this.guide);
     this.scene.add(this.room, this.marks, this.gizmo, this.rings, this.ambient, this.hemi, this.sun);
+    this.renderer.domElement.addEventListener("wheel", (e) => { if (!this.lane) return; e.preventDefault(); this.ride(e.deltaY * (e.deltaMode ? 33 : 1) * this.px(new Vector3())); }, { passive: false });
     this.drag();   // vor den Kamerasteuerungen anmelden: Ein Griff auf ein Teil bewegt das Teil, nicht die Kamera
     this.c3 = this.controls(this.persp);
     new ResizeObserver(() => this.resize()).observe(host);
@@ -132,23 +136,36 @@ export class Viewer {
   }
   private controls(cam: PerspectiveCamera | OrthographicCamera) {
     const c = new OrbitControls(cam, this.renderer.domElement);
-    c.addEventListener("change", () => this.draw()); c.zoomToCursor = true;
+    c.addEventListener("change", () => { this.keepLane(); this.draw(); }); c.zoomToCursor = true;
     if (cam === this.ortho) { c.enableRotate = false; c.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN }; c.touches.ONE = 1; } else c.maxPolarAngle = Math.PI / 2 + 0.1;
     return c;
   }
+  /** Rack von vorn oder hinten: 19 Zoll sind fest, die Ansicht fährt nur senkrecht durch die HE. Beim Verkabeln bleibt sie frei, sonst sind kleine Buchsen nicht zu treffen */
+  get lane() { return this.plan?.level === "baugruppe" && this.plan.kind === "rack" && !this.frozen && (this.view === "vorn" || this.view === "hinten"); }
+  private way = { x: 0, low: 0, high: 0 };
+  private keepLane() {
+    const c = this.c2; if (!c || !this.lane) return; const half = this.ortho.top / this.ortho.zoom, { x, high } = this.way, low = this.way.low - ((this.host.querySelector<HTMLElement>(".bar")?.offsetHeight ?? 0) + 12) * this.px(c.target), y = high - low <= 2 * half ? (low + high) / 2 : Math.max(low + half, Math.min(high - half, c.target.y));
+    this.ortho.position.x += x - c.target.x; this.ortho.position.y += y - c.target.y; c.target.x = x; c.target.y = y;
+  }
+  /** Fährt im Rack auf und ab, `mm` nach unten */
+  private ride(mm: number) { const c = this.c2!; c.target.y -= mm; this.ortho.position.y -= mm; this.keepLane(); c.update(); this.draw(); }
   /** 3D-Ansicht und Live-Ansicht teilen sich die Kamera */
   private get deep() { return this.view === "3d" || this.view === "live"; }
   private get cam() { return this.deep ? this.persp : this.ortho; }
   private scaleSigns() { const k = this.deep ? 0.028 : (0.068 * this.ortho.top) / this.ortho.zoom; for (const s of this.room.children) if (s.userData.sign) s.scale.set(k * s.userData.sign, k, 1); }
-  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } this.after?.(); }); }
+  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.renderer.render(this.scene, this.cam); } for (const f of this.after) f(); }); }
   /** Nach jedem Bild, für Zeichnungen über der Fläche */
-  after: (() => void) | null = null;
+  readonly after: (() => void)[] = [];
   /** Teile stehen fest, Ziehen bewegt nur die Ansicht */
-  frozen = false;
+  get frozen() { return this.still; }
+  set frozen(on: boolean) { if (on === this.still) return; this.still = on; if (this.c2) { this.c2.enableZoom = !this.lane; if (this.lane) this.fit(true); } }
+  private still = false;
   /** Stelle im Bild in Bildpunkten, `mm` je Bildpunkt. null hinter der Kamera */
   screen(at: Vec3): { x: number; y: number; mm: number } | null {
     const p = new Vector3(...at), mm = this.px(p); p.project(this.cam); return Math.abs(p.z) > 1 ? null : { x: ((p.x + 1) / 2) * this.host.clientWidth, y: ((1 - p.y) / 2) * this.host.clientHeight, mm };
   }
+  /** Umkehrung von `screen` in den festen Ansichten, die Tiefe ist beliebig */
+  flatPoint(x: number, y: number): Vector3 { return new Vector3((x / this.host.clientWidth) * 2 - 1, 1 - (y / this.host.clientHeight) * 2, 0).unproject(this.ortho); }
   /** Zeigt eine Fläche mit dieser Richtung zum Betrachter? */
   faces(at: Vec3, n: Vec3): boolean { const look = this.deep ? new Vector3(...at).sub(this.persp.position).normalize() : new Vector3(...DIR[this.view as keyof typeof DIR].look); return look.dot(new Vector3(...n)) < -0.08; }
   /** Zeichnet das nächste Bild des Intros. false: keines (mehr) */
@@ -182,27 +199,31 @@ export class Viewer {
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
     if (!live) this.live?.effects.clear();
     if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); else this.scene.add(this.marks);
-    if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); }
-    if (fit) this.fit(); this.style(); this.draw();
+    if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); this.c2.enableZoom = !this.lane; }
+    if (fit) this.fit(true); this.style(); this.draw();
   }
   /** Kleinster gezeigter Ausschnitt: Komponenten und Racks dürfen das Bild füllen */
   private small(a: number, b: number) { return this.plan.level === "komponente" ? a : this.plan.level && this.plan.kind === "rack" ? a * 3 : b; }
-  /** Zeigt Aufbau und Raum passend im Bild */
-  fit() {
-    const b = new Box3(), one = new Box3();
-    for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); }
+  /** Hüllquader von allem, was zu sehen ist */
+  private reach(): Box3 {
+    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
+  }
+  /** Zeigt Aufbau und Raum passend im Bild. `near`: ein hohes Rack beginnt oben und füllt die Breite, der Rest folgt beim Rollen */
+  fit(near = false) {
+    const b = this.reach();
     const r = this.plan.room; for (const x of this.plan.rooms ?? []) if (this.inside ? this.inside.room === x.id : true) b.union(boxOf(x));
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
     if (this.view === "live") return this.seat(b);
     if (this.view === "3d") {
-      const d = Math.max(s.y, Math.max(s.x, s.z) / asp, this.small(200, 1500)) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
+      const back = this.plan.level === "baugruppe" && this.plan.kind === "rack" ? 1.4 : 1, d = (back * Math.max(s.y, Math.max(s.x, s.z) / asp, this.small(200, 1500))) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
       this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();
     } else {
       const look = new Vector3(...DIR[this.view].look), [w, h] = this.view === "oben" ? [s.x, s.z] : this.view === "seite" ? [s.z, s.y] : [s.x, s.y];
-      const half = Math.max(h, w / asp, this.small(100, 1000)) * 0.6;
-      this.ortho.top = half; this.ortho.bottom = -half; this.ortho.zoom = 1; this.ortho.position.copy(c).addScaledVector(look, -FAR); this.c2!.target.copy(c); this.resize(); this.c2!.update();
+      let half = Math.max(h, w / asp, this.small(100, 1000)) * 0.6;
+      if (this.lane) { const gap = 60; this.way = { x: c.x, low: b.min.y - gap, high: b.max.y + gap }; if (near) { half = Math.min(half, Math.max(w / asp * 0.6, TALL / 2)); c.y = this.way.high - half; } }
+      this.ortho.top = half; this.ortho.bottom = -half; this.ortho.zoom = 1; this.ortho.position.copy(c).addScaledVector(look, -FAR); this.c2!.target.copy(c); this.resize(); this.keepLane(); this.c2!.update();
     }
     this.draw();
   }
@@ -277,7 +298,7 @@ export class Viewer {
     } finally { this.saving = false; this.draw(); }
   }
   /** Neuer Plan: beide Kameras neu ausrichten */
-  start() { this.kept = null; this.fit(); if (this.intro && !this.intro.begin(this.objs, this.persp, this.c3.target)) this.endIntro(); }
+  start() { this.kept = null; this.fit(true); if (this.intro && !this.intro.begin(this.objs, this.persp, this.c3.target)) this.endIntro(); }
   center(): Vec3 { const t = (this.deep ? this.c3 : this.c2!).target; return [t.x, t.y, t.z]; }
 
   // ---------- Inhalt ----------
@@ -294,7 +315,9 @@ export class Viewer {
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face, i); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, this.as(i), part); o.visible = on.has(i.id) && !this.hidden.has(part.layer);
     }
-    this.feet(); this.wire(); this.sound(); this.refresh();
+    this.feet(); this.wire(); this.sound();
+    if (this.lane) { const h = this.reach(); this.way.low = h.min.y - 60; this.way.high = h.max.y + 60; this.keepLane(); }
+    this.refresh();
   }
   private cables: Cable[] = [];
   /** Lampen nach DMX-Werten, ohne den Plan zu ändern. null: wieder wie im Plan */
@@ -356,9 +379,9 @@ export class Viewer {
     const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part, face); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
     if (m && "file" in m) this.awaits(o, this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.arrived(o); } }));   // bis dahin und ohne Netz: Kasten nach Maß
-    if (m && "view" in m) this.awaits(o, Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null)]).then(([t, back]) => { if (t) { body.clear(); body.add(device(part, t, back)); this.arrived(o); } }));
+    if (m && "view" in m) this.awaits(o, Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null), deviceForm(this.src.viewUrl(m.view), part, () => this.src.forms()).catch(() => null)]).then(([t, back, form]) => { if (t) { body.clear(); body.add(device(part, t, back, form)); this.arrived(o); } }));
     const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl(), more.drawer) : part.bay?.body ? drawnCase(part, rail, glass, more.lids) : null;
-    const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; this.awaits(o, dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors()).then((x) => { o.add(x); this.arrived(o); })); }
+    const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; this.awaits(o, dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors(), () => this.src.forms()).then((x) => { o.add(x); this.arrived(o); })); }
     if (drawn) this.awaits(o, drawn.then((x) => { if (x) { body.clear(); body.add(x); this.stance(o); this.arrived(o); } })); o.userData.drawn = drawn;
     return o;
   }
@@ -445,7 +468,7 @@ export class Viewer {
     for (const [k, m] of (many ? [THIN[look as Exclude<Look, "snap">]] : [CASING, LINES[look]]).entries()) { const l = new LineSegments2(EDGES, m); b.getSize(l.scale); b.getCenter(l.position); l.renderOrder = 3 + k; g.add(l); }
     if (look !== "snap" && fill && (alarm || !this.alarms.has(o.userData.id)) && this.view !== "live") {
       const back = o.matrixWorld.clone().invert();
-      o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens" || m.name === "cable") return; const t = new Mesh(m.geometry, TINTS[look]); t.matrixAutoUpdate = false; t.matrix.multiplyMatrices(back, m.matrixWorld); t.renderOrder = 1; g.add(t); });
+      o.traverse((n) => { const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens" || m.name === "cable" || m.name === "form") return; const t = new Mesh(m.geometry, TINTS[look]); t.matrixAutoUpdate = false; t.matrix.multiplyMatrices(back, m.matrixWorld); t.renderOrder = 1; g.add(t); });
     }
     g.userData.of = o; g.position.copy(o.position); g.quaternion.copy(o.quaternion); into.add(g);
   }

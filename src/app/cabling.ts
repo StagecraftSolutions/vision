@@ -26,7 +26,7 @@ export class Cabling {
   private ctx: CablingCtx;
 
   constructor(host: HTMLElement, ctx: CablingCtx) {
-    this.ctx = ctx; this.svg.append(this.lines, this.band, this.nums, this.dots); this.svg.style.display = "none"; host.append(this.svg); ctx.viewer.after = () => this.draw();
+    this.ctx = ctx; this.svg.append(this.lines, this.band, this.nums, this.dots); this.svg.style.display = "none"; host.append(this.svg); ctx.viewer.after.push(() => this.draw());
     const port = (e: Event) => (e.target as Element).closest?.("[data-port]")?.getAttribute("data-port") ?? "", wire = (e: Event) => (e.target as Element).closest?.("[data-wire]")?.getAttribute("data-wire") ?? "";
     this.svg.addEventListener("pointerdown", (e) => { const k = port(e); if (e.button || !k) return; e.preventDefault(); this.svg.setPointerCapture(e.pointerId); this.drag = { key: k, x: e.clientX, y: e.clientY, moved: false, was: this.from }; });
     this.svg.addEventListener("pointermove", (e) => {

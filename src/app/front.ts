@@ -3,6 +3,7 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from "three";
 import { footprint, type Connector } from "../core/panel.ts";
 import type { Part } from "../core/plan.ts";
+import type { DeviceView } from "../core/wiring.ts";
 
 declare global { interface Window { RackView?: { render(view: unknown, side: "f" | "r", o: { units: number; silver: boolean }): string; connector(key: string, con: unknown, side: "f" | "r"): string } } }
 let tools: Promise<string> | null = null;
@@ -25,10 +26,14 @@ async function picture(svg: string, css: string, box: number[], W: number, H: nu
     .replace(/(<svg[^>]*>)/, `$1<style>${css.replace(/&/g, "&amp;").replace(/</g, "&lt;")} svg.rv{width:${W}px;height:${H}px}</style>`);
   const img = new Image(W, H); img.src = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" })); await img.decode(); return img;
 }
+const views = new Map<string, Promise<DeviceView>>();
+/** Zeichenangaben einer Ansicht, für Vorder- und Rückseite nur einmal geladen */
+export function viewData(url: string): Promise<DeviceView> {
+  let v = views.get(url); if (!v) views.set(url, v = fetch(url).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return (await r.json()).view as DeviceView; }).catch((e) => { views.delete(url); throw e; })); return v;
+}
 async function draw(url: string, p: Part, side: "f" | "r"): Promise<HTMLImageElement | null> {
-  const [css, r] = await Promise.all([load(), fetch(url)]);
-  if (!r.ok) throw new Error(String(r.status));
-  const [w, h] = p.size, k = Math.min(4, 2048 / w, 2048 / h), silver = !!(p.model && "view" in p.model && p.model.silver), view = (await r.json()).view;
+  const [css, view] = await Promise.all([load(), viewData(url)]);
+  const [w, h] = p.size, k = Math.min(4, 2048 / w, 2048 / h), silver = !!(p.model && "view" in p.model && p.model.silver);
   const svg = window.RackView!.render(view, side, { units: Math.round(h / 22.225) / 2, silver }), at = svg && /viewBox="-1 -1 ([\d.]+) ([\d.]+)"/.exec(svg); if (!at) return null;
   return picture(svg, css, [0, 0, +at[1] - 2, +at[2] - 2], Math.round(w * k), Math.round(h * k));
 }

@@ -5,6 +5,8 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { settleShell, type Shell } from "../core/house.ts";
+import type { Room } from "../core/rooms.ts";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { only as assemblyOf, whole } from "../core/build.ts";
 import type { Driven } from "../core/dmx.ts";
@@ -432,8 +434,15 @@ export class Viewer {
       if (this.inside && this.inside.room !== r.id) continue; const [x, y, z] = r.pos;
       const ground = new Mesh(new PlaneGeometry(r.width, r.depth).rotateX(-Math.PI / 2).translate(x, y - 1, z), new MeshBasicMaterial({ color: 0x31415f, transparent: true, opacity: 0.6, depthWrite: false })); ground.userData.room = r.id;
       const walls = new LineSegments(new EdgesGeometry(new BoxGeometry(r.width, r.height, r.depth).translate(x, y + r.height / 2, z)), new LineBasicMaterial({ color: 0x8fa3cc })), sign = label(r.name); sign.position.set(x - r.width / 2, y + r.height, z + r.depth / 2);
-      this.room.add(ground, walls, sign);
+      this.room.add(ground, walls, sign); if (r.shell) void this.shell(r as Room & { shell: Shell });
     }
+  }
+  /** 3D-Modell des Raums. Im Plan durchscheinend, damit es nichts verdeckt */
+  private async shell(r: Room & { shell: Shell }) {
+    const now = this.walls, x = await this.model(r.shell.file, true); if (!x || now !== this.walls) return;
+    const o = new Group(), body = x.clone(); body.scale.multiplyScalar(r.shell.unit); o.add(body); o.position.set(...settleShell(r)); o.userData.shell = true;
+    if (!r.shell.solid) body.traverse((m) => { if (m instanceof Mesh) m.material = [m.material].flat().map((c: MeshStandardMaterial) => new MeshStandardMaterial({ color: c.color, roughness: 1, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }))[0]; });
+    this.room.add(o); this.draw();
   }
   private style() {
     wipe(this.glows); wipe(this.guide); this.gizmo.visible = false; this.rings.visible = false;

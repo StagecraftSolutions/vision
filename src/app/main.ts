@@ -51,7 +51,8 @@ import { cableList, renumber, rows as cableRows, wiresOf } from "../core/wiring.
 import { $, h, type Child } from "./dom.ts";
 import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
-import { fromBase64, readModel } from "./own.ts";
+import { fromBase64, readModel, readShell } from "./own.ts";
+import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
 import { Library, type Inlays } from "./library.ts";
@@ -717,16 +718,33 @@ const roomName = (id: string) => roomOf(plan, id);
 function roomPanel(): HTMLElement[] {
   const rooms = plan.rooms ?? [], at = placed(plan), count = (id: string) => new Set(activeItems(plan).filter((i) => at.get(i.id) === id).map((i) => i.asm?.id ?? i.id)).size, open = rooms.find((r) => r.id === inRoom);
   const row = (id: string, name: string) => h("button", { className: `part${inRoom === id ? " on" : ""}`, "aria-pressed": inRoom === id, "data-room": id, onclick: () => openRoom(id) }, h("span", {}, name), h("small", {}, count(id)));
-  return [h("h2", {}, "Venue"), h("p", { className: "muted" }, "Die Gesamtfläche mit allen Räumen. Sie zählt nicht zum Material."), roomFields(),
+  return [...(inRoom ? [] : [h("h2", {}, "Venue"), h("p", { className: "muted" }, "Die Gesamtfläche mit allen Räumen. Sie zählt nicht zum Material."), roomFields()]),
     h("h2", {}, "Räume"), h("p", { className: "muted" }, rooms.length ? "Anklicken oder im Bild doppelt auf den Boden klicken öffnet einen Raum. Was wo steht, ergibt sich aus der Lage." : "Noch keine Räume. Alles steht frei auf der Gesamtfläche."),
     ...rooms.map((r) => row(r.id, r.name)), ...(rooms.length ? [row(NONE, "Ohne Raum")] : []),
     h("div", { className: "row" }, h("button", { id: "room-add", onclick: () => { let r!: Room; edit(() => { r = addRoom(plan, `Raum ${rooms.length + 1}`); }); openRoom(r.id); } }, "Raum anlegen")),
-    ...(open ? roomForm(open) : []), h("p", { className: "muted" }, "3D-Modelle von Locations mit Traversen und Flugpunkten folgen (Fahrplan).")];
+    ...(open ? roomForm(open) : []), ...houseForm(open)];
+}
+/** Traglast für den nächsten Flugpunkt, 0 = offen */
+let pointKg = 0;
+/** Flugpunkte und 3D-Modell, die der Raum mitbringt */
+function houseForm(r?: Room): HTMLElement[] {
+  const points = (r ? inside(plan, r.id) : inRoom ? [] : activeItems(plan)).filter((i) => i.house), now = () => plan.rooms!.find((x) => x.id === r!.id)!; if (inRoom && !r) return [];
+  const file = h("input", { type: "file", accept: ".glb,.obj", hidden: true, id: "shell-file", onchange: () => { const f = file.files?.[0]; if (f) void takeShell(f, r?.id); } }), load = h("button", { id: "shell-load", title: "GLB oder OBJ, Y zeigt nach oben", onclick: () => file.click() }, r?.shell ? "Anderes 3D-Modell" : r ? "3D-Modell laden" : "Raum aus 3D-Modell");
+  return [h("h2", {}, "Von der Venue vorhanden"), h("p", { className: "muted" }, `Flugpunkte und Traversen der Venue tragen und rasten, zählen aber nicht als Material.${points.length ? ` Hier: ${points.length}.` : ""}`),
+    h("div", { className: "grid3" }, num("Traglast kg", pointKg, (v) => { pointKg = Math.max(0, v); show(); }, 50)), h("div", { className: "row" }, h("button", { id: "point-add", title: "Setzt ihn an die Decke. Ohne Traglast bleibt sie offen", onclick: () => { edit(() => { sel = [addPoint(plan, pointKg || undefined, r).id]; }); viewer.fit(); } }, "Flugpunkt setzen"), load, file),
+    ...(r?.shell ? [h("p", { className: "muted" }, `3D-Modell „${r.shell.name}“. Der Raum hat seine Maße.`), h("div", { className: "choice" }, h("label", {}, "Einheit der Datei", h("select", { id: "shell-unit", onchange: (e: Event) => { const unit = +(e.target as HTMLSelectElement).value; edit(() => { furnish(now(), { ...now().shell!, unit }); grow(plan); }); viewer.fit(); } }, ...UNITS.map(([u, n]) => h("option", { value: String(u), selected: u === r.shell!.unit }, n))))),
+      h("label", {}, h("input", { type: "checkbox", id: "shell-solid", checked: !!r.shell.solid, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { const s = now().shell!; if (on) s.solid = true; else delete s.solid; }); } }), "Wände undurchsichtig"), h("div", { className: "row" }, h("button", { id: "shell-del", onclick: () => edit(() => { delete now().shell; }) }, "3D-Modell entfernen"))] : [])];
+}
+async function takeShell(f: File, id?: string) {
+  const mine = plan.id; try {
+    const { shell, data } = await readShell(f); if (plan.id !== mine) return; let r!: Room;
+    edit(() => { r = plan.rooms?.find((x) => x.id === id) ?? addRoom(plan, f.name.replace(/\.(glb|obj)$/i, "")); plan.files = { ...plan.files, [shell.file]: data }; furnish(r, shell); grow(plan); }); openRoom(r.id);
+  } catch (e) { fail("3D-Modell des Raums", e); }
 }
 function roomForm(r: Room): HTMLElement[] {
   const now = () => plan.rooms!.find((x) => x.id === r.id)!, rename = (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); if (v) edit(() => { now().name = v; }); else show(); };
   return [h("h2", {}, "Raum bearbeiten"), h("div", { className: "choice" }, h("label", {}, "Name", h("input", { id: "room-name", value: r.name, onchange: rename }))),
-    h("div", { className: "grid3" }, ...SIDES.map(([l, k]) => num(l, r[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { now()[k] = v * 1000; grow(plan); }); else show(); }, 0.5))),
+    ...(r.shell ? [] : [h("div", { className: "grid3" }, ...SIDES.map(([l, k]) => num(l, r[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { now()[k] = v * 1000; grow(plan); }); else show(); }, 0.5)))]),
     h("p", { className: "muted" }, "Lage der Raummitte, der Inhalt zieht mit um"),
     h("div", { className: "grid3" }, ...(["Rechts m", "Boden m", "Vorn m"] as const).map((l, k) => num(l, r.pos[k] / 1000, (v) => { const to = [...r.pos] as Vec3; to[k] = v * 1000; if (Math.abs(v) <= 500) edit(() => moveRoom(plan, now(), to)); else show(); }, 0.5))),
     h("div", { className: "row" }, h("button", { id: "room-del", title: "Der Inhalt bleibt stehen", onclick: () => { inRoom = ""; edit(() => { plan.rooms = plan.rooms!.filter((x) => x.id !== r.id); if (!plan.rooms.length) delete plan.rooms; }); viewer.fit(); } }, "Raum entfernen"))];
@@ -822,16 +840,18 @@ function right() {
     else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
+    if (one && isPoint(p!) && !fixed) out.push(h("div", { className: "grid3" }, num("Traglast kg", p!.loadKg ?? 0, (v) => edit(() => ratePoint(plan, one, v > 0 ? v : undefined)), 50)));
     if (one) out.push(...loadOf(one, weigh), ...groundOf(one, low));
     if (one && !fixed) out.push(...stance(one, p!));
     if (one) out.push(...crossed(one));
     if (one && !plan.level?.startsWith("komp")) out.push(...joins(one));
     const truss = items.filter((i) => { const p = plan.parts[i.part]; return p.docks.some((k) => k.system.startsWith("truss-")) || /gelaender|eckaussteifung/.test(p.id); });
     if (truss.length) out.push(h("div", { className: "row" }, h("label", {}, h("input", { type: "checkbox", checked: truss.every((i) => i.finish === "schwarz"), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { for (const i of plan.items) if (truss.includes(i)) { if (on) i.finish = "schwarz"; else delete i.finish; } }); } }), "In Schwarz")));
-    if (!fixed && !slot) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
+    if (!plan.level && !asm && (items.some((i) => i.house) || items.every((i) => plan.parts[i.part].layer === "traversen")) && !items.some((i) => isPoint(plan.parts[i.part]))) out.push(h("div", { className: "row" }, h("label", { title: "Trägt und rastet wie sonst, zählt aber nicht als Material" }, h("input", { type: "checkbox", id: "house", checked: items.every((i) => i.house), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked, ids = new Set(items.map((i) => i.id)); edit(() => { for (const i of plan.items) if (ids.has(i.id)) { if (on) i.house = true; else delete i.house; } }); } }), "Gehört zur Venue")));
+    if (!fixed && !slot && !(p && isPoint(p))) out.push(h("p", { className: "muted" }, "Drehen, in Grad um die Achse"), h("div", { className: "turn" }, h("input", { type: "number", id: "deg", step: "15", value: String(degrees), "aria-label": "Winkel in Grad", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) degrees = v; } }),
       ...([["Hoch", "Hochachse: dreht waagerecht. Taste R dreht passend zur Ansicht", [0, 1, 0]], ["Quer", "Querachse: kippt nach vorn oder hinten", [1, 0, 0]], ["Längs", "Längsachse: kippt zur Seite, stellt eine Traverse auf", [0, 0, 1]]] as [string, string, Vec3][]).filter((_, k) => !k || !decks).map(([t, title, a]) => h("button", { title, onclick: () => rotate(new Vector3(...a), degrees) }, t))));
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), together && h("button", { id: "group-enter", title: "Auch per Doppelklick", onclick: () => enterGroup(full!) }, "Gruppe öffnen"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), groupsOf(items).length > 0 && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
-      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "symmetric", title: "Zweites Exemplar an einer Spiegelebene, beide Seiten werden gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegelsymmetrisch"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
+      h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), ...(items.some((i) => i.twin) ? [] : [h("button", { id: "symmetric", title: "Zweites Exemplar an einer Spiegelebene, beide Seiten werden gemeinsam bearbeitet", onclick: () => copyAs(true) }, "Spiegelsymmetrisch"), h("button", { id: "row", title: "Mehrere Exemplare in einer Reihe, werden gemeinsam bearbeitet", onclick: () => copyAs(false) }, "Vervielfältigen")]), !items.every((i) => i.locked) && h("button", { title: "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
     out.push(...twinPanel(items));
     if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
@@ -846,7 +866,7 @@ function right() {
   else if (rack && !asm) out.push(h("h2", {}, "Rack ", h("small", {}, `${plan.parts[rack.part].bay!.he.toLocaleString("de")} HE`)), h("p", { className: "muted" }, "Hier lässt sich das Rack stellen und drehen. Einbauten änderst du von vorn und hinten im eigenen Editor."), h("div", { className: "row" }, h("button", { className: "main", id: "rack-open", onclick: () => void openRack(rack) }, "Rack bearbeiten")));
   const mats = materials({ ...plan, items: act }), rails = own.filter((c) => plan.parts[c.part].bay!.rear === "optional" && railOf(c, plan.parts[c.part].bay!) !== null).length;
   // Eigene Mengen gelten für den ganzen Plan, nicht für einen einzelnen Raum
-  const stand = feet(act, plan.parts), small = deckParts(act, plan.parts, inRoom ? {} : plan.counts);
+  const stock = ours(act), stand = feet(stock, plan.parts), small = deckParts(stock, plan.parts, inRoom ? {} : plan.counts);
   // Wie viele Podeste 4, 2 oder 1 Fuß bekommen
   const per = new Map<string, number>(), split = new Map<number, number>();
   for (const f of stand) per.set(f.item, (per.get(f.item) ?? 0) + 1);
@@ -854,14 +874,14 @@ function right() {
   const rule = [...split].sort((a, b) => b[0] - a[0]).map(([n, c]) => `${c} × ${n}`).join(", ");
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
   if ((!items.length && !plane) || weigh.some((l) => l.state === "over") || worst(low).length) out.push(...loadPanel(weigh, low, act)); if (!items.length && !plane && !plan.level) out.push(...ropePanel(hung));
-  out.push(h("h2", {}, "Material ", h("small", {}, `${act.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
+  out.push(h("h2", {}, "Material ", h("small", {}, `${stock.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
   for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? small.map(counted) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
   if (rope.length) out.push(h("h2", {}, "Fangseile"), h("ul", { id: "rope-count" }, ...rope.map(counted)));
-  const plugs = plugList(act, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
+  const plugs = plugList(stock, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   if (kg) out.push(h("p", { className: "muted" }, `Gewicht ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${open ? `, ohne ${open} Teile ohne Gewichtsangabe` : ""}${stand.length ? ", ohne Füße" : ""}`));
-  if (act.length) out.push(h("div", { className: "row" }, h("button", { id: "order", title: "Mit Artikelnummern, Bezugsquellen und Preisen", onclick: () => void showOrder() }, "Stückliste")));
+  if (stock.length) out.push(h("div", { className: "row" }, h("button", { id: "order", title: "Mit Artikelnummern, Bezugsquellen und Preisen", onclick: () => void showOrder() }, "Stückliste")));
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   fill(out);
 }
@@ -905,7 +925,7 @@ const frame = (title: string, ...kids: Child[]) => { dialog.classList.remove("br
 /** Alle Positionen des offenen Plans mit Artikelnummern und Preisen */
 async function orderLines() {
   const act = activeItems(plan), [cons, kit] = await Promise.all([lib.connectors().catch(() => null), wiresOf(act).length ? lib.kit(act.map((i) => plan.parts[i.part])).catch(() => null) : null]);
-  return () => { const now = activeItems(plan), runs = kit ? cableRows(now, plan.parts, kit) : []; return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, [...deckParts(now, plan.parts, plan.counts), ...ropes(secured(now), plan.counts)].filter((x) => x.n)) }; };
+  return () => { const now = ours(activeItems(plan)), runs = kit ? cableRows(now, plan.parts, kit) : []; return { runs, cons, list: lines(now, plan.parts, { goods: lib.goods, keys: lib.keys, cons }, runs, plan.buy, [...deckParts(now, plan.parts, plan.counts), ...ropes(secured(now), plan.counts)].filter((x) => x.n)) }; };
 }
 async function showOrder() {
   const mine = plan, now = await orderLines(); if (mine !== plan) return; const box = () => cases(activeItems(plan), plan.parts)[0], first = now(), g = plan.level && box() ? guide(plan, activeItems(plan), first.cons, first.runs) : null;

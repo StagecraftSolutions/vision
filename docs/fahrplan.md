@@ -11,7 +11,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Traversen | Beispielsystem, Systeme aus der Library, einrasten, schwarze Ausführung, Eckaussteifungen zwischen zwei Rohren, Steelflex mit Anschlagarten (#20) | Motoren und Ketten | Kugelgelenke und Schwanenhälse (`motion`) |
 | Licht | vereinfachte Lampen hängen, ausrichten, einfärben, alle Eigenschaften einstellen ([licht.md](licht.md)), Patch ([patch.md](patch.md)), MVR einlesen und sichern ([mvr.md](mvr.md)) | | GDTF (#24) |
 | Ton | Lautsprecher aus der Library mit Flugrahmen, Bügel und Stativ, Varianten umschalten, Winkel im Line-Array | | |
-| Venue und Räume | Gesamtfläche mit Räumen, jeder einzeln zu öffnen | Maße im Plan | Raum der Location in 3D (#22), Ausgabe als PDF |
+| Venue und Räume | Gesamtfläche mit Räumen, jeder einzeln zu öffnen, Raum aus GLB oder OBJ, Flugpunkte und Traversen der Venue ([bausteine.md](bausteine.md)) | Maße im Plan | Raum der Location aus StageCraft (#22), Ausgabe als PDF |
 | Bausteine ([bausteine.md](bausteine.md)) | Baugruppen speichern, einsetzen und aktualisieren, eigene Rackblenden in 2D mit Steckern, Texten und Bohrschablone, Kästen und GLB-Dateien (#34, #35), Racks aus Gehäuse und Einbauten von vorn und hinten, Beispielracks, Bauanleitung, Deckel, Rollenbrett, Schubladen mit Inhalt und SYSBOXX, Verkabelung im Rack ([verkabelung.md](verkabelung.md)), Stückliste und Anfrage ([stueckliste.md](stueckliste.md)), Rack-Projekte der Rack-Manufaktur laden ([rack-manufaktur.md](rack-manufaktur.md)) | Abgleich mit der Rack-Manufaktur, Ordnerstruktur (#46) | Rack-Manufaktur ablösen, Teile-Editor einbetten |
 | Racks und Geräte | Library-Geräte als Modell, Rackgeräte als Gehäuse mit Frontansicht (#19) | | |
 | Live | Live-Ansicht mit Nebel, Schatten, Gobos, Bild speichern, Flammen, CO₂ und Nebelkanonen per Taste oder Knopf ([effekte.md](effekte.md)), Live-Bild neben dem Plan, Lampen nach Art-Net und sACN ([dmx.md](dmx.md)) | mehrere Szenen je Plan, Laser (#62, Entwurf in [laser.md](laser.md)) | einzelne Pixel nach DMX |
@@ -21,7 +21,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 ## Vorbereitet für StageCraft
 
 - **Raum der Location:** `room.source` im Plan nimmt den Verweis auf die Venue und ihr 3D-Modell auf. Länge, Breite und Höhe
-  bleiben als Rückfall. Laden kommt mit #22.
+  bleiben als Rückfall. Aus einer Datei geht es schon (`room.shell`), aus der Location kommt es mit #22.
 - **Geplante Racks:** Projekte der Rack-Manufaktur kommen als Baugruppe in den Plan (#21). In StageCraft fehlt dafür noch der Abruf aus dem Projekt.
 
 Beides braucht noch die Schnittstelle in StageCraft.

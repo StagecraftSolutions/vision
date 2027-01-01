@@ -50,8 +50,8 @@ function near(id: string, items: Item[], parts: Parts, all = mates(items, parts)
   return out;
 }
 
-/** Steht das am Boden oder ist es gesperrt? Dann bewegt sich lieber die andere Seite */
-const anchored = (ids: Iterable<string>, byId: Map<string, Item>, parts: Parts) => { for (const id of ids) { const i = byId.get(id)!; if (i.locked) return true; const { min, max } = extent(parts[i.part]), m = matrix(i); let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, new Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).applyMatrix4(m).y); if (low < 60) return true; } return false; };
+/** Steht das am Boden ist es gesperrt oder Teil der Venue? Dann bewegt sich lieber die andere Seite */
+const anchored = (ids: Iterable<string>, byId: Map<string, Item>, parts: Parts) => { for (const id of ids) { const i = byId.get(id)!; if (i.locked || i.house) return true; const { min, max } = extent(parts[i.part]), m = matrix(i); let low = Infinity; for (let k = 0; k < 8; k++) low = Math.min(low, new Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).applyMatrix4(m).y); if (low < 60) return true; } return false; };
 const shifted = (i: Item, d: Matrix4): Pose => { const p = new Vector3(), q = new Quaternion(); d.clone().multiply(matrix(i)).decompose(p, q, new Vector3()); return { pos: p.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: q.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Pose["rot"] }; };
 
 /**

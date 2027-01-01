@@ -53,7 +53,7 @@ export function prune(plan: Plan): void {
 }
 /** Ohne nicht mehr verwendete 3D-Dateien, für Ablage und Export */
 export function slim(plan: Plan): Plan {
-  const files = pick(plan.files, filesOf(plan.parts)), out = { ...plan };
+  const files = pick(plan.files, [...filesOf(plan.parts), ...(plan.rooms ?? []).flatMap((r) => (r.shell ? [r.shell.file] : []))]), out = { ...plan };
   if (Object.keys(files).length) out.files = files; else delete out.files;
   return out;
 }
@@ -62,7 +62,7 @@ export function slim(plan: Plan): Plan {
 export function template(name: string, kind: Kind, from: Plan, items: Item[]): { doc: Plan; origin: Vector3 } {
   const b = bounds(items, from.parts), c = b.getCenter(ZERO()), origin = new Vector3(Math.round(c.x), Math.round(b.min.y), Math.round(c.z));
   const doc: Plan = { ...emptyPlan(name), level: "baugruppe", kind, parts: structuredClone(pick(from.parts, items.map((i) => i.part))) };
-  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, twin, patch, ...i }) => ({ ...i, id: newId() }));
+  doc.items = carry(items, new Quaternion(), origin, ZERO()).map(({ asm, option, group, locked, house, twin, patch, ...i }) => ({ ...i, id: newId() }));
   relink(doc.items, new Map(items.map((i, k) => [i.id, doc.items[k].id])));
   doc.files = from.files; if (from.buy) doc.buy = structuredClone(from.buy); const out = slim(doc);
   return { doc: out, origin };
@@ -75,7 +75,7 @@ export function adopt(plan: Plan, items: Item[], doc: Plan): void {
 }
 /** Stand der Vorlage ins Design übernehmen. Teile, die das Design schon kennt, behalten ihren Stand */
 function remember(plan: Plan, doc: Plan) {
-  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, twin, patch, ...i }) => i) };
+  (plan.assemblies ??= {})[doc.id] = { name: doc.name, kind: doc.kind ?? "sonstiges", updated: doc.updated, items: structuredClone(doc.items).map(({ asm, option, group, locked, house, twin, patch, ...i }) => i) };
   for (const [k, p] of Object.entries(doc.parts)) plan.parts[k] ??= structuredClone(p);
   if (doc.files) plan.files = { ...doc.files, ...plan.files };
   if (doc.buy) plan.buy = { ...doc.buy, ...plan.buy };
@@ -88,7 +88,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   relink(made, new Map(made.map((i) => [i.asm!.src, i.id]))); plan.items.push(...made); return made;
 }
 
-const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, twin, patch, ...i }) => i)]);
+const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, house, twin, patch, ...i }) => i)]);
 /** Verwendete Baugruppen, deren Vorlage neuer ist */
 export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
   return docs.flatMap((doc) => {

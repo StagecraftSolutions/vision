@@ -10,7 +10,7 @@ Vision selbst (TypeScript, three.js).
 | Komponente | ein einzelnes Teil, aus der Library oder selbst angelegt | Lampe, Traversenstück, Podest, Rackblende | Library-Teile, eingebaute Formen und selbst angelegte: Rackblende, Rackgehäuse, Kasten, GLB-Datei |
 | Baugruppe | mehrere Komponenten, als Ganzes benannt, gesetzt und wiederverwendet | Rack, Traversensystem, Podestkombination | aus der Auswahl speichern, einsetzen, im eigenen Editor ändern, per Knopf aktualisieren |
 | Design | Anordnung von Komponenten und Baugruppen in einem Raum | Bühne mit Dach, Licht und Ton | das ist der heutige Plan (`Plan`) |
-| Venue mit Räumen | Gesamtfläche, darin die Räume. Wird später von außen geladen und bringt eigene Gegebenheiten mit | Saal, Foyer, Hof; 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | Gesamtfläche und Räume nach Maß, `source` ist an beiden vorbereitet |
+| Venue mit Räumen | Gesamtfläche, darin die Räume. Wird später von außen geladen und bringt eigene Gegebenheiten mit | Saal, Foyer, Hof; 3D-Modell aus der Venue-Spec mit Traversen und Flugpunkten | Räume nach Maß oder aus einer 3D-Datei, Flugpunkte mit Traglast, `source` ist vorbereitet |
 
 Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Manufaktur: [rack-manufaktur.md](rack-manufaktur.md).
 
@@ -36,11 +36,18 @@ Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Man
 - Wer die Lage eines Raums ändert, nimmt den Inhalt mit. Beim Entfernen bleibt der Inhalt stehen. Die Gesamtfläche wächst mit.
 - Pläne ohne Räume verhalten sich wie bisher.
 
-## Raum aus der Venue-Spec
-- Der Raum ist Grundlage, nicht Material: Seine Traversen und Flugpunkte zählen nicht in die Materialliste.
-- Flugpunkte und Traversen des Raums lassen sich auswählen. Teile rasten dort ein, wie heute an `docks` und `rails`
-  ([andocken.md](andocken.md)).
-- Offen: Format des 3D-Modells und der Angaben zu Flugpunkten (Lage, Traglast) in StageCraft. Noch nicht geprüft.
+## Was die Venue mitbringt
+![Halle aus einer OBJ-Datei, eine Traverse hängt an zwei Flugpunkten der Venue](bilder/venue-halle.png)
+
+- **3D-Modell:** „Raum aus 3D-Modell“ unter „Venue“ liest GLB oder OBJ (Y nach oben, bis 8 MB als GLB, ohne Draco und KTX2). Der Raum
+  bekommt die Maße des Modells. Stimmt die Größe nicht, hilft „Einheit der Datei“. Aus OBJ kommt nur die Form, keine Farbe.
+- Im Plan scheint das Modell durch, „Wände undurchsichtig“ zeigt es fest. Die Live-Ansicht zeigt es noch nicht, und Teile rasten nicht daran ein.
+- Das Modell liegt in der Plandatei (`Room.shell`, `Plan.files`) und verlässt das Gerät nicht.
+- **Flugpunkte:** „Flugpunkt setzen“ hängt einen an die Decke. Kettenzug, Schlinge und Schäkel rasten daran ein. Die Traglast trägt man ein,
+  ohne Angabe bleibt sie offen und gilt nie als in Ordnung. Der Wert ersetzt keinen Nachweis der Venue.
+- **Traversen der Venue:** setzen wie sonst, dann „Gehört zur Venue“ ankreuzen.
+- All das trägt das Zeichen `house` am Objekt (`src/core/house.ts`): Es rastet und rechnet mit, fehlt aber in Material, Gewicht und Stückliste.
+- Offen (#22): Modell und Flugpunkte aus der Location in StageCraft laden.
 
 ## Geprüfte CAD-Projekte (31.12.2026)
 - [CADCraft](https://github.com/storytold/cadcraft) (ArtCraft): 2D-Zeichnen in der Art von AutoCAD, 3D fast noch

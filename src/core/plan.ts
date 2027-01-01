@@ -192,6 +192,8 @@ export interface Item {
   twin?: { of: string; n: number; src: string };
   /** Gesperrt: kein Verschieben, Drehen, Verstellen oder Löschen */
   locked?: true;
+  /** Gehört zur Venue: trägt und rastet, zählt aber nicht als Material (src/core/house.ts) */
+  house?: true;
 }
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
@@ -292,7 +294,7 @@ export function readPlan(text: string): Plan {
   for (const i of p.items) if ((i.aim && !isVec(i.aim, 3)) || (i.color && !/^#[0-9a-f]{6}$/i.test(i.color)) || (i.option && (typeof i.option.choice !== "string" || !Number.isInteger(i.option.value)))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
-  if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true) || (i.house !== undefined && i.house !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.twin !== undefined && !(Object.hasOwn(p.twins ?? {}, i.twin.of) && Number.isInteger(i.twin.n) && typeof i.twin.src === "string"))) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
@@ -308,7 +310,7 @@ export function readPlan(text: string): Plan {
 /** Materialliste der gewählten Variante: Anzahl je Teil und Oberfläche, nach Ebene */
 export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count: number; finish?: string }[] }[] {
   const n = new Map<string, { id: string; finish?: string; count: number }>();
-  for (const i of activeItems(plan)) { const k = `${i.part}|${i.finish ?? ""}`, r = n.get(k) ?? { id: i.part, finish: i.finish, count: 0 }; r.count++; n.set(k, r); }
+  for (const i of activeItems(plan)) if (!i.house) { const k = `${i.part}|${i.finish ?? ""}`, r = n.get(k) ?? { id: i.part, finish: i.finish, count: 0 }; r.count++; n.set(k, r); }
   return (Object.keys(LAYERS) as Layer[]).map((layer) => ({
     layer,
     rows: [...n.values()].map(({ id, count, finish }) => ({ part: plan.parts[id], count, ...(finish ? { finish } : {}) })).filter((r) => r.part.layer === layer)

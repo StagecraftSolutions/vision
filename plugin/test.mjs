@@ -74,6 +74,9 @@ test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Pr
   assert.deepEqual([project.name, project.write, project.subprojects.length, "customerName" in project], ["Sommerfest", true, 2, false]);
   assert.equal((await call("project", {}, { permissions: [] }))[0], 403);
   assert.equal((await call("save", { baseRev: 0, data: {} }, { permissions: ["project.read"] }))[0], 403);
+  // Die Verwaltung hat in StageCraft nur „*“, einzeln Verbotenes geht vor
+  for (const permissions of [["*"], ["project.*"]]) assert.equal((await call("project", {}, { permissions }))[1].write, true);
+  assert.equal((await call("save", { baseRev: 0, data: {} }, { permissions: ["*"], denied: ["project.write"] }))[0], 403);
   assert.equal((await call("plan", {}, { org: "o2" }))[0], 403);
   assert.equal((await call("plan", {}, { exp: 1 }))[0], 401);
   assert.equal((await call("plan", { subproject: "../plugins" }))[0], 400);
@@ -91,9 +94,15 @@ test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Pr
   assert.deepEqual(Object.keys(known[0]), ["id", "name", "libraryId"]); // keine Preise an den Browser
   const [short, lack] = await call("apply", { changes: [{ lineId: material.lines[0].id, qty: 9 }] });
   assert.deepEqual([short, lack.code, lack.details.shortages[0].shortage], [409, "shortage", 1]);
+  // Ohne das Recht dazu bietet Vision „Trotzdem“ nicht an und erzwingt auch nichts
+  const over = { changes: [{ lineId: material.lines[0].id, qty: 9 }], force: true };
+  const [no, why] = await call("apply", over);
+  assert.deepEqual([no, why.details.canForce], [409, false]);
+  assert.equal((await call("apply", over, { permissions: ["*"] }))[0], 200);
+  await call("apply", { changes: [{ lineId: material.lines[0].id, qty: 4 }] });
   const [, after] = await call("apply", { changes: [{ lineId: material.lines[0].id, qty: 6 }] });
   assert.deepEqual([after.lines[0].qty, after.lines[0].pricedQty], [6, 4]);
   await call("prices");
-  assert.equal((await call("material"))[1].material.lines[0].pricedQty, 6);
+  assert.equal((await call("material"))[1].material.lines[0].pricedQty, null);
   assert.equal((await fetch(`${p.vision}/assets/..%2f..%2fplugin/server.mjs`)).status, 404);
 });

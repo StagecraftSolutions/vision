@@ -107,7 +107,7 @@ export function strangers(plan: Plan, x: Index): { name: string; count: number }
   const n = new Map<string, number>(); for (const i of ours(plan)) if (!x.of(i)) n.set(i.part, (n.get(i.part) ?? 0) + 1);
   return [...n].map(([p, count]) => ({ name: plan.parts[p].name, count }));
 }
-export const unpriced = (m: Material): Line[] => m.lines.filter((l) => l.pricedQty !== l.qty);
+export const unpriced = (m: Material): Line[] => m.lines.filter((l) => l.pricedQty !== null && l.pricedQty !== l.qty);
 
 const LAYER: [RegExp, Layer][] = [[/bühne|podest/i, "buehne"], [/travers|rigging/i, "traversen"], [/dach/i, "dach"], [/licht|beleucht/i, "licht"], [/\bton\b|audio|tontechnik/i, "ton"], [/video|led/i, "video"], [/rack/i, "racks"]];
 /** Welche Maße fehlen, damit sich der Artikel als Kasten setzen lässt */

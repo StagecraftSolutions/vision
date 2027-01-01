@@ -55,7 +55,7 @@ export class StageCraft {
   /** Kennung des Plans. Sie hängt am Unterprojekt, damit ein Entwurf im Browser ihn wiederfindet */
   get id() { return `sc-${this.sub}`; }
   private async fetched(): Promise<Plan | null> {
-    const s = await this.call<Saved>("plan"); this.rev = s.rev; this.mode = s.syncMode ?? "warn"; this.alwaysAsk = !!s.alwaysAsk; this.by = s.updatedBy ?? "";
+    const s = await this.call<Saved>("plan"); this.rev = s.rev; this.mode = s.syncMode ?? "warn"; this.alwaysAsk = !!s.alwaysAsk; this.by = s.updatedBy?.startsWith("Plugin:") ? "" : s.updatedBy ?? "";
     return s.rev && s.data ? { ...readPlan(JSON.stringify(s.data)), id: this.id } : null;
   }
   /** Lädt den Plan eines Unterprojekts. Ohne Plan beginnt ein leerer */

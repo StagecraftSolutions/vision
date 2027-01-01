@@ -47,7 +47,8 @@ test("Sets: ihr Inhalt lässt sich setzen, aber nicht einzeln senken", () => {
 test("Freier Bestand und offene Preise", () => {
   const m = mat(3, { articles: [art("a", "t2", { free: 1 })] }), p = plan(); put(p, "t2", 3); const r = see(p, m);
   assert.deepEqual(shortages(p, r.x), [{ article: "a", name: "Artikel a", placed: 3, free: 1 }]); assert.deepEqual(flagged(p, r.x), p.items.slice(1).map((i) => i.id));
-  m.lines[0].pricedQty = null; assert.equal(unpriced(m).length, 1);
+  m.lines[0].pricedQty = null; assert.equal(unpriced(m).length, 0);
+  m.lines[0].pricedQty = 0; assert.equal(unpriced(m).length, 1);
 });
 test("Artikel ohne Library wird ein Kasten, zwei Artikel zum selben Gerät bleiben getrennt", () => {
   const box = art("x", null), m = mat(1, { articles: [art("a", "t2"), art("a2", "t2"), box] }), b = boxed(box, { ...m, lines: [{ ...m.lines[0], articleId: "x" }] })!;

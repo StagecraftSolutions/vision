@@ -25,7 +25,7 @@ export function fake() {
     plan: { rev: 0, data: null, syncMode: "warn", alwaysAsk: false, updatedAt: null, updatedBy: null },
     calls: [],
   };
-  const line = (n, a, g, qty) => db.lines.push({ id: id(200 + n), parentLineId: null, groupId: id(g), name: db.articles[a - 1].name, qty, pricedQty: qty, kind: "rental", articleId: id(100 + a) });
+  const line = (n, a, g, qty) => db.lines.push({ id: id(200 + n), parentLineId: null, groupId: id(g), name: db.articles[a - 1].name, qty, pricedQty: null, kind: "rental", articleId: id(100 + a) });
   line(1, 1, 22, 4);
   line(2, 2, 21, 6);
   line(3, 3, 21, 1);
@@ -42,7 +42,7 @@ export function fake() {
     [`GET /subprojects/${SUB}/vision-plan`]: () => [200, db.plan],
     [`PUT /subprojects/${SUB}/vision-plan`]: (b) => {
       if (b.baseRev !== db.plan.rev) return [409, { error: "plan_conflict", details: { rev: db.plan.rev } }];
-      db.plan = { ...db.plan, rev: db.plan.rev + 1, data: b.data, syncMode: b.syncMode ?? db.plan.syncMode, updatedAt: new Date().toISOString(), updatedBy: "Kim Muster" };
+      db.plan = { ...db.plan, rev: db.plan.rev + 1, data: b.data, syncMode: b.syncMode ?? db.plan.syncMode, updatedAt: new Date().toISOString(), updatedBy: "Plugin: Vision" };
       return [200, { rev: db.plan.rev }];
     },
     [`GET /subprojects/${id(12)}/vision-plan`]: () => [200, { rev: 0, data: null, syncMode: "warn", alwaysAsk: false, updatedAt: null, updatedBy: null }],
@@ -51,11 +51,13 @@ export function fake() {
     [`POST /subprojects/${SUB}/vision-material`]: (b) => {
       const next = structuredClone(db.lines);
       for (const c of b.changes) {
-        if (c.lineId) next.find((l) => l.id === c.lineId).qty = c.qty;
-        else {
+        if (c.lineId) {
+          const l = next.find((x) => x.id === c.lineId), was = l.pricedQty ?? l.qty;
+          [l.qty, l.pricedQty] = [c.qty, was === c.qty ? null : was];
+        } else {
           let g = db.groups.find((x) => x.name === c.group);
           if (!g) db.groups.push((g = { id: randomUUID(), name: c.group ?? "Material" }));
-          next.push({ id: randomUUID(), parentLineId: null, groupId: g.id, name: db.articles.find((a) => a.id === c.articleId).name, qty: c.qty, pricedQty: null, kind: "rental", articleId: c.articleId });
+          next.push({ id: randomUUID(), parentLineId: null, groupId: g.id, name: db.articles.find((a) => a.id === c.articleId).name, qty: c.qty, pricedQty: 0, kind: "rental", articleId: c.articleId });
         }
       }
       const short = db.articles.map((a) => ({ articleId: a.id, available: a.free, qty: next.filter((l) => l.articleId === a.id).reduce((n, l) => n + l.qty, 0) })).filter((s) => s.qty > s.available).map((s) => ({ ...s, shortage: s.qty - s.available }));
@@ -64,7 +66,7 @@ export function fake() {
       return [200, material()];
     },
     [`POST /subprojects/${SUB}/accept-prices`]: () => {
-      db.lines = db.lines.filter((l) => l.qty > 0).map((l) => ({ ...l, pricedQty: l.qty }));
+      db.lines = db.lines.filter((l) => l.qty > 0).map((l) => ({ ...l, pricedQty: null }));
       return [200, {}];
     },
   };

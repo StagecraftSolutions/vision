@@ -3,10 +3,12 @@
 Vision läuft als Plugin in StageCraft ([plugin/README.md](../plugin/README.md)). Am Projekt gibt es den Reiter „Vision“, je Unterprojekt liegt dort
 ein Plan. **Die Liste sagt, was und wie viel, der Plan sagt, wo.** Die allgemeine Seite ohne Anmeldung bleibt, wie sie ist.
 
+![Reiter „Vision“ im Projekt von StageCraft](bilder/stagecraft-projekt.png)
+
 ![Plan am Unterprojekt: links nicht zugeordnetes Material, rechts die Abweichungen von der Materialliste](bilder/stagecraft-abgleich.png)
 
-**Stand 1.1.2027:** gebaut und gegen ein nachgebautes StageCraft geprüft (`plugin/probe.mjs`), noch nicht gegen ein echtes. Die Aufrufe beschreibt
-StageCraft in `docs/26-vision.md`.
+**Stand 1.1.2027:** geprüft in einer Testinstanz von StageCraft (main dd462d52) mit erfundenen Daten, dort noch nicht freigegeben. Die Aufrufe
+beschreibt StageCraft in `docs/26-vision.md`. Für automatische Tests gibt es ein nachgebautes StageCraft (`plugin/probe.mjs`).
 
 ## Bedienung
 - **Nicht zugeordnet** (links): Material aus der Liste, das noch keinen Platz hat. Ein Klick setzt ein Stück. Kabel erscheinen nicht.
@@ -16,6 +18,8 @@ StageCraft in `docs/26-vision.md`.
   oder eine Rechnung festgeschrieben, fragt es immer.
 - Neues landet in der Gruppe seiner Ebene: Bühne (auch Dach), Traversen, Licht, Ton, Video. Sonst gilt die Standardgruppe des Artikels.
 - **Rot** sind Teile, die über den freien Bestand gehen oder deren Menge in der Liste gekürzt wurde. Gelöscht wird nichts von selbst.
+- **Engpass:** Nimmt StageCraft die Mengen deshalb nicht an, zeigt Vision, was fehlt. „Trotzdem übernehmen“ sieht nur, wer das in StageCraft darf.
+- **Vollbild** öffnet Vision über den ganzen Bildschirm. Auf dem iPhone gibt es den Knopf nicht.
 - **Preis offen:** Neue Mengen zählen erst nach „Preise übernehmen“ in den Projektpreis.
 - Hat jemand anderes den Plan gespeichert, wählt man, welche Fassung gilt. Ungespeichertes bleibt als Entwurf im Browser.
 
@@ -32,9 +36,11 @@ Gebraucht wird `placed - over + aside`. So lassen sich Änderungen auf beiden Se
 
 ## Sicherheit
 Der API-Token bleibt auf dem Server des Plugins. Die Seite weist sich mit der Sitzung aus StageCraft aus, und es gelten deren Rechte: lesen mit
-`project.read`, ändern mit `project.write`. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
+`project.read`, ändern mit `project.write`, trotz Engpass mit `project.confirm_with_shortage`. `*` und `project.*` schließen diese ein. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
 
 ## Offen
 - Sets am Artikel bearbeiten (#47) und der Raum der Location (#22): dafür fehlen Aufrufe in StageCraft.
-- Vollbild: StageCraft müsste es dem Rahmen erlauben (`allow="fullscreen"`).
+- Einzeln verbotene Rechte stehen nicht in der Sitzung aus StageCraft. Vision wertet `denied` schon aus, sobald StageCraft es mitschickt.
+- Fällt eine Position ganz weg, zeigt nur StageCraft den offenen Preis, in `vision-material` fehlt sie.
+- Wer zuletzt gespeichert hat, heißt in StageCraft „Plugin: Vision“, nicht wie die Person. Vision schreibt dann „Jemand“.
 - Pläne über 2 MB, meist durch eigene 3D-Dateien, nimmt StageCraft nicht an.

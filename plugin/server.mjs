@@ -18,7 +18,7 @@ export const manifest = {
   author: "StageCraft",
   homepage: "https://github.com/StagecraftSolutions/vision",
   api: "write",
-  permissions: ["project.read", "project.write", "catalog.read"],
+  permissions: ["project.read", "project.write", "project.confirm_with_shortage", "catalog.read"],
   nav: [{ label: "Vision", url: "ui/", icon: "map", permission: "project.read" }],
   slots: [{ slot: "project.tab", label: "Vision", url: "ui/project?id={id}", permission: "project.read" }],
 };
@@ -50,6 +50,12 @@ const same = (a, b) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)];
   return x.length === y.length && timingSafeEqual(x, y);
 };
+
+/** Rechte aus der Sitzung wie in StageCraft: `*` ist alles, `project.*` ein ganzer Bereich, Verbotenes geht vor */
+export function can(claims, right) {
+  const covers = (list) => Array.isArray(list) && list.some((p) => p === "*" || p === right || p === `${right.split(".")[0]}.*`);
+  return !covers(claims.denied) && covers(claims.permissions);
+}
 
 export function verifySession(secret, token, now = Date.now()) {
   const [body, sig, rest] = String(token ?? "").split(".");
@@ -132,7 +138,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
   const actions = {
     project: { right: "project.read", id: "project", run: async (id, _, claims) => {
       const p = await api("GET", `/projects/${id}`);
-      return { name: p.name ?? "", write: claims.permissions.includes("project.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
+      return { name: p.name ?? "", write: can(claims, "project.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
     } },
     plan: { right: "project.read", id: "subproject", run: (id) => api("GET", `/subprojects/${id}/vision-plan`) },
     save: { right: "project.write", id: "subproject", run: (id, b) => api("PUT", `/subprojects/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data, ...(["warn", "auto"].includes(b.syncMode) ? { syncMode: b.syncMode } : {}) }) },
@@ -140,7 +146,16 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
       const [material, list] = await Promise.all([api("GET", `/subprojects/${id}/vision-material`), articles().catch(() => [])]);
       return { material, known: list };
     } },
-    apply: { right: "project.write", id: "subproject", run: (id, b) => api("POST", `/subprojects/${id}/vision-material`, { changes: b.changes, force: b.force === true }) },
+    apply: { right: "project.write", id: "subproject", run: async (id, b, claims) => {
+      // Der Token des Plugins darf Engpässe in Kauf nehmen, die Person davor vielleicht nicht
+      const may = can(claims, "project.confirm_with_shortage");
+      try {
+        return await api("POST", `/subprojects/${id}/vision-material`, { changes: b.changes, force: may && b.force === true });
+      } catch (e) {
+        if (!may && e.body?.details?.canForce) e.body.details.canForce = false;
+        throw e;
+      }
+    } },
     prices: { right: "project.write", id: "subproject", run: (id) => api("POST", `/subprojects/${id}/accept-prices`, {}) },
   };
 
@@ -237,8 +252,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
           if (!claims) return send(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
           if (!state.context) await check();
           if (claims.org !== state.context?.organization?.id) return send(403, { error: "Dieses Vision ist mit einer anderen Organisation verbunden." });
-          claims.permissions = Array.isArray(claims.permissions) ? claims.permissions : [];
-          if (!claims.permissions.includes(action.right)) return send(403, { error: action.right === "project.write" ? "Dir fehlt in StageCraft das Recht, Projekte zu ändern." : "Dir fehlt in StageCraft das Recht, Projekte zu sehen." });
+          if (!can(claims, action.right)) return send(403, { error: action.right === "project.write" ? "Dir fehlt in StageCraft das Recht, Projekte zu ändern." : "Dir fehlt in StageCraft das Recht, Projekte zu sehen." });
           if (!ID.test(body[action.id] ?? "")) return send(400, { error: "Anfrage ungültig" });
           return send(200, await action.run(body[action.id], body, claims));
         }

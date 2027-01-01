@@ -1174,6 +1174,11 @@ const query = new URLSearchParams(location.search), wish = known(query.get("star
 if (query.has("start")) { query.delete("start"); history.replaceState(null, "", `${location.pathname}${query.size ? `?${query}` : ""}`); }
 if (cloud) {
   document.body.classList.add("hosted");
+  // Im Reiter von StageCraft ist wenig Platz. Das iPhone kann kein Vollbild, dort fehlt der Knopf
+  if (document.fullscreenEnabled) {
+    const full = h("button", { id: "full", title: "Vision über den ganzen Bildschirm, Escape beendet", onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Vollbild geht in diesem Browser nicht")) }, "Vollbild");
+    $("live").after(full); document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Vollbild beenden" : "Vollbild"; });
+  }
   try { await store.init(); await reload(); await cloud.begin(); await openSub(cloud.sub); } catch (e) { openPlan(emptyPlan()); fail("StageCraft", e); }
 } else try {
   await store.init(); if (store.ready) await store.sync();

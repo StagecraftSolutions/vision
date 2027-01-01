@@ -2,6 +2,7 @@
 import { autoPatch, bare, fixtures, MAXU, patchCsv, setPatch, SIZE, spans, universes, withMode, type Fixture, type Mode, type Patch } from "../core/patch.ts";
 import { activeItems, type Plan } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
+import { fold } from "./bar.ts";
 
 export interface PatchCtx { plan(): Plan; sel(): string[]; select(ids: string[]): void; edit(f: () => void): void; modes(): Map<string, Mode[]>; say(t: string): void; save(name: string, text: string): void; dialog(title: string, ...kids: Child[]): void }
 
@@ -40,8 +41,8 @@ export class PatchView {
   bar(): HTMLElement[] {
     const p = this.c.plan(), list = this.list, name = p.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan"; if (!list.length) return [];
     return [h("button", { className: "main", id: "patch-auto", title: "Ergänzt, was fehlt. Eingetragenes bleibt", onclick: () => { let open = 0; this.c.edit(() => { open = autoPatch(activeItems(p), p.parts, this.c.modes()); }); this.c.say(open ? `${open === 1 ? "Ein Gerät hat" : `${open} Geräte haben`} keine Kanalzahl. Bitte eintragen und noch einmal patchen` : "Gepatcht. Bitte prüfen, ob die Modi zu den Geräten passen"); } }, "Automatisch patchen"),
-      h("button", { disabled: !list.some((f) => f.patch.a || f.patch.u || f.patch.more?.some((m) => m.a || m.u)), onclick: () => this.c.edit(() => { for (const f of list) setPatch(f.item, { u: undefined, a: undefined, more: bare(f.patch.more) }); }) }, "Adressen leeren"),
-      h("button", { id: "patch-csv", title: "Öffnet sich in Excel", onclick: () => this.c.save(`${name} Patchliste.csv`, patchCsv(this.list)) }, "Als CSV sichern"), h("button", { id: "patch-print", onclick: () => this.print() }, "Drucken")];
+      fold("patch-more", "Mehr", "Adressen leeren, sichern, drucken", [h("button", { disabled: !list.some((f) => f.patch.a || f.patch.u || f.patch.more?.some((m) => m.a || m.u)), onclick: () => this.c.edit(() => { for (const f of list) setPatch(f.item, { u: undefined, a: undefined, more: bare(f.patch.more) }); }) }, "Adressen leeren"),
+      h("button", { id: "patch-csv", title: "Öffnet sich in Excel", onclick: () => this.c.save(`${name} Patchliste.csv`, patchCsv(this.list)) }, "Als CSV sichern"), h("button", { id: "patch-print", onclick: () => this.print() }, "Drucken")])];
   }
   private print() {
     const p = this.c.plan(), list = this.list;

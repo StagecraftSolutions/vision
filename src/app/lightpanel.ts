@@ -4,6 +4,8 @@ import { activeItems, type Item, type Plan, type Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 import { drawGobo } from "./gobos.ts";
 import type { Viewer } from "./viewer.ts";
+import { panel, tool } from "./bar.ts";
+import { icon } from "./picker.ts";
 
 export interface Ctx {
   plan(): Plan; sel(): string[]; select(ids: string[]): void; viewer: Viewer;
@@ -89,11 +91,11 @@ function swatch(color: string, name: string, on: boolean, click: () => void) { c
 export function lookBar(c: Ctx, message: (t: string) => void): Child[] {
   const look = (): Look => c.plan().look ?? { ...LOOK }, set = (l: Partial<Look>) => { c.plan().look = { ...look(), ...l }; };
   const range = (label: string, k: "haze" | "ambient" | "exposure", min: number, max: number, step: number) => { const e = h("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(look()[k]), title: "Doppelklick setzt zurück", oninput: () => c.drag(() => set({ [k]: +e.value })), onchange: () => c.commit(), ondblclick: () => { e.value = String(LOOK[k]); c.drag(() => set({ [k]: LOOK[k] })); c.commit(); } }); return h("label", {}, label, e); };
-  const save = h("button", { onclick: async () => {
+  const save = tool("kamera", "Bild speichern", { onclick: async () => {
     save.disabled = true; message("Bild wird gerechnet …");
     try { const b = await c.viewer.picture(); if (b) { const a = h("a", { href: URL.createObjectURL(b), download: `${c.plan().name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "Vision"}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } } finally { save.disabled = false; message(""); }
-  } }, "Bild speichern");
-  return [range("Nebel", "haze", 0, 100, 1), range("Umgebungslicht", "ambient", 0, 100, 1), range("Belichtung", "exposure", -4, 4, 0.1),
-    h("label", { title: "Nebelschwaden, drehende Gobos und Strobe" }, h("input", { type: "checkbox", checked: look().motion, onchange: (e: Event) => c.edit(() => set({ motion: (e.target as HTMLInputElement).checked })) }), "Bewegung"),
-    save, h("button", { className: "main", title: "Taste F", onclick: () => c.viewer.fit() }, "Vom Publikum")];
+  } });
+  return [panel("look", [icon("regler"), h("span", { className: "t" }, "Bild")], "Nebel, Licht und Belichtung", [range("Nebel", "haze", 0, 100, 1), range("Umgebungslicht", "ambient", 0, 100, 1), range("Belichtung", "exposure", -4, 4, 0.1),
+    h("label", { title: "Nebelschwaden, drehende Gobos und Strobe" }, "Bewegung", h("input", { type: "checkbox", checked: look().motion, onchange: (e: Event) => c.edit(() => set({ motion: (e.target as HTMLInputElement).checked })) }))]),
+    save, tool("publikum", "Vom Publikum", { title: "Blick vom Publikum (Taste F)", onclick: () => c.viewer.fit() })];
 }

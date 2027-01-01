@@ -63,6 +63,7 @@ import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts"
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
+import { choice, closePanel, fillBar, gap, panel, press, row, tool, watchBar } from "./bar.ts";
 import { address, PatchView } from "./patchview.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Home } from "./landing.ts";
@@ -751,7 +752,7 @@ const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files:
   select(ids) { sel = grab(ids); show(); }, aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); } });
 /** Lampen nach Art-Net und sACN */
 const dmx = new DmxIn({ plan: () => plan, modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
-const dmxButton = () => h("button", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", onclick: () => dmx.open() }, dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung");
+const dmxButton = () => tool("pult", dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", on: dmx.state === "an", keep: dmx.state !== "aus", onclick: () => dmx.open() });
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
 const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hint() {
@@ -978,23 +979,38 @@ function show() {
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
-let displayOpen = false;
+watchBar($("stage"));
+const fitTool = (label = "Alles zeigen") => tool("alles", label, { title: `${label} (Taste F)`, onclick: () => viewer.fit() });
+/** Leiste unter der Zeichenfläche: je Ansicht wenige Werkzeuge, alles Einstellbare liegt in Feldern (bar.ts) */
 function bar() {
-  if (planner.on) { $("bar").replaceChildren(...planner.bar().filter((c): c is Node => c instanceof Node)); return; }
-  if (patchOn) { $("bar").replaceChildren(...patch.bar(), dmxButton()); return; }
-  if (flatNow() && flat.sheet) { $("bar").replaceChildren(...flatBar(flat).filter((c): c is Node => c instanceof Node)); return; }
-  if (viewer.view === "live") { $("bar").replaceChildren(...[...fireBar(ctx), ...lookBar(ctx, (t) => { $("hint").textContent = t; }), dmxButton()].filter((c): c is Node => c instanceof Node)); return; }
-  if (viewer.measuring) { const on = viewer.measuring; $("bar").replaceChildren(h("span", {}, "Messen"), h("div", { className: "ways", role: "group", "aria-label": "Art der Messung" }, ...WAYS.map(([w, n, t]) => h("button", { className: w === on ? "on" : "", "aria-pressed": w === on, "data-way": w, title: t, onclick: () => { viewer.measure(w); bar(); } }, n))), h("button", { disabled: !viewer.measured, onclick: () => { viewer.clearTapes(); bar(); } }, "Maße löschen"), h("button", { onclick: () => viewer.fit() }, "Alles zeigen"), h("button", { className: "main", id: "measure-end", onclick: () => { viewer.measure(null); bar(); } }, "Fertig")); return; }
+  if (planner.on) return fillBar(planner.bar());
+  if (patchOn) return fillBar([...patch.bar(), dmxButton()]);
+  if (flatNow() && flat.sheet) return fillBar(flatBar(flat));
+  if (viewer.view === "live") { const fire = fireBar(ctx), line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, ...lookBar(ctx, (t) => { $("hint").textContent = t; }), dmxButton()]); }
+  if (viewer.measuring) return fillBar([
+    choice("Art der Messung", WAYS.map(([w, n, t]) => ({ value: w, text: n, title: t, icon: w })), viewer.measuring, (w) => { viewer.measure(w); bar(); }), gap(),
+    tool("weg", "Maße löschen", { disabled: !viewer.measured, onclick: () => { viewer.clearTapes(); bar(); } }), fitTool(),
+    h("button", { className: "main", id: "measure-end", onclick: () => { viewer.measure(null); bar(); } }, "Fertig")]);
   const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
-  if (cabling.on) { $("bar").replaceChildren(h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen")); return; }
+  if (cabling.on) return fillBar([h("label", {}, "Licht", light), gap(), fitTool()]);
   const rack = plan.level === "baugruppe" && plan.kind === "rack";   // Achsen, Verbinden und Kegel spielen im Rack keine Rolle
-  $("bar").replaceChildren(...(inGroup ? [h("button", { id: "bar-leave", title: "Escape oder Doppelklick daneben", onclick: leaveGroup }, "Gruppe verlassen")] : []), h("label", {}, h("input", { type: "checkbox", checked: viewer.snap, onchange: (e: Event) => { viewer.snap = (e.target as HTMLInputElement).checked; } }), "Einrasten"),
-    ...(rack ? [] : [h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
-    h("label", { title: "Ob Teile nach dem Einrasten fest verbunden werden" }, "Verbinden", h("select", { id: "link", onchange: (e: Event) => { ask = (e.target as HTMLSelectElement).value as Ask; try { localStorage.setItem("vision.link", ask); } catch { /* gilt bis zum Neuladen */ } } }, ...["fragen", "immer", "nie"].map((t) => h("option", { value: t, selected: t === ask }, t))))]),
-    h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
-    h("details", { className: "pop", id: "display", open: displayOpen, ontoggle: (e: Event) => { displayOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", { title: "Was die Zeichenfläche zeigt" }, "Anzeige"), h("div", {}, ...(rack ? [] : [h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", { title: "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden" }, h("input", { type: "checkbox", id: "coverage", checked: viewer.coverage, onchange: (e: Event) => { viewer.coverage = (e.target as HTMLInputElement).checked; show(); } }), "Abstrahlwinkel")]), plan.level === "komponente" ? "" : h("label", { className: "desk", title: "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster" }, h("input", { type: "checkbox", id: "mirror-on", checked: mirror.beside, onchange: () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } } }), "Live-Bild"), h("label", {}, "Licht", light))), h("button", { id: "measure", title: "Abstände und Winkel (Taste M)", onclick: () => { viewer.measure("frei"); bar(); } }, "Messen"), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
+  const snap = tool("magnet", "Einrasten", { id: "snap", title: "Beim Ziehen an Nachbarn einrasten", on: viewer.snap, onclick: () => { viewer.snap = !viewer.snap; press(snap, viewer.snap); } });
+  const grids = [[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]] as const, gridText = () => (viewer.grid ? grids.find(([v]) => v === viewer.grid)?.[1] ?? "" : "Raster aus"), shown = h("span", {}, gridText());
+  const check = (text: string, on: boolean, change: (on: boolean) => void, more: { id?: string; desk?: boolean } = {}, title = "") => h("label", { title, ...(more.desk ? { className: "desk" } : {}) }, text, h("input", { type: "checkbox", checked: on, ...(more.id ? { id: more.id } : {}), onchange: (e: Event) => change((e.target as HTMLInputElement).checked) }));
+  fillBar([!!inGroup && tool("raus", "Gruppe verlassen", { id: "bar-leave", title: "Gruppe verlassen (Escape oder Doppelklick daneben)", onclick: leaveGroup }), !!inGroup && gap(),
+    snap, panel("grid", shown, "Raster, Achsen und Verbinden", [
+      row("Raster", choice("Raster", grids.map(([value, text]) => ({ value, text })), viewer.grid, (v) => { viewer.grid = v; shown.textContent = gridText(); })),
+      !rack && row("Achsen", choice("Achsen", [{ value: false, text: "Raum" }, { value: true, text: "Teil" }], viewer.local, (v) => { viewer.local = v; show(); }), "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil"),
+      !rack && row("Verbinden", choice("Verbinden", (["fragen", "immer", "nie"] as Ask[]).map((value) => ({ value, text: value })), ask, (v) => { ask = v; try { localStorage.setItem("vision.link", v); } catch { /* gilt bis zum Neuladen */ } }), "Ob Teile nach dem Einrasten fest verbunden werden")]), gap(),
+    tool("messen", "Messen", { id: "measure", title: "Abstände und Winkel messen (Taste M)", onclick: () => { viewer.measure("frei"); bar(); } }),
+    panel("display", [icon("auge"), h("span", { className: "t" }, "Anzeige")], "Was die Zeichenfläche zeigt", [
+      !rack && check("Lichtkegel", viewer.beams, (on) => { viewer.beams = on; show(); }),
+      !rack && check("Abstrahlwinkel", viewer.coverage, (on) => { viewer.coverage = on; show(); }, { id: "coverage" }, "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden"),
+      plan.level !== "komponente" && check("Live-Bild", mirror.beside, () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } }, { id: "mirror-on", desk: true }, "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster"),
+      h("label", {}, "Licht", light)]),
+    fitTool()]);
 }
 
 // ---------- Fenster ----------
@@ -1169,6 +1185,7 @@ addEventListener("keydown", (e) => {
     if (k === "escape") { e.preventDefault(); $("array-back").click(); } else if ((e.ctrlKey || e.metaKey) && !text && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) step(redo, undo); else step(undo, redo); }
     return;
   }
+  if (e.key === "Escape" && closePanel(true)) { e.preventDefault(); return; }
   if (!askBox.hidden && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); (askBox.querySelectorAll("button")[e.key === "Enter" ? 0 : 1] as HTMLButtonElement).click(); return; }
   const typing = (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea");
   if (flatNow() && !typing && flat.key(e)) { e.preventDefault(); return; }

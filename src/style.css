@@ -34,11 +34,25 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .stage { position: relative; min-height: 0; background: var(--vis-stage); overflow: hidden }
 .stage canvas { position: absolute; inset: 0; display: block; touch-action: none }
 .bar, #hint { z-index: 1 }
-.bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
-.bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
-.bar button:not(.main) { background: transparent } .bar button:hover:not(.main, :disabled) { background: var(--vis-stage) }
-.pop { position: relative } .pop summary { padding: 5px 10px; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); cursor: pointer; list-style: none } .pop summary::-webkit-details-marker { display: none } .pop summary::after { content: " ▴" } .pop[open] summary::after { content: " ▾" } .pop > div { position: absolute; bottom: calc(100% + 12px); left: 0; display: grid; gap: 10px; width: max-content; padding: 12px 14px; background: var(--vis-stage); border: 1px solid var(--vis-line); border-radius: var(--sc-radius-control) }
-.ways { display: flex; gap: 2px } .ways button { border-color: transparent; padding: 4px 10px } .bar .ways button.on { background: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
+/* Leiste unter der Zeichenfläche (src/app/bar.ts) */
+.bar { --tap: 32px; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 4px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border: 1px solid var(--vis-line); border-radius: var(--sc-radius-layer); transition: opacity 0.15s } .bar:empty { display: none }
+.bar button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 10px; white-space: nowrap } .bar button:not(.main) { background: transparent; border-color: transparent } .bar button:disabled { color: inherit; opacity: 0.4 } .bar button svg { flex: none }
+.bar button:hover:not(.main, :disabled) { background: color-mix(in srgb, var(--vis-text) 12%, transparent) } .bar button[aria-pressed=true]:not(:disabled), .bar button[aria-expanded=true] { color: var(--vis-pick); background: color-mix(in srgb, var(--vis-pick) 18%, transparent) }
+.bar label { display: flex; gap: 6px; align-items: center; padding: 0 6px } .bar select { width: auto; background: transparent; border-color: var(--vis-line); padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
+.gap { align-self: stretch; width: 1px; margin: 4px; background: var(--vis-line) } .gap:last-child { display: none } .bar .fire.fire:not(.on) { border-color: var(--vis-line) }
+.ways { display: flex; gap: 2px }
+.pop > button::after { content: ""; width: 5px; height: 5px; margin: 3px 0 0 2px; border: solid currentColor; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg) } #snap + .pop { margin-left: -4px }
+.pop > div { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: grid; gap: 2px; width: max-content; min-width: 240px; max-width: 100cqw; padding: 8px; background: var(--vis-stage); border: 1px solid var(--vis-line); border-radius: var(--sc-radius-layer) } .pop > div[hidden] { display: none }
+.pop > div > * { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: var(--tap); padding: 0 6px } .pop .ways button { padding: 0 9px }
+@container flaeche (min-width: 840px) { .pop.fold { display: contents } .pop.fold > button { display: none } .pop.fold > div, .pop.fold > div[hidden] { display: contents } .pop.fold > div > * { gap: 6px } .pop.fold > div > button { justify-content: center; padding: 0 10px } }
+.stage { container: flaeche / inline-size }
+#deck-part { max-width: 180px } .stage:has(> #patch:not([hidden])) .bar { background: var(--vis-stage) }
+@container flaeche (max-width: 839px) { .pop > div input[type=checkbox] { order: 1 } }
+@container flaeche (max-width: 620px) { .bar { bottom: 8px; gap: 2px; max-width: calc(100% - 16px) } .pop { position: static } .bar .tool:not(.keep) .t, .bar .pop > button .t, .fire kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .bar button.tool:not(.keep) { width: var(--tap); padding: 0 } .gap { margin: 8px 2px } .gap.line { flex-basis: 100%; height: 0; margin: 2px } }
+@media (hover: none) { .bar { --tap: 42px } }
+/* Beim Ziehen mit dem Finger macht die Leiste Platz */
+.stage.moving .bar { opacity: 0; pointer-events: none }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none } }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
@@ -114,7 +128,7 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 #decks text { fill: var(--vis-text); text-anchor: middle; font: 12px var(--sc-family-sans); pointer-events: none } #decks .size { fill: var(--vis-guide); font-weight: 600 } #decks .front { opacity: 0.6 }
 #decks .grid { stroke: var(--vis-line); opacity: 0.3 } #decks .grid.main { opacity: 0.9 } #decks .room, #decks .band { fill: none; stroke: var(--vis-line) } #decks .band { stroke: var(--vis-pick); stroke-dasharray: 4 3 } #decks .other { fill: none; stroke: var(--vis-text); opacity: 0.16 } #decks .deck-other { fill: var(--vis-plate); opacity: 0.35 }
 #decks .deck { fill: var(--vis-sheet); stroke: var(--vis-text); stroke-width: 1.2; cursor: move } #decks .deck.on { fill: var(--vis-plate); stroke: var(--vis-pick); stroke-width: 2.5 } #decks .deck.bad, #decks .ghost.bad { stroke: var(--vis-wrong); stroke-width: 2.5 } #decks .picked { fill: none; stroke: var(--vis-pick); stroke-width: 2.5; pointer-events: none } #decks .extra { fill: var(--vis-text); fill-opacity: 0.1; stroke: var(--vis-text); stroke-opacity: 0.55; cursor: move } #decks .extra.on { stroke: var(--vis-pick); stroke-opacity: 1; stroke-width: 2.5 } #decks .leg { fill: var(--vis-maybe); fill-opacity: 0.75 } #decks .ground { fill: var(--vis-hole) } #decks .floor { stroke: var(--vis-text); stroke-width: 1.5 } #decks .ghost { fill: var(--vis-guide); fill-opacity: 0.25; stroke: var(--vis-guide); pointer-events: none } #decks .foot { fill: var(--vis-maybe); pointer-events: none } #decks .dim { stroke: var(--vis-guide) }
-.bar .deck-high.deck-high { width: 68px; padding: 2px 4px; background: transparent }
+.bar .deck-high.deck-high { width: 68px; padding: 2px 4px; background: transparent; border-color: var(--vis-line) }
 @media (min-width: 768px) { #deck-done { display: none } } /* links steht „Fertig“ schon */
 /* Baum des Plans */
 .tree { margin: 0 -8px; font-size: 13px } .tree + .muted { margin-top: 12px } .tree li { display: block; padding: 0; border: 0 } .tree-head { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 4px } .tree-head h2 { margin: 0 } .tree-head button { padding: 3px 8px; font-size: 12px }

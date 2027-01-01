@@ -1,5 +1,11 @@
 # Bedienung im Plan
 
+## Leiste unter der Zeichenfläche
+- Je Ansicht stehen dort nur die Werkzeuge, die man gerade braucht, alles Einstellbare liegt in Feldern darüber. Blau hinterlegt heißt eingeschaltet.
+  Im Plan: **Einrasten** an oder aus, daneben das **Raster** (mit Achsen und Verbinden), **Messen**, **Anzeige** und **Alles zeigen**.
+- Auf dem Handy und neben dem Live-Bild bleiben nur die Symbole. Bewegt ein Finger das Bild oder ein Teil, verschwindet die Leiste, bis er loslässt.
+- Ein Klick daneben oder Escape schließt ein offenes Feld. Bausteine dafür: `src/app/bar.ts`. Neue Einstellungen gehören in ein Feld, nicht in die Leiste.
+
 ## Auswählen
 - Ausgewähltes ist blau eingefärbt und kräftig umrandet, Gesperrtes orange. Escape hebt die Auswahl auf, auch aus einem Feld heraus.
 - Umschalt wählt dazu, Doppelklick wählt alles Verbundene, Strg A alles. Ein Rechtsklick öffnet das Menü.

@@ -7,6 +7,8 @@ import { engraver, ready } from "./engraving.ts";
 import { type Flat, type Sheet } from "./flat.ts";
 import { glyph } from "./front.ts";
 import { allowed, type Blende } from "./plugs.ts";
+import { fold, gap, tool } from "./bar.ts";
+import { icon } from "./picker.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10, title = (c: Connector) => c.art || c.n;
 const later = (f: () => void) => setTimeout(f);
@@ -99,10 +101,10 @@ export function sheetForm(flat: Flat, name: string, say: (t: string) => void): C
 /** Leiste unter der Zeichnung */
 export function flatBar(flat: Flat): Child[] {
   const o = flat.set, box = (text: string, on: boolean, set: (v: boolean) => void, tip = "") => h("label", { title: tip }, h("input", { type: "checkbox", checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), text), fixed = flat.sheet?.fixed;
-  return [!fixed && box("Hilfslinien", o.guides, (guides) => flat.save({ guides }), "Beim Ziehen an Nachbarn, Blendenmitte und gleichen Abständen ausrichten. Umschalt hält das kurz ab"),
+  return [fold("sheet-set", [icon("regler"), h("span", {}, "Raster")], "Hilfslinien, Raster und Lochbild", [!fixed && box("Hilfslinien", o.guides, (guides) => flat.save({ guides }), "Beim Ziehen an Nachbarn, Blendenmitte und gleichen Abständen ausrichten. Umschalt hält das kurz ab"),
     !fixed && h("label", {}, "Raster", h("select", { onchange: (e: Event) => flat.save({ grid: +(e.target as HTMLSelectElement).value }) }, ...[0, 1, 2, 2.5, 5, 10].map((v) => h("option", { value: String(v), selected: v === o.grid }, v ? `${v.toLocaleString("de")} mm` : "aus")))),
     !fixed && h("label", {}, "ab", h("select", { "aria-label": "Nullpunkt des Rasters", onchange: (e: Event) => flat.save({ from: (e.target as HTMLSelectElement).value as "mitte" | "ecke" }) }, ...[["mitte", "Mitte"], ["ecke", "Ecke"]].map(([v, t]) => h("option", { value: v, selected: v === o.from }, t)))),
-    box("Lochbild", o.holes, (holes) => flat.save({ holes }), "Ausschnitte und Flansche der Stecker zeigen"), h("button", { className: "main", title: "Taste F", onclick: () => flat.fit() }, "Alles zeigen")];
+    box("Lochbild", o.holes, (holes) => flat.save({ holes }), "Ausschnitte und Flansche der Stecker zeigen")]), gap(), tool("alles", "Alles zeigen", { title: "Alles zeigen (Taste F)", onclick: () => flat.fit() })];
 }
 /** Beschriftungsstreifen: Teilung und Texte */
 export function stripForm(s: Strip | undefined, set: (s: Strip | undefined) => void, below: (() => string[]) | null, print: () => void): Child[] {

@@ -7,11 +7,11 @@ import { cargo } from "./rack.ts";
 import { activeItems, newId, type Item, type Plan, type Vec3 } from "./plan.ts";
 
 /** Raum mit Mitte der Bodenfläche in mm */
-export interface Room { id: string; name: string; pos: Vec3; width: number; depth: number; height: number; /** nimmt später das 3D-Modell einer Location auf */ source?: { kind: "venue"; ref: string; model?: string }; /** 3D-Modell aus einer Datei */ shell?: Shell }
+export interface Room { id: string; name: string; pos: Vec3; width: number; depth: number; height: number; /** Raum der Location in StageCraft: Kennung, Fassung und Datei des 3D-Modells (src/core/location.ts) */ source?: { kind: "venue"; ref: string; model?: string; rev?: number }; /** 3D-Modell aus einer Datei */ shell?: Shell }
 /** Kennung für alles, was in keinem Raum steht */
 export const NONE = "-";
 
-export const validRooms = (l: unknown): boolean => Array.isArray(l) && new Set(l.map((r) => r?.id)).size === l.length && l.every((r: Room) => !!r && typeof r.id === "string" && !!r.id && r.id !== NONE && typeof r.name === "string" && Array.isArray(r.pos) && r.pos.length === 3 && [...r.pos, r.width, r.depth, r.height].every((x) => Number.isFinite(x)) && r.width > 0 && r.depth > 0 && r.height > 0 && (r.shell === undefined || validShell(r.shell)));
+export const validRooms = (l: unknown): boolean => Array.isArray(l) && new Set(l.map((r) => r?.id)).size === l.length && l.every((r: Room) => !!r && typeof r.id === "string" && !!r.id && r.id !== NONE && typeof r.name === "string" && Array.isArray(r.pos) && r.pos.length === 3 && [...r.pos, r.width, r.depth, r.height].every((x) => Number.isFinite(x)) && r.width > 0 && r.depth > 0 && r.height > 0 && (r.shell === undefined || validShell(r.shell)) && (r.source === undefined || (r.source?.kind === "venue" && typeof r.source.ref === "string" && [undefined, "string"].includes(r.source.model === undefined ? undefined : typeof r.source.model) && (r.source.rev === undefined || Number.isInteger(r.source.rev)))));
 export const boxOf = (r: Room) => new Box3(new Vector3(r.pos[0] - r.width / 2, r.pos[1], r.pos[2] - r.depth / 2), new Vector3(r.pos[0] + r.width / 2, r.pos[1] + r.height, r.pos[2] + r.depth / 2));
 
 /** Raum je Objekt. Baugruppen, Gruppen und der Inhalt von Racks bleiben zusammen, es zählt die Mitte des Ganzen. Bei Überschneidung gilt der kleinere Raum */

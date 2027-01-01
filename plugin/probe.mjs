@@ -16,6 +16,14 @@ export const SUB = id(11);
 
 const article = (n, name, libraryId, [l, w, h], stock, free, kind = "item", kg = 10) => ({ id: id(100 + n), code: `T-${n}`, name, kind, libraryId, lengthCm: l, widthCm: w, heightCm: h, weightKg: kg, stock, free, group: null });
 
+export const SET = id(106);
+/** Saal mit zwei Flugpunkten, so wie Vision ihn an der Location speichert */
+function hall() {
+  const part = { id: "venue_flugpunkt_500", name: "Flugpunkt 500 kg", layer: "traversen", size: [90, 76, 20], box: { min: [-45, -62, -10], max: [45, 14, 10] }, docks: [{ id: "haken", system: "hang", origin: [0, -50, 0], axis: [0, -1, 0], up: [0, 0, 1], turns: 24 }], rails: [], model: { shape: "shackle" }, origin: "center", source: "eigen", loadKg: 500 };
+  const room = { width: 20000, depth: 12000, height: 7000 };
+  return { format: "stagecraft-vision", version: 1, id: "raum", name: "Saal", updated: "2030-04-01T08:00:00Z", room, rooms: [{ id: "r1", name: "Saal", pos: [0, 0, 0], ...room }], parts: { [part.id]: part }, items: [-3000, 3000].map((x, k) => ({ id: `fp${k}`, part: part.id, pos: [x, 6980, -2000], rot: [0, 0, 0, 1], house: true })) };
+}
+
 /** Ein StageCraft im Speicher mit denselben Regeln wie docs/26-vision.md dort: Fassungen, offene Preise, Engpass */
 export function fake() {
   const db = {
@@ -24,12 +32,16 @@ export function fake() {
     lines: [],
     plan: { rev: 0, data: null, syncMode: "warn", alwaysAsk: false, updatedAt: null, updatedBy: null },
     calls: [],
+    rooms: [{ id: id(31), name: "Saal", modelFileId: null, rev: 1, updatedAt: "2030-04-01T08:00:00Z", updatedBy: "Kim Muster", data: hall() }, { id: id(32), name: "Foyer", modelFileId: null, rev: 0, updatedAt: null, updatedBy: null, data: null }],
+    set: { id: SET, code: "S-1", name: "Lichtset", kind: "set", ownPrice: false, rev: 0, data: null, contentRev: "c1", updatedAt: null, updatedBy: null, content: new Map([[id(104), 2]]) },
+    connected: true,
   };
   const line = (n, a, g, qty) => db.lines.push({ id: id(200 + n), parentLineId: null, groupId: id(g), name: db.articles[a - 1].name, qty, pricedQty: null, kind: "rental", articleId: id(100 + a) });
   line(1, 1, 22, 4);
   line(2, 2, 21, 6);
   line(3, 3, 21, 1);
   line(4, 5, 21, 2);
+  const set = () => ({ ...db.set, content: undefined, components: [...db.set.content].map(([articleId, qty]) => { const { id: _, stock, free, group, ...a } = db.articles.find((x) => x.id === articleId); return { articleId, qty, ...a }; }) });
   const material = () => {
     const lines = db.lines.filter((l) => l.qty > 0);
     const used = new Set(lines.map((l) => l.articleId));
@@ -65,6 +77,19 @@ export function fake() {
       db.lines = next;
       return [200, material()];
     },
+    [`GET /subprojects/${SUB}/vision-rooms`]: () => [200, db.rooms.map(({ data, updatedBy, ...r }) => r)],
+    ...Object.fromEntries(db.rooms.flatMap((r) => [
+      [`GET /subprojects/${SUB}/vision-rooms/${r.id}`, () => [200, r]],
+      [`PUT /rooms/${r.id}/vision-plan`, (b) => (b.baseRev === r.rev ? [200, { rev: Object.assign(r, { data: b.data, rev: r.rev + 1, updatedBy: "Kim Muster" }).rev }] : [409, { error: "plan_conflict", details: { rev: r.rev } }])],
+    ])),
+    [`GET /articles/${SET}/vision-set`]: () => [200, set()],
+    [`PUT /articles/${SET}/vision-set`]: (b) => {
+      if (b.baseRev !== db.set.rev) return [409, { error: "plan_conflict", details: { rev: db.set.rev } }];
+      if (b.components && b.contentRev !== db.set.contentRev) return [409, { error: "content_conflict", details: { contentRev: db.set.contentRev } }];
+      Object.assign(db.set, { data: b.data, rev: db.set.rev + 1, updatedAt: new Date().toISOString(), updatedBy: "Kim Muster", price: b.price });
+      if (b.components) Object.assign(db.set, { content: new Map(b.components.map((c) => [c.articleId, c.qty])), contentRev: `c${db.set.rev + 1}` });
+      return [200, set()];
+    },
     [`POST /subprojects/${SUB}/accept-prices`]: () => {
       db.lines = db.lines.filter((l) => l.qty > 0).map((l) => ({ ...l, pricedQty: null }));
       return [200, {}];
@@ -76,8 +101,10 @@ export function fake() {
     const key = `${req.method} ${req.url.replace(/^\/api\/v1/, "").replace(/\?.*$/, "")}`;
     db.calls.push(key);
     const ok = req.headers.authorization === `Bearer ${TOKEN}`;
-    const person = key === "GET /plugin-api" || (!db.expired && verifySession(SECRET, req.headers["x-stagecraft-session"]));
-    const [status, body] = !ok ? [401, { error: "unauthorized" }] : !person ? [401, { error: "plugin_session_invalid" }] : Object.hasOwn(routes, key) ? routes[key](parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : {}) : [404, { error: "not_found" }];
+    // Räume speichert das Plugin im Namen der Person, alles andere mit ihrer Sitzung
+    const behalf = req.headers["x-stagecraft-user"], locations = / \/rooms\//.test(key);
+    const person = key === "GET /plugin-api" || (locations && behalf) || (!db.expired && verifySession(SECRET, req.headers["x-stagecraft-session"]));
+    const [status, body] = !ok ? [401, { error: "unauthorized" }] : !person ? [401, { error: "plugin_session_invalid" }] : locations && !(behalf && db.connected) ? [403, { error: "user_not_connected" }] : Object.hasOwn(routes, key) ? routes[key](parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : {}) : [404, { error: "not_found" }];
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   });

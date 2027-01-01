@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { component, partOf } from "../src/core/make.ts";
 import { emptyPlan, newId, readPlan, type Item, type Part, type Plan } from "../src/core/plan.ts";
-import { boxed, flagged, gaps, Index, reconcile, recount, shelve, shortages, steps, strangers, unpriced, wanted, type Article, type Material } from "../src/core/sync.ts";
+import { boxed, flagged, gaps, Index, reconcile, recount, shelve, shortages, steps, strangers, unpriced, wanted, type Article, type Material, contentOf, refilled, type Box } from "../src/core/sync.ts";
 
 const part = (id: string, layer: Part["layer"] = "traversen"): Part => ({ ...partOf(component(id, "sonstiges", layer, { kind: "kasten", size: [100, 100, 100] })), id, name: id, make: undefined, source: "library" });
 const art = (id: string, libraryId: string | null, more: Partial<Article> = {}): Article => ({ id, code: id, name: `Artikel ${id}`, kind: "item", libraryId, lengthCm: 200, widthCm: 29, heightCm: 29, weightKg: 9.5, stock: 20, free: 12, ...more });
@@ -55,4 +55,10 @@ test("Artikel ohne Library wird ein Kasten, zwei Artikel zum selben Gerät bleib
   assert.deepEqual([b.size, b.layer, b.weightKg], [[2000, 290, 290], "traversen", 9.5]); assert.deepEqual(gaps({ ...box, widthCm: null }), ["Breite"]); assert.equal(boxed({ ...box, heightCm: 0 }), null);
   const p = plan(), x = new Index(m, KNOWN), [i, j, k] = put(p, "t2", 3); p.parts[b.id] = b; i.article = "a2"; k.article = "b"; assert.deepEqual([i, j, k, put(p, b.id)[0]].map((y) => x.of(y)), ["a2", "a", "a", "x"]);
   reconcile(p, m, x); assert.deepEqual(readPlan(JSON.stringify(p)).stock, p.stock); assert.throws(() => readPlan(JSON.stringify({ ...p, stock: { a: { list: -1 } } })), /Abgleich/);
+});
+test("Set: der Inhalt wird wie eine Liste abgeglichen, Unbekanntes bleibt darin", () => {
+  const c = (articleId: string, qty: number, kind = "item") => ({ articleId, qty, code: null, name: articleId, kind, libraryId: articleId === "a" ? "t2" : null, lengthCm: null, widthCm: null, heightCm: null, weightKg: null });
+  const b = { id: "s", components: [c("a", 2), c("kabel", 5, "consumable"), c("innen", 1, "set")] } as unknown as Box, m = contentOf(b), p = plan(); put(p, "t2", 3); const r = see(p, m);
+  assert.deepEqual(r.s.rows.map((x) => [x.from, x.to]), [[2, 3]]); assert.deepEqual(refilled(b, r.s.changes), [{ articleId: "a", qty: 3 }, { articleId: "kabel", qty: 5 }, { articleId: "innen", qty: 1 }]);
+  p.items = []; recount(p, r.x); assert.deepEqual(refilled(b, steps(p, m, r.x).changes).map((x) => x.articleId), ["kabel", "innen"]);
 });

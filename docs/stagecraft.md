@@ -7,7 +7,7 @@ ein Plan. **Die Liste sagt, was und wie viel, der Plan sagt, wo.** Die allgemein
 
 ![Plan am Unterprojekt: links nicht zugeordnetes Material, rechts die Abweichungen von der Materialliste](bilder/stagecraft-abgleich.png)
 
-**Stand 1.1.2027:** geprüft in einer Testinstanz von StageCraft (main dd462d52) mit erfundenen Daten, dort noch nicht freigegeben. Die Aufrufe
+**Stand 1.1.2027:** geprüft in einer Testinstanz von StageCraft (main d122ff16, vorgesehen als v0.4.0) mit erfundenen Daten. **StageCraft v0.4.0 muss zuerst laufen**, mit einem älteren StageCraft fehlen dem Plugin Aufrufe. Die Aufrufe
 beschreibt StageCraft in `docs/26-vision.md`. Für automatische Tests gibt es ein nachgebautes StageCraft (`plugin/probe.mjs`).
 
 ## Bedienung
@@ -23,6 +23,29 @@ beschreibt StageCraft in `docs/26-vision.md`. Für automatische Tests gibt es ei
 - **Preis offen:** Neue Mengen zählen erst nach „Preise übernehmen“ in den Projektpreis.
 - Hat jemand anderes den Plan gespeichert, wählt man, welche Fassung gilt. Ungespeichertes bleibt als Entwurf im Browser.
 
+- Ob Vision fragt oder selbst anpasst, gibt für neue Pläne die Einstellung der Organisation in StageCraft vor.
+
+## Räume der Location
+Unter „Venue“ stehen die Räume, die am Projekt oder Unterprojekt eingetragen sind. „Einsetzen“ bringt Maße, 3D-Modell, Flugpunkte und Traversen der Venue mit.
+
+![Räume der Location links, der eingesetzte Saal mit 3D-Modell im Plan](bilder/stagecraft-raum.png)
+
+- **An der Location speichern** (am offenen Raum) legt Maße, 3D-Modell und alles „Von der Venue vorhanden“ am Raum in StageCraft ab. Geplantes bleibt im Projekt.
+- Ändert sich der Raum dort, steht er mit „neuer Stand“ in der Liste. Ein Klick holt ihn, die Lage im Plan und alles Geplante bleiben.
+- Hat jemand den Raum inzwischen geändert, wird nichts gespeichert, und der neue Stand steht bereit.
+- Räume speichert Vision im Namen der Person. Dafür verbindet sie Vision einmal in StageCraft unter Einstellungen, Mein Konto, Verbundene Dienste.
+- 3D-Modelle dürfen höchstens 12 MB groß sein. Im Plan steht nur ein Verweis darauf (`src/core/location.ts`).
+
+## Sets am Artikel
+Am Artikel eines Sets, Cases oder Racks steht der Bereich „Vision“ mit „Aufbau anlegen“ oder „In Vision öffnen“. „Vollbild“ gibt dort mehr Platz.
+
+![Set am Artikel: links nicht zugeordneter Inhalt, rechts die Abweichung vom Inhalt des Sets](bilder/stagecraft-set.png)
+
+- **Speichern** legt nur den Aufbau ab. Weicht er vom Inhalt ab, steht rechts, was sich ändern würde.
+- **Übernehmen, Preis halten** oder **Preis neu berechnen** schreibt den Inhalt ins Set. Hat ihn jemand gleichzeitig geändert, wird nichts gespeichert.
+- **Als neues Set anlegen** macht aus dem Aufbau einen eigenen Artikel mit Nummer und Name. Das alte Set bleibt.
+- Im Projekt steht ein Set mit Aufbau unter „Nicht zugeordnet“ als „als Ganzes“ und lässt sich in einem Stück setzen. Positionen in bestehenden Projekten ändern sich nicht.
+
 ## Regeln (`src/core/sync.ts`)
 Je Artikel merkt sich der Plan unter `stock` vier Zahlen: `list` (Liste beim letzten Abgleich), `placed` (gesetzt), `aside` (nicht zugeordnet) und `over` (zu viel).
 Gebraucht wird `placed - over + aside`. So lassen sich Änderungen auf beiden Seiten auseinanderhalten, und keine überschreibt die andere.
@@ -30,17 +53,15 @@ Gebraucht wird `placed - over + aside`. So lassen sich Änderungen auf beiden Se
 - Steigt die Liste, wächst `aside`. Sinkt sie, schrumpft erst `aside`, der Rest wird `over`.
 - Ein gesetztes Teil nimmt zuerst aus `aside`, sonst steigt der Bedarf. `stock` liegt nicht im Rückgängig, gezählt wird immer neu.
 - Vor jeder Übernahme liest Vision die Liste frisch. Ändert sie jemand im selben Augenblick, gewinnt die Menge aus Vision.
-- Ein Set selbst wird nicht gesetzt, sein Inhalt schon. Dessen Menge ändert nur StageCraft.
+- Ein Set zählt über seinen Inhalt, auch wenn es als Ganzes gesetzt ist. Dessen Menge ändert nur StageCraft.
 - Gezählt wird die gewählte Variante. Was zur Venue gehört, zählt nicht. Berechnetes wie Füße und Bolzen geht noch nicht in die Liste.
 - Ein Teil findet seinen Artikel über die Library-ID. Teile ohne Artikel stehen in der rechten Spalte und bleiben außen vor.
 
 ## Sicherheit
 Der API-Token bleibt auf dem Server des Plugins. Die Seite weist sich mit der Sitzung aus StageCraft aus, und es gelten deren Rechte: lesen mit
-`project.read`, ändern mit `project.write`, trotz Engpass mit `project.confirm_with_shortage`. `*` und `project.*` schließen diese ein. Das Plugin
-schickt die Sitzung bei jeder Anfrage als `X-Stagecraft-Session` mit, damit auch StageCraft nur zulässt, was Plugin und Person beide dürfen. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
+`project.read`, ändern mit `project.write`, trotz Engpass mit `project.confirm_with_shortage`, Sets mit `catalog.write`, Räume an der Location mit `contact.write`. `*` und `project.*` schließen diese ein. Das Plugin
+schickt die Sitzung bei jeder Anfrage als `X-Stagecraft-Session` mit, damit auch StageCraft nur zulässt, was Plugin und Person beide dürfen. Ein einzeln verbotenes Recht gilt so auch in Vision. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
 
 ## Offen
-- Sets am Artikel bearbeiten (#47) und der Raum der Location (#22): dafür fehlen Aufrufe in StageCraft.
-- StageCraft wertet den Kopf mit der Sitzung noch nicht aus. Bis dahin gelten einzeln verbotene Rechte in Vision nicht, und gespeichert hat „Plugin: Vision“.
-- Fällt eine Position ganz weg, zeigt nur StageCraft den offenen Preis, in `vision-material` fehlt sie.
-- Pläne über 2 MB, meist durch eigene 3D-Dateien, nimmt StageCraft nicht an.
+- Pläne über 2 MB, meist durch eigene 3D-Dateien, nimmt StageCraft nicht an. Räume der Location zählen nicht dazu.
+- Geplante Racks kommen noch nicht aus dem Projekt in den Plan.

@@ -12,8 +12,8 @@ export const fromBase64 = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (
 function toBase64(b: ArrayBuffer): string { const u = new Uint8Array(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 
 /** Prüft, vermisst und verpackt eine GLB-Datei */
-async function gauge(raw: ArrayBuffer): Promise<{ box: { min: Vec3; max: Vec3 }; file: string; data: string }> {
-  if (raw.byteLength > MAX * 1e6) throw new Error(`Die Datei hat ${(raw.byteLength / 1e6).toLocaleString("de", { maximumFractionDigits: 1 })} MB, möglich sind ${MAX} MB.`);
+async function gauge(raw: ArrayBuffer, max = MAX): Promise<{ box: { min: Vec3; max: Vec3 }; file: string; data: string }> {
+  if (raw.byteLength > max * 1e6) throw new Error(`Die Datei hat ${(raw.byteLength / 1e6).toLocaleString("de", { maximumFractionDigits: 1 })} MB, möglich sind ${max} MB.`);
   checkGlb(raw);
   let o: Object3D; try { o = await parseGlb(raw); } catch { throw new Error("Das 3D-Modell lässt sich nicht lesen. Komprimierte Modelle (Draco, KTX2) gehen noch nicht."); }
   o.updateMatrixWorld(true); const b = new Box3().setFromObject(o); if (b.isEmpty()) throw new Error("Die 3D-Datei enthält keine Flächen.");
@@ -25,6 +25,8 @@ export async function readModel(f: File): Promise<{ make: Extract<Make, { kind: 
   const { box, file, data } = await gauge(await f.arrayBuffer());
   return { make: { kind: "datei", name: f.name, file, box, size: box.max.map((x, k) => Math.round((x - box.min[k]) * 10) / 10) as Vec3 }, data };
 }
+/** 3D-Modell eines Raums, das in StageCraft liegt. Im Plan steht nur sein Schlüssel */
+export async function farShell(raw: ArrayBuffer, name: string, file: string): Promise<Shell> { const { box } = await gauge(raw, 20); return { name, file, unit: guessUnit(box), box }; }
 /** 3D-Modell eines Raums aus GLB oder OBJ. OBJ wird zu GLB, Farben und Texturen daraus entfallen */
 export async function readShell(f: File): Promise<{ shell: Shell; data: string }> {
   let raw: ArrayBuffer;

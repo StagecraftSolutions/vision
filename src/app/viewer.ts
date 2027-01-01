@@ -89,7 +89,7 @@ export interface ViewerEvents {
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; forms(): Promise<unknown>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; forms(): Promise<unknown>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null | Promise<ArrayBuffer | null> }
 
 /** Verlegtes Kabel: Weg im Raum, Durchmesser und das Teil, an dem es beginnt */
 export interface Cable { id: string; item: string; way: Vec3[]; color: number; d: number }
@@ -423,7 +423,7 @@ export class Viewer {
   async object(part: Part): Promise<Group> { const o = this.build(part); await o.userData.drawn; o.userData = { part, stance: {} }; if (part.model && "file" in part.model) await this.model(part.model.file); if (part.model && "own" in part.model) await this.model(part.model.own, true); this.stance(o); aimLamp(o, part, { rot: [0, 0, 0, 1] }, false); return o; }
   private model(file: string, own = false) {
     let p = this.models.get(file);
-    if (!p) { p = (own ? Promise.resolve().then(() => { const d = this.src.ownData(file); if (!d) throw new Error("fehlt"); return parseGlb(d); }) : new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; })).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
+    if (!p) { p = (own ? Promise.resolve().then(async () => { const d = await this.src.ownData(file); if (!d) throw new Error("fehlt"); return parseGlb(d); }) : new GLTFLoader().loadAsync(this.src.modelUrl(file)).then((g) => { g.scene.scale.setScalar(1000); return g.scene as Object3D; })).catch(() => { this.models.delete(file); return null; }); this.models.set(file, p); }
     return p;
   }
   private buildRoom() {

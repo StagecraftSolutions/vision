@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PROJECT, probe, session as session2, SUB } from "./probe.mjs";
+import { PROJECT, probe, session as session2, SET, SUB } from "./probe.mjs";
 import { manifest, service } from "./server.mjs";
 
 const SECRET = "ab".repeat(24);
@@ -111,4 +111,37 @@ test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Pr
   await call("prices");
   assert.equal((await call("material"))[1].material.lines[0].pricedQty, null);
   assert.equal((await fetch(`${p.vision}/assets/..%2f..%2fplugin/server.mjs`)).status, 404);
+});
+
+test("Räume der Location und Sets", async (t) => {
+  const p = await probe();
+  t.after(p.close);
+  const user = "00000000-0000-4000-8000-0000000000aa", all = { user, permissions: ["*"] };
+  const call = async (action, body = {}, claims = all) => {
+    const res = await fetch(`${p.vision}/ui/api/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: session2(claims), project: PROJECT, subproject: SUB, article: SET, ...body }) });
+    return [res.status, await res.json()];
+  };
+  const [, rooms] = await call("rooms");
+  assert.deepEqual(rooms.map((r) => [r.name, r.rev]), [["Saal", 1], ["Foyer", 0]]);
+  const room = rooms[0].id;
+  assert.equal((await call("room", { room }))[1].data.items.length, 2);
+  assert.equal((await call("room", { room: "../x" }))[0], 400);
+  const save = { room, baseRev: 1, data: { a: 1 } };
+  assert.equal((await call("room-save", save, { user, permissions: ["project.write"] }))[0], 403);
+  assert.equal((await call("room-save", save, { permissions: ["*"] }))[0], 400); // ohne gültige Kennung der Person
+  p.db.connected = false;
+  assert.match((await call("room-save", save))[1].error, /Verbundene Dienste/);
+  p.db.connected = true;
+  assert.deepEqual(await call("room-save", save), [200, { rev: 2 }]);
+  assert.equal((await call("room-save", save))[1].code, "plan_conflict");
+
+  const [, { set, write }] = await call("set");
+  assert.deepEqual([set.components[0].qty, write], [2, true]);
+  const fill = { baseRev: 0, data: { a: 1 }, contentRev: set.contentRev, components: [{ articleId: set.components[0].articleId, qty: 4 }], price: "recalc" };
+  assert.equal((await call("set-save", fill, { user, permissions: ["catalog.read"] }))[0], 403);
+  const [, after] = await call("set-save", fill);
+  assert.deepEqual([after.rev, after.components[0].qty, p.db.set.price], [1, 4, "recalc"]);
+  assert.equal((await call("set-save", { ...fill, baseRev: 1 }))[1].code, "content_conflict");
+  const page = await fetch(`${p.vision}/ui/set?id=${SET}`);
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors http:\/\/127/);
 });

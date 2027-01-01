@@ -47,7 +47,7 @@ Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Man
   ohne Angabe bleibt sie offen und gilt nie als in Ordnung. Der Wert ersetzt keinen Nachweis der Venue.
 - **Traversen der Venue:** setzen wie sonst, dann „Gehört zur Venue“ ankreuzen.
 - All das trägt das Zeichen `house` am Objekt (`src/core/house.ts`): Es rastet und rechnet mit, fehlt aber in Material, Gewicht und Stückliste.
-- Offen (#22), dafür fehlt ein Aufruf in StageCraft: Modell und Flugpunkte aus der Location in StageCraft laden.
+- Im Projekt von StageCraft kommen Maße, Modell und Flugpunkte auch aus der Location und lassen sich dort speichern: [stagecraft.md](stagecraft.md).
 
 ## Geprüfte CAD-Projekte (31.12.2026)
 - [CADCraft](https://github.com/storytold/cadcraft) (ArtCraft): 2D-Zeichnen in der Art von AutoCAD, 3D fast noch
@@ -95,6 +95,8 @@ Am Set im Equipment lässt sich Vision direkt öffnen, die Artikel des Sets sind
 Set aktualisiert, mit Rückfrage oder automatisch (einstellbar, #13). Zur Wahl steht: Preis neu berechnen, oder Preis
 halten und nur das Material anpassen.
 
+Gebaut ist das mit Rückfrage, Bedienung: [stagecraft.md](stagecraft.md).
+
 Alles davon geht auch ganz ohne StageCraft mit einem lokalen Ordner. Weil die Rack-Manufaktur in Vision aufgeht,
 müssen sich auch deren vorhandene Rack-Projektordner unverändert laden lassen (#21, #46).
 
@@ -105,8 +107,8 @@ müssen sich auch deren vorhandene Rack-Projektordner unverändert laden lassen 
   (`vision.<eigene-domain>`), mit Anmeldung am eigenen StageCraft wie bei anderen Plugins.
 
 Das ersetzt den früheren Vorschlag „kein StageCraft-Plugin“. Der Nachteil bleibt: Ein Plugin ist ein eigener Dienst,
-den man einrichten und aktuell halten muss. Offen ist, wie der Editor dabei aus StageCraft heraus im Vollbild öffnet
-und zurückschreibt.
+den man einrichten und aktuell halten muss. Der Editor steht als Reiter am Projekt und als
+Bereich am Artikel, „Vollbild“ öffnet ihn groß.
 
 ## Sets als wiederverwendbare Bausteine (31.12.2026)
 

@@ -18,9 +18,14 @@ export const manifest = {
   author: "StageCraft",
   homepage: "https://github.com/StagecraftSolutions/vision",
   api: "write",
-  permissions: ["project.read", "project.write", "project.confirm_with_shortage", "catalog.read"],
+  permissions: ["project.read", "project.write", "project.confirm_with_shortage", "catalog.read", "catalog.write"],
+  // Räume gehören zu den Kontakten. Darauf soll das Plugin selbst keinen Zugriff haben, nur im Namen der Person, die speichert
+  userAccess: { api: "write", permissions: ["contact.write"] },
   nav: [{ label: "Vision", url: "ui/", icon: "map", permission: "project.read" }],
-  slots: [{ slot: "project.tab", label: "Vision", url: "ui/project?id={id}", permission: "project.read" }],
+  slots: [
+    { slot: "project.tab", label: "Vision", url: "ui/project?id={id}", permission: "project.read" },
+    { slot: "article.panel", label: "Vision", url: "ui/set?id={id}", permission: "catalog.read" },
+  ],
 };
 
 // Aussehen: der aus StageCraft erzeugte Block LOOK aus der App, dazu deren Schriften
@@ -28,14 +33,15 @@ const look = () => /\/\* LOOK:START[\s\S]*?LOOK:END \*\//.exec(readFileSync(here
 const css = look() + readFileSync(here("./ui/style.css"), "utf8");
 const FONTS = fileURLToPath(here("../public/assets/fonts/"));
 
-const PAGES = { "/": "start.html", "/einrichten": "setup.html", "/ui/": "index.html" };
-const SCRIPTS = { "/ui/app.js": "app.js", "/setup.js": "setup.js" };
+const PAGES = { "/": "start.html", "/einrichten": "setup.html", "/ui/": "index.html", "/ui/set": "set.html" };
+const SCRIPTS = { "/ui/app.js": "app.js", "/ui/set.js": "set.js", "/setup.js": "setup.js" };
 
 // Der Planer selbst: derselbe Bau wie auf der allgemeinen Seite
 const DIST = fileURLToPath(here("../dist/"));
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".html": "text/html", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff": "font/woff", ".woff2": "font/woff2", ".glb": "model/gltf-binary", ".wasm": "application/wasm" };
 const LIBRARY = "https://library.stagecraft.solutions";
 
+const RIGHTS = { "project.read": "Projekte zu sehen", "project.write": "Projekte zu ändern", "contact.write": "Locations zu ändern", "catalog.read": "Equipment zu sehen", "catalog.write": "Equipment zu ändern" };
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 /** Fehler, den die Seite anzeigen oder auswerten darf */
 class Refused extends Error {
@@ -100,20 +106,22 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
    * Aufruf der StageCraft-API mit dem Token des Plugins und der Sitzung der Person. Mit dem zweiten Kopf lässt
    * StageCraft nur zu, was beide dürfen, und merkt sich die Person statt des Plugins.
    */
-  async function request(session, method, path, body) {
+  async function request(who, method, path, body) {
     let res;
+    const raw = Buffer.isBuffer(body);
     try {
-      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, "x-stagecraft-session": session, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
+      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, ...who, ...(body ? { "content-type": raw ? "model/gltf-binary" : "application/json" } : {}) }, ...(body ? { body: raw ? body : JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
     } catch {
       throw new Refused(502, { error: "StageCraft ist nicht erreichbar." });
     }
+    if (res.ok && res.headers.get("content-type")?.startsWith("model/")) return Buffer.from(await res.arrayBuffer());
     const data = await res.json().catch(() => null);
     if (res.ok) return data;
     const code = typeof data?.error === "string" ? data.error : "";
     if (res.status === 401 && code === "plugin_session_invalid") throw new Refused(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
     const text = {
       401: "StageCraft lehnt den API-Token ab. Die Verwaltung muss ihn unter /einrichten neu eintragen.",
-      403: code === "module_disabled" ? "Das Modul „Vision“ ist in StageCraft abgeschaltet." : "Dir oder dem Plugin fehlt in StageCraft ein Recht dafür. Die Verwaltung prüft Rollen und Plugins in den Einstellungen.",
+      403: code === "module_disabled" ? "Das Modul „Vision“ ist in StageCraft abgeschaltet." : code === "user_not_connected" ? "Räume speichert Vision in deinem Namen. Bitte verbinde es einmal in StageCraft unter Einstellungen, Mein Konto, Verbundene Dienste." : "Dir oder dem Plugin fehlt in StageCraft ein Recht dafür. Die Verwaltung prüft Rollen und Plugins in den Einstellungen.",
       404: "Das gibt es in StageCraft nicht, oder StageCraft ist noch zu alt für Vision.",
       409: "In StageCraft hat sich inzwischen etwas geändert.",
       413: "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien.",
@@ -138,11 +146,16 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
     return list;
   }
 
+  const uuid = (x) => {
+    if (!ID.test(x ?? "")) throw new Refused(400, { error: "Anfrage ungültig" });
+    return x;
+  };
+  const onBehalf = (claims) => ({ "x-stagecraft-user": uuid(claims.user) });
   /** Was die Seite darf. Es gelten die Rechte aus der Sitzung, der Token des Plugins allein reicht nicht */
   const actions = {
     project: { right: "project.read", id: "project", run: async (id, _, claims, api) => {
       const p = await api("GET", `/projects/${id}`);
-      return { name: p.name ?? "", write: can(claims, "project.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
+      return { name: p.name ?? "", write: can(claims, "project.write"), rooms: can(claims, "contact.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
     } },
     plan: { right: "project.read", id: "subproject", run: (id, _, claims, api) => api("GET", `/subprojects/${id}/vision-plan`) },
     save: { right: "project.write", id: "subproject", run: (id, b, claims, api) => api("PUT", `/subprojects/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data, ...(["warn", "auto"].includes(b.syncMode) ? { syncMode: b.syncMode } : {}) }) },
@@ -159,6 +172,25 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if (!may && e.body?.details?.canForce) e.body.details.canForce = false;
         throw e;
       }
+    } },
+    rooms: { right: "project.read", id: "subproject", run: (id, _, claims, api) => api("GET", `/subprojects/${id}/vision-rooms`) },
+    room: { right: "project.read", id: "subproject", run: (id, b, claims, api) => api("GET", `/subprojects/${id}/vision-rooms/${uuid(b.room)}`) },
+    model: { right: "project.read", id: "subproject", run: (id, b, claims, api) => api("GET", `/subprojects/${id}/vision-rooms/${uuid(b.room)}/model`) },
+    // Beide Aufrufe laufen im Namen der Person, StageCraft prüft ihre Zustimmung und ihre Rechte
+    "room-save": { right: "contact.write", id: "room", run: (id, b, claims) => request(onBehalf(claims), "PUT", `/rooms/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data }) },
+    "room-model": { right: "contact.write", id: "room", max: 12_000_000, run: (id, b, claims) => request(onBehalf(claims), "POST", `/rooms/${id}/model`, Buffer.from(String(b.model ?? ""), "base64")) },
+    set: { right: "catalog.read", id: "article", run: async (id, _, claims, api) => {
+      const [set, list] = await Promise.all([api("GET", `/articles/${id}/vision-set`), articles(api).catch(() => [])]);
+      return { set, known: list, write: can(claims, "catalog.write") };
+    } },
+    "set-save": { right: "catalog.write", id: "article", run: (id, b, claims, api) => api("PUT", `/articles/${id}/vision-set`, { baseRev: b.baseRev, data: b.data, ...(b.components ? { components: b.components, contentRev: b.contentRev, price: b.price === "recalc" ? "recalc" : "keep" } : {}) }) },
+    "set-new": { right: "catalog.write", id: "article", run: async (_, b, claims, api) => {
+      const a = await api("POST", "/articles", { code: String(b.code ?? "").trim(), name: String(b.name ?? "").trim(), kind: "set" }).catch((e) => {
+        throw e.status === 409 ? new Refused(409, { error: "Diese Artikelnummer gibt es in StageCraft schon.", code: "code" }) : e.status === 400 ? new Refused(400, { error: "Nummer und Name fehlen oder sind zu lang.", code: "code" }) : e;
+      });
+      const now = await api("GET", `/articles/${uuid(a.id)}/vision-set`);
+      await api("PUT", `/articles/${a.id}/vision-set`, { baseRev: now.rev, contentRev: now.contentRev, components: b.components, data: b.data });
+      return { id: a.id };
     } },
     prices: { right: "project.write", id: "subproject", run: (id, _, claims, api) => api("POST", `/subprojects/${id}/accept-prices`, {}) },
   };
@@ -226,7 +258,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if (path === "/stagecraft-plugin.json") return send(200, manifest);
         if (path === "/health") return send(200, { ok: true, configured: !!access, connected: state.connected });
         if (path === "/style.css") return send(200, css, "text/css; charset=utf-8");
-        if (PAGES[path]) return send(200, readFileSync(here(`./ui/${PAGES[path]}`)), "text/html; charset=utf-8", path === "/ui/");
+        if (PAGES[path]) return send(200, readFileSync(here(`./ui/${PAGES[path]}`)), "text/html; charset=utf-8", path.startsWith("/ui/"));
         if (SCRIPTS[path]) return send(200, readFileSync(here(`./ui/${SCRIPTS[path]}`)), "text/javascript; charset=utf-8");
         const font = /^\/assets\/fonts\/([\w.-]+\.(css|woff2))$/.exec(path);
         if (path === "/ui/project") {
@@ -251,14 +283,15 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         }
         const action = Object.hasOwn(actions, path.slice(8)) && path.startsWith("/ui/api/") ? actions[path.slice(8)] : null;
         if (action) {
-          const body = await json(2_100_000);
+          const body = await json(action.max ?? 2_100_000);
           const claims = verifySession(access?.secret, body.session);
           if (!claims) return send(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
           if (!state.context) await check();
           if (claims.org !== state.context?.organization?.id) return send(403, { error: "Dieses Vision ist mit einer anderen Organisation verbunden." });
-          if (!can(claims, action.right)) return send(403, { error: action.right === "project.write" ? "Dir fehlt in StageCraft das Recht, Projekte zu ändern." : "Dir fehlt in StageCraft das Recht, Projekte zu sehen." });
+          if (!can(claims, action.right)) return send(403, { error: `Dir fehlt in StageCraft das Recht, ${RIGHTS[action.right]}.` });
           if (!ID.test(body[action.id] ?? "")) return send(400, { error: "Anfrage ungültig" });
-          return send(200, await action.run(body[action.id], body, claims, (...a) => request(body.session, ...a)));
+          const out = await action.run(body[action.id], body, claims, (...a) => request({ "x-stagecraft-session": body.session }, ...a));
+          return send(200, out, Buffer.isBuffer(out) ? "model/gltf-binary" : undefined);
         }
         if (path === "/ui/api/status") {
           const claims = verifySession(access?.secret, (await json()).session);

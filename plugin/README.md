@@ -4,7 +4,8 @@ Ein kleiner Dienst, der Vision über die Plugin-Schnittstelle an das eigene Stag
 `docs/13-plugins.md`). Die allgemeine Vision-Seite (Port 8760, ohne Anmeldung) bleibt davon unberührt.
 
 Im Projekt erscheint der Reiter „Vision“ mit dem Planer, abgeglichen mit dem Material: [docs/stagecraft.md](../docs/stagecraft.md). Der Menüpunkt „Vision“
-zeigt, ob die Verbindung steht. Wer das Plugin schon eingerichtet hat, muss es in StageCraft „Aktualisieren“ und den neuen Rechten zustimmen.
+zeigt, ob die Verbindung steht. Am Artikel eines Sets öffnet der Bereich „Vision“ dessen Aufbau. Nötig ist StageCraft ab v0.4.0. Wer das Plugin schon eingerichtet hat, muss es in StageCraft „Aktualisieren“ und den neuen Rechten zustimmen. Wer Räume an der Location speichern will,
+verbindet Vision zusätzlich einmal für sich unter Einstellungen, Mein Konto, Verbundene Dienste.
 
 Ausprobieren ohne StageCraft, mit erfundenen Daten: `npm run build && node plugin/probe.mjs`, dann http://localhost:8762.
 

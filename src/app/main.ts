@@ -54,6 +54,7 @@ import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
 import { fromBase64, readModel, readShell } from "./own.ts";
 import { hosted, StageCraft } from "./stagecraft.ts";
+import { bringRoom } from "../core/location.ts";
 import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
@@ -86,7 +87,7 @@ const scope = () => ({ groups: plan.groups, focus: inGroup });
 /** Was ein Klick auf diese Teile auswählt */
 const grab = (ids: string[]) => { const l = whole(ids, activeItems(plan), scope()); return plan.level ? l : racked(l); };
 
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : null; } };
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : cloud?.model(key) ?? null; } };
 const viewer = new Viewer($("stage"), source, {
   open(id) { return cabling.on || openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { if (cabling.on) { cabling.clear(); show(); return; } plane = ""; sel = plan.level === "komponente" ? [] : grab(ids); show(); },
@@ -220,7 +221,7 @@ async function saveFile(force = false): Promise<boolean> {
 /** Plan des Unterprojekts in StageCraft offen */
 const inCloud = () => !!cloud && plan.id === cloud.id;
 async function saveCloud(force: boolean): Promise<boolean> {
-  if (!cloud!.write) { say("Dir fehlt in StageCraft das Recht, Projekte zu ändern"); return false; }
+  if (!cloud!.write) { say(`Dir fehlt in StageCraft das Recht, ${cloud!.set ? "Equipment" : "Projekte"} zu ändern`); return false; }
   if (conflict && !force) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return false; }
   saving = true;
   try {
@@ -241,9 +242,13 @@ async function openSub(sub: string) {
   savedText(); right(); viewer.fit(); void cloud!.refresh();
 }
 const cloud: StageCraft | null = hosted ? new StageCraft({
-  plan: () => plan, on: () => plan.id === cloud!.id, part: (id) => lib.parts.get(id), hidden: (id) => !!lib.entries.find((e) => e.id === id)?.folder.startsWith("kabel"),
+  torn: () => !!conflict, plan: () => plan, on: () => plan.id === cloud!.id, part: (id) => lib.parts.get(id), hidden: (id) => !!lib.entries.find((e) => e.id === id)?.folder.startsWith("kabel"),
   put: (part, article) => add([{ part, count: 1, article }]), save: () => void saveFile(), open: (sub) => void openSub(sub).catch((e) => fail("StageCraft", e)), redraw: () => { if (inCloud()) show(); }, say: (t) => say(t),
-  async fill(from) { try { const p = typeof from === "string" ? await fresh(from) : readPlan(await from.text()); if (p.level) throw new Error("Das ist eine Baugruppe oder Komponente, kein Plan."); openPlan({ ...p, id: plan.id, name: plan.name, stock: plan.stock }); last = ""; touch(); show(); viewer.fit(); } catch (e) { fail("Plan einsetzen", e); } },
+  build: (doc) => put(doc),
+  bring(place, doc) { let r!: Room; edit(() => { r = bringRoom(plan, place, doc); }); openRoom(r.id); say(`„${place.name}“ aus der Location übernommen`); },
+  housed(id, place, file) { const r = plan.rooms?.find((x) => x.id === id); if (!r) return; r.source = { kind: "venue", ref: place.id, rev: place.rev, ...(place.modelFileId ? { model: place.modelFileId } : {}) }; if (file && r.shell) r.shell.file = file; touch(); show(); },
+  async fill(from) { try { const p = typeof from === "string" ? await fresh(from) : readPlan(await from.text()); if (p.level === "komponente" || (p.level && !cloud!.set)) throw new Error("Das ist eine Baugruppe oder Komponente, kein Plan.");
+    openPlan({ ...(cloud!.set && !p.level ? { ...assembly(plan.name, plan.kind ?? "sonstiges", p, activeItems(p)).doc } : p), id: plan.id, name: plan.name, stock: plan.stock }); last = ""; touch(); show(); viewer.fit(); } catch (e) { fail("Plan einsetzen", e); } },
 }) : null;
 function savedText() {
   if (inCloud()) {
@@ -266,7 +271,7 @@ function step(from: string[], to: string[]) { if (dragged) commit(); const s = f
 function openPlan(p: Plan, inside = false, view?: View) { document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; } inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
-async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
+async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan).filter((d) => !d.id.startsWith("sc-")); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
 /** Öffnet den Editor über dem, was gerade offen ist */
 async function enter(doc: Plan, fresh = false, of?: string) {
   if (home.open) { openSolo(doc, fresh); return; }
@@ -276,6 +281,7 @@ async function enter(doc: Plan, fresh = false, of?: string) {
 function openSolo(doc: Plan, fresh = false) { home.close(); openPlan(doc); solo = !!doc.level; if (fresh) { last = ""; touch(); } current(plan.id); show(); }
 async function leave() {
   if (dragged) commit(); await save();
+  if (cloud?.set && !trail.length) { location.assign(`/ui/set?id=${encodeURIComponent(cloud.set)}`); return; }
   // „Fertig“ schließt die Arbeit ab: Ist ein Ordner verbunden, kommt der Stand auch in die Datei
   if (store.ready && !conflict && store.filed(plan.id).dirty && (await store.get(plan.id).catch(() => undefined))) await saveFile();
   if (conflict) { say("Bitte zuerst rechts wählen, welche Fassung gilt"); return; }
@@ -742,8 +748,8 @@ function drawLeft() {
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
   if (trail.length || plan.level) {
-    const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, !up && solo ? "Fertig, zur Startseite" : `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
-    const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : plan.kind === "rack" ? "Rack bearbeiten" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, trail.at(-1)?.of ? "„Fertig“ übernimmt die Änderung im Design und bringt dich an dieselbe Stelle zurück." : solo && !up ? `Steht danach unter „${plan.level === "komponente" ? "Komponenten" : "Baugruppen"}“ bereit und lässt sich in jedes Design einsetzen.` : "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
+    const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, !up && cloud?.set ? "Schließen" : !up && solo ? "Fertig, zur Startseite" : `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
+    const head = [back, h("h2", {}, plan.level === "komponente" ? "Komponente bearbeiten" : plan.kind === "rack" ? "Rack bearbeiten" : !up && cloud?.set ? "Aufbau des Sets" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, trail.at(-1)?.of ? "„Fertig“ übernimmt die Änderung im Design und bringt dich an dieselbe Stelle zurück." : !up && cloud?.set ? "Speichern legt den Aufbau am Set in StageCraft ab. Danach lässt er sich in Projekten als Ganzes setzen." : solo && !up ? `Steht danach unter „${plan.level === "komponente" ? "Komponenten" : "Baugruppen"}“ bereit und lässt sich in jedes Design einsetzen.` : "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
     if (flat.sheet && (plan.level === "komponente" || flatItem)) { const at = $("left").scrollTop; $("left").replaceChildren(...head, ...palette(flat).filter((c): c is Node => c instanceof Node)); $("left").scrollTop = at; return; }
     if (plan.level === "komponente") { $("left").replaceChildren(...head); return; }
     $("left").replaceChildren(...head, h("div", { className: "choice" }, h("label", {}, "Art", h("select", { id: "doc-kind", onchange: (e: Event) => { const k = (e.target as HTMLSelectElement).value as Kind; edit(() => { plan.kind = k; }); if (planner.live || isStage()) { planner.close(); setView(isStage() ? "oben" : "3d"); } } }, ...kinds(plan.kind ?? "sonstiges")))), ...partsList()); return;
@@ -764,9 +770,15 @@ function roomPanel(): HTMLElement[] {
   return [...(inRoom ? [] : [h("h2", {}, "Venue"), h("p", { className: "muted" }, "Die Gesamtfläche mit allen Räumen. Sie zählt nicht zum Material."), roomFields()]),
     h("h2", {}, "Räume"), h("p", { className: "muted" }, rooms.length ? "Anklicken oder im Bild doppelt auf den Boden klicken öffnet einen Raum. Was wo steht, ergibt sich aus der Lage." : "Noch keine Räume. Alles steht frei auf der Gesamtfläche."),
     ...rooms.map((r) => row(r.id, r.name)), ...(rooms.length ? [row(NONE, "Ohne Raum")] : []),
-    h("div", { className: "row" }, h("button", { id: "room-add", onclick: () => { let r!: Room; edit(() => { r = addRoom(plan, `Raum ${rooms.length + 1}`); }); openRoom(r.id); } }, "Raum anlegen")),
+    h("div", { className: "row" }, h("button", { id: "room-add", onclick: () => { let r!: Room; edit(() => { r = addRoom(plan, `Raum ${rooms.length + 1}`); }); openRoom(r.id); } }, "Raum anlegen")), ...offered(),
     ...(open ? roomForm(open) : []), ...houseForm(open)];
 }
+/** Räume der Location in StageCraft, die noch nicht im Plan sind oder dort neuer sind */
+function offered(): HTMLElement[] {
+  const l = inCloud() && !inRoom ? cloud!.offered() : []; if (!l.length) return [];
+  return [h("h2", {}, "Räume der Location"), ...l.map(({ p, old }) => h("button", { className: "part", "data-place": p.id, title: old ? "Maße, 3D-Modell und Flugpunkte kommen neu aus StageCraft, Geplantes bleibt" : "Mit Maßen, 3D-Modell und Flugpunkten aus StageCraft", onclick: () => void cloud!.takePlace(p.id) }, h("span", {}, p.name), h("small", {}, old ? "neuer Stand" : "einsetzen")))];
+}
+async function keepRoom(id: string) { const r = plan.rooms?.find((x) => x.id === id); if (!r) return; if (dragged) commit(); const wrong = await cloud!.keep(r); if (wrong) frame("Raum speichern", h("p", { className: "note" }, wrong)); else say("Raum an der Location gespeichert"); }
 /** Traglast für den nächsten Flugpunkt, 0 = offen */
 let pointKg = 0;
 /** Flugpunkte und 3D-Modell, die der Raum mitbringt */
@@ -790,6 +802,7 @@ function roomForm(r: Room): HTMLElement[] {
     ...(r.shell ? [] : [h("div", { className: "grid3" }, ...SIDES.map(([l, k]) => num(l, r[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { now()[k] = v * 1000; grow(plan); }); else show(); }, 0.5)))]),
     h("p", { className: "muted" }, "Lage der Raummitte, der Inhalt zieht mit um"),
     h("div", { className: "grid3" }, ...(["Rechts m", "Boden m", "Vorn m"] as const).map((l, k) => num(l, r.pos[k] / 1000, (v) => { const to = [...r.pos] as Vec3; to[k] = v * 1000; if (Math.abs(v) <= 500) edit(() => moveRoom(plan, now(), to)); else show(); }, 0.5))),
+    ...(inCloud() && r.source && cloud!.keeper ? [h("div", { className: "row" }, h("button", { id: "room-keep", title: "Maße, 3D-Modell, Flugpunkte und Traversen der Venue. Geplantes bleibt im Projekt", onclick: () => void keepRoom(r.id) }, "An der Location speichern"))] : []),
     h("div", { className: "row" }, h("button", { id: "room-del", title: "Der Inhalt bleibt stehen", onclick: () => { inRoom = ""; edit(() => { plan.rooms = plan.rooms!.filter((x) => x.id !== r.id); if (!plan.rooms.length) delete plan.rooms; }); viewer.fit(); } }, "Raum entfernen"))];
 }
 function partsList(): HTMLElement[] {
@@ -1185,7 +1198,7 @@ if (cloud) {
   document.body.classList.add("hosted");
   // Im Reiter von StageCraft ist wenig Platz. Das iPhone kann kein Vollbild, dort fehlt der Knopf
   if (document.fullscreenEnabled) {
-    const full = h("button", { id: "full", title: "Vision über den ganzen Bildschirm, Escape beendet", onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Vollbild geht in diesem Browser nicht")) }, "Vollbild");
+    const full = h("button", { id: "full", className: cloud?.set ? "main" : "", title: "Vision über den ganzen Bildschirm, Escape beendet", onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Vollbild geht in diesem Browser nicht")) }, "Vollbild");
     $("live").after(full); document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Vollbild beenden" : "Vollbild"; });
   }
   try { await store.init(); await reload(); await cloud.begin(); await openSub(cloud.sub); } catch (e) { openPlan(emptyPlan()); fail("StageCraft", e); }

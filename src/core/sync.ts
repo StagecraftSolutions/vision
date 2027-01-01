@@ -2,9 +2,18 @@
 import { activeItems, type Item, type Layer, type Part, type Plan, type Vec3 } from "./plan.ts";
 
 /** Antwort von `vision-material`, Maße in cm */
-export interface Article { id: string; code: string | null; name: string; kind: "item" | "set" | "case" | "rack"; libraryId: string | null; lengthCm: number | null; widthCm: number | null; heightCm: number | null; weightKg: number | null; stock: number | null; free: number | null }
+export interface Article { id: string; code: string | null; name: string; kind: "item" | "set" | "case" | "rack" | "consumable"; libraryId: string | null; lengthCm: number | null; widthCm: number | null; heightCm: number | null; weightKg: number | null; stock: number | null; free: number | null }
 export interface Line { id: string; parentLineId: string | null; groupId: string | null; name: string; qty: number; pricedQty: number | null; kind: string; articleId: string | null }
-export interface Material { start: string; end: string; groups: { id: string; name: string }[]; lines: Line[]; articles: Article[] }
+export interface Material { start: string; end: string; groups: { id: string; name: string }[]; lines: Line[]; articles: Article[]; /** Positionen mit offenem Preis, auch solche mit Menge 0 */ openPrices?: number }
+/** Antwort von `vision-set`: Aufbau und Inhalt eines Sets, Cases oder Racks */
+export interface Box { id: string; code: string | null; name: string; kind: "set" | "case" | "rack"; ownPrice: boolean; rev: number; data: unknown; contentRev: string; updatedBy: string | null; components: (Omit<Article, "id" | "stock" | "free"> & { articleId: string; qty: number })[] }
+/** Der Inhalt als Materialliste, damit derselbe Abgleich gilt */
+export const contentOf = (b: Box): Material => ({ start: "", end: "", groups: [], lines: b.components.map((c) => ({ id: c.articleId, parentLineId: null, groupId: null, name: c.name, qty: c.qty, pricedQty: null, kind: "rental", articleId: c.articleId })), articles: b.components.map(({ articleId, qty: _, ...c }) => ({ ...c, id: articleId, stock: null, free: null })) });
+/** Neuer Inhalt nach den Änderungen. Was Vision nicht setzen kann, bleibt darin */
+export function refilled(b: Box, changes: Change[]): { articleId: string; qty: number }[] {
+  const n = new Map(b.components.map((c) => [c.articleId, c.qty])); for (const c of changes) n.set((c.lineId ?? c.articleId)!, c.qty);
+  return [...n].filter(([, qty]) => qty > 0).map(([articleId, qty]) => ({ articleId, qty }));
+}
 /** Artikel aus dem Equipment, die mit der Library verknüpft sind. Darüber findet ein neues Teil seinen Artikel */
 export interface Known { id: string; name: string; libraryId: string }
 export interface Change { lineId?: string; articleId?: string; qty: number; group?: string }

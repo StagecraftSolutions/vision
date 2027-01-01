@@ -6,6 +6,8 @@ import { validStock, type Count } from "./sync.ts";
 import { validCounts, type Counts } from "./deckparts.ts";
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
+import { validListen, type Listen } from "./floor.ts";
+import { validAbout, validDocs, validRuns, type About, type Doc } from "./docmodel.ts";
 import { validGroups, validPaths, validPlanes, type Groups, type MirrorPlane, type Path } from "./groups.ts";
 import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
@@ -254,8 +256,13 @@ export interface Plan {
   counts?: Counts;
   /** Aus der Rack-Manufaktur übernommen */
   imported?: Imported;
-  /** Publikum für die Lautsprecherberechnung: Anfang und Ende in m ab dem Array, Ohrhöhe in m. Ohne Angabe schätzt Vision */
-  listen?: { from: number; to: number; ear: number };
+  /** Publikum für die Lautsprecherberechnung: Anfang und Ende in m ab dem Array, Ohrhöhe und Höhenverlauf des Bodens in m. Ohne Angabe schätzt Vision */
+  listen?: Listen;
+  /** Eigene Namen der Trassen, Schlüssel ist ein Teil der Trasse (src/core/runs.ts) */
+  runs?: Record<string, string>;
+  /** Angaben zum Projekt für Dokumente, und die Dokumente selbst (src/core/docs.ts) */
+  about?: About;
+  docs?: Doc[];
   /** Abgleich mit der Materialliste in StageCraft, je Artikel (src/core/sync.ts) */
   stock?: Record<string, Count>;
   mvr?: Mvr;
@@ -332,7 +339,10 @@ export function readPlan(text: string): Plan {
   if (p.groups !== undefined && !validGroups(p.groups)) throw new Error("Der Plan enthält unlesbare Gruppen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.imported !== undefined && ![p.imported?.app, p.imported?.id, p.imported?.updated, p.imported?.at].every((x) => typeof x === "string")) throw new Error("Der Plan enthält eine unlesbare Herkunft.");
-  if (p.listen !== undefined && !([p.listen?.from, p.listen?.to, p.listen?.ear].every((x) => Number.isFinite(x) && x >= 0) && p.listen.to > p.listen.from)) throw new Error("Der Plan enthält eine unlesbare Publikumsfläche.");
+  if (p.runs !== undefined && !validRuns(p.runs)) throw new Error("Der Plan enthält unlesbare Namen von Trassen.");
+  if (p.about !== undefined && !validAbout(p.about)) throw new Error("Der Plan enthält unlesbare Projektangaben.");
+  if (p.docs !== undefined && !validDocs(p.docs)) throw new Error("Der Plan enthält ein unlesbares Dokument.");
+  if (p.listen !== undefined && !validListen(p.listen)) throw new Error("Der Plan enthält eine unlesbare Publikumsfläche.");
   if (p.notes && !(Array.isArray(p.notes) && p.notes.every((n) => typeof n === "string"))) throw new Error("Der Plan enthält unlesbare Hinweise.");
   return p;
 }

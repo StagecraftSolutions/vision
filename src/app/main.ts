@@ -68,7 +68,8 @@ import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effe
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
 import { choice, closePanel, fillBar, gap, panel, press, row, tool, watchBar } from "./bar.ts";
-import { address, PatchView } from "./patchview.ts";
+import { address } from "../core/patchgroups.ts";
+import { PlansView } from "./plans.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Home } from "./landing.ts";
 import { BASE, known, RACKS, sample, STARTS } from "../core/starts.ts";
@@ -166,12 +167,13 @@ function sheetNow(): Sheet | null {
 let onPlate = "";
 function setFace(id: string, face: Face) { edit(() => { const i = plan.items.find((x) => x.id === id)!; if (face.strip || face.plugs?.some(Boolean) || face.rows?.some((r) => r.length)) i.face = face; else delete i.face; }); }
 /** Eigene Ansicht für ein Line-Array. Sie liegt über dem Raum, darunter bleibt alles stehen, wie es war */
-const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, safe: () => guarded, unlock: () => setGuard(false), dialog: (t, ...kids) => frame(t, ...kids), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
+const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, safe: () => guarded, unlock: () => setGuard(false), dialog: (t, ...kids) => frame(t, ...kids), scan: (from, ahead, us) => viewer.slice(from, ahead, us), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); endTrace(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
-/** Patchliste statt der 3D-Ansicht, nur im Design */
+/** Patch und Dokumente statt der 3D-Ansicht, nur im Design */
 let patchOn = false;
-const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, save: (name, text) => saveAs(name, text, "text/csv"), dialog: (t, ...kids) => frame(t, ...kids) });
-function openPatch() { endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
+const sheets = new PlansView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, guarded: () => guarded, refused, dialog: (t, ...kids) => frame(t, ...kids), close: () => dialog.close(), paper: (n) => viewer.paper(n), loading: () => viewer.loading, bar: () => bar() }, () => { show(); bar(); }, saveAs);
+viewer.complete = () => { if (patchOn && sheets.page === "docs") sheets.show(true); };
+function openPatch(page?: "patch" | "docs") { if (page) sheets.page = page; endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */
 const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit(f) { edit(f); bar(); }, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; }, whole: () => isStage(),
   marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub, ...viewer.handles }), pull: pullGrip, pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: arrangeSign });
@@ -196,7 +198,7 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, planes: plan.planes, paths: plan.paths, groups: plan.groups, listen: plan.listen, buy: plan.buy, counts: plan.counts, lift: plan.lift, mvr: plan.mvr });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, planes: plan.planes, paths: plan.paths, groups: plan.groups, listen: plan.listen, buy: plan.buy, counts: plan.counts, lift: plan.lift, mvr: plan.mvr, runs: plan.runs, about: plan.about, docs: plan.docs });
 let timer = 0, last = "";
 /** Am Handy öffnet jeder Plan gesperrt: ansehen, auswählen und messen geht, ändern erst nach „Entsperren“. `free` lässt Gewolltes trotzdem durch */
 let guarded = false, free = false, peek = "";
@@ -240,7 +242,7 @@ async function saveFile(force = false): Promise<boolean> { if (peek) return fals
   saving = true;
   try {
     (document.activeElement as HTMLElement | null)?.blur?.(); if (dragged) commit(); await save();
-    if (store.dir && !store.ready && !(await store.connect(true))) { say(`Der Ordner „${store.dir.name}“ ist nicht verbunden. Unter „Pläne“ lässt er sich verbinden oder trennen`); return false; }
+    if (store.dir && !store.ready && !(await store.connect(true))) { say(`Der Ordner „${store.dir.name}“ ist nicht verbunden. Unter „Dateien“ lässt er sich verbinden oder trennen`); return false; }
     const now = state(), mine = plan; if (store.filed(plan.id).example) plan.updated = new Date().toISOString();
     const p = structuredClone(slim(plan));
     if (store.ready) await store.write(p, force); else await store.export(p, force);
@@ -250,7 +252,7 @@ async function saveFile(force = false): Promise<boolean> { if (peek) return fals
     notice.ask([]); say(store.filed(p.id).how === "download" ? "Als Datei gesichert" : "Gespeichert"); return true;
   } catch (e) {
     if ((e as Error).name === "AbortError") return false;   // Auswahl oder Teilen abgebrochen: Entwurf bleibt
-    if (e instanceof Conflict) conflict = e.theirs; else storageError = `Die Datei ließ sich nicht schreiben. ${store.dir ? "Bitte den Ordner unter „Pläne“ neu verbinden." : "Bitte noch einmal versuchen."} ${storageError ? "" : "Die Änderungen liegen weiter im Browser."}`;
+    if (e instanceof Conflict) conflict = e.theirs; else storageError = `Die Datei ließ sich nicht schreiben. ${store.dir ? "Bitte den Ordner unter „Dateien“ neu verbinden." : "Bitte noch einmal versuchen."} ${storageError ? "" : "Die Änderungen liegen weiter im Browser."}`;
     say("Nicht gespeichert, siehe Hinweis"); return false;
   } finally { saving = false; savedText(); right(); }
 }
@@ -304,9 +306,9 @@ function drag(f: () => void) { if (refused()) return; dragged ||= state(); f(); 
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
 function settled(before: string) { if (plan.twins || plan.paths) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (refused()) return; endTrace(); if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.paths; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (refused()) return; endTrace(); if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.paths; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; delete plan.runs; delete plan.about; delete plan.docs; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) guard(phone() && p.items.length > 0); document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) guard(phone() && p.items.length > 0); document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (other) { sheets.docs.leave(); sheets.page = "docs"; } if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan).filter((d) => !d.id.startsWith("sc-")); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -798,7 +800,7 @@ function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
     ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
-    ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Nummern, Modi und DMX-Adressen aller Lampen", onclick: openPatch }, "Patch")]));
+    ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Patch, Baupläne und Dokumente als PDF", onclick: () => openPatch() }, "Pläne")]));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); sign("live", "licht", on ? "Live-Ansicht beenden" : "Live-Ansicht");
 }
 let before: View = "3d";
@@ -1003,7 +1005,7 @@ function right() {
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), together && h("button", { id: "group-enter", title: "Auch per Doppelklick", onclick: () => enterGroup(full!) }, "Gruppe öffnen"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), groupsOf(items).length > 0 && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), arranging.can(items) && h("button", { id: "arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: arrangeTool }, "Anordnen"), inCloud() && cloud!.canShelve(items) && h("button", { id: "shelve", title: "Nimmt es aus dem Plan, in der Materialliste bleibt es", onclick: () => { const ids = items.map((i) => i.id); edit(() => { cloud!.shelve(ids); sel = []; }); } }, "Zurücklegen"), !items.every((i) => i.locked) && h("button", { title: inCloud() ? "Entf: senkt auch die Menge in der Materialliste" : "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
-    if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
+    if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: () => openPatch("patch") }, "Patch")));
     out.push(...effectPanel(ctx, false), ...lampPanel(ctx), gdtfButton());
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
@@ -1053,7 +1055,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#patch :is(input, select)")) e.disabled = true;
+  mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); sheets.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#plan-sheets [data-lock]")) e.disabled = true;
   { const l = !arranged.hidden && !trace ? arranging.panel(chosen()) : []; if (!l.length) arranged.hidden = true; arranged.replaceChildren(...l.filter((x): x is Node => x instanceof Node)); arranged.style.bottom = `${$("bar").offsetHeight + 16}px`; }
   { const now = phone() && !planner.on ? `${arranging.can(chosen())}|${JSON.stringify(plan.twins?.[arranging.of(chosen())] ?? "")}` : ""; if (now !== barFor) { barFor = now; bar(); } }
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
@@ -1067,7 +1069,7 @@ function bar() {
   if (trace) { const t = trace; return fillBar([t.kind === "path" && choice("Nächstes Stück", [{ value: "gerade", text: "Gerade", icon: "pfad" }, { value: "bogen", text: "Bogen", icon: "bogen" }, { value: "rund", text: "Kurve", icon: "kurve" }] as { value: Piece; text: string; icon: string }[], t.piece, (v) => { t.piece = v; viewer.trace(t); planner.trace(t); }), t.kind === "path" && tool("zurueck", "Letzten Punkt löschen", { id: "trace-back", disabled: !t.pts.length, onclick: () => t.back() }), fitNow(), gap(),
     h("button", { id: "trace-stop", title: "Escape", onclick: endTrace }, "Abbrechen"), t.kind === "path" && h("button", { className: "main", id: "trace-done", disabled: !t.ready, title: "Enter", onclick: () => t.finish() }, "Fertig")]); }
   if (planner.on) return fillBar(guarded ? [lockTool(), gap(), ...planner.bar().slice(-2)] : planner.bar());
-  if (patchOn) return fillBar([lockTool(), ...(guarded ? [] : patch.bar()), dmxButton()]);
+  if (patchOn) return fillBar([lockTool(), ...sheets.bar(), sheets.page === "patch" && dmxButton()]);
   if (flatNow() && flat.sheet) return fillBar([lockTool(), ...flatBar(flat)]);
   if (viewer.view === "live") { const fire = fireBar(ctx), line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), dmxButton()]); }
   if (viewer.measuring) return fillBar([
@@ -1147,7 +1149,7 @@ async function template(key: string, loaded?: Plan) {
   const p = loaded ?? await fresh(key); if (dragged) commit(); await save();
   exampleDate = p.updated; store.example(p, key); openPlan(p); renewExample(); await offerDraft(key, p);
 }
-/** Fragt, was mit früheren, nicht gespeicherten Änderungen an diesem Beispiel geschehen soll. Ohne Antwort bleiben sie unter „Pläne“ */
+/** Fragt, was mit früheren, nicht gespeicherten Änderungen an diesem Beispiel geschehen soll. Ohne Antwort bleiben sie unter „Dateien“ */
 async function offerDraft(key: string, now: Plan) {
   const r = (await store.all().catch((): Rec[] => [])).find((x) => x.example === key && x.id !== now.id && !plain(x.plan, now)); if (!r) return;
   const when = new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" });
@@ -1249,7 +1251,7 @@ async function plans(message = "") {
     h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all()).find((x) => !x.example)?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen"));
   const mvr = h("input", { type: "file", accept: ".mvr", hidden: true, id: "mvr-file", onchange: () => { const f = mvr.files?.[0]; if (f) void openMvr(f, mvrCtx()); } });
   const own = all.filter((r) => !r.example), drafts = all.filter((r) => r.example);
-  frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
+  frame("Dateien", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     own.length ? h("ul", {}, ...own.map(row)) : h("p", { className: "muted" }, "Noch kein eigener Plan. Ein geändertes Beispiel wird mit „Speichern“ zu einem."),
     drafts.length ? h("h2", {}, "Nicht gespeicherte Änderungen an Beispielen") : null, drafts.length ? h("ul", {}, ...drafts.map(row)) : null,
     h("h2", {}, "Beispiele"), h("p", { className: "muted" }, "Öffnen immer im aktuellen Stand, mit den Daten der Library."), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t))),

@@ -2,6 +2,7 @@
 // Beschreibung: docs/line-array.md
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { axesOf, link, setAxis, swing } from "./axes.ts";
+import { slopes, strike, type Listen } from "./floor.ts";
 import { controls, limit, setValue, under, valueOf, type Control } from "./joints.ts";
 import { extent, newId, type Item, type Joint, type Part, type Vec3 } from "./plan.ts";
 import { attach, mates, moved, worldDocks, type Mate, type Pose } from "./snap.ts";
@@ -125,14 +126,14 @@ export function sideOf(set: Item[], parts: Parts, to: Setup): Side {
     two: { front: near(kg * (1 - rear)), rear: near(kg * rear) }, ...(curve ? { limit: curve.find(([x]) => shown <= x + 0.01)?.[1] ?? 0 } : fp.loadKg ? { limit: fp.loadKg } : {}), ...(pair ? { twoLimit: pair } : {}) };
 }
 
-/** Wo die Achse jedes Elements auf Ohrhöhe trifft, in m ab dem Array. null: zielt nicht dorthin */
-export const hits = (s: Side, ear: number) => s.lines.map((l) => (Math.sin(l.dir) < -1e-4 && l.y > ear ? l.u + (l.y - ear) / Math.tan(-l.dir) : null));
+/** Wo die Achse jedes Elements auf Ohrhöhe über dem Boden trifft, in m ab dem Array. null: zielt nicht dorthin */
+export const hits = (s: Side, listen: Listen) => s.lines.map((l) => strike(listen, l.u, l.y, l.dir));
 
 export interface Guide { parts: { name: string; count: number }[]; rows: { no: number; name: string; pin: number; angle: number; distance: string; compensation?: string }[]; coupling?: string; steps: string[]; checks: string[] }
 const deg = (x: number) => `${x.toLocaleString("de").replace("-", "−")}°`, m = (x: number) => `${x.toLocaleString("de", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`, kilo = (x: number) => `${x.toLocaleString("de", { maximumFractionDigits: 1 })} kg`;
 /** Aufbauanleitung für ein geflogenes Array. Ablauf nach Handbuch VIO L208, in eigenen Worten */
-export function guide(s: Side, frame: Part, to: Setup, listen: { from: number; to: number; ear: number }, hooks: number): Guide {
-  const n = s.elements.length, aim = hits(s, listen.ear), snd: Sound | undefined = s.elements[0].part.sound, count = new Map<string, number>([[frame.name, 1]]); for (const e of s.elements) count.set(e.part.name, (count.get(e.part.name) ?? 0) + 1);
+export function guide(s: Side, frame: Part, to: Setup, listen: Listen, hooks: number): Guide {
+  const n = s.elements.length, aim = hits(s, listen), snd: Sound | undefined = s.elements[0].part.sound, count = new Map<string, number>([[frame.name, 1]]); for (const e of s.elements) count.set(e.part.name, (count.get(e.part.name) ?? 0) + 1);
   const blocks: [number, number][] = []; for (let i = 1; i <= n; i += 4) blocks.push([i, Math.min(n, i + 3)]);
   const two = hooks > 1, name = (a: number, b: number) => a === b ? `Element ${a}` : `Element ${a} bis ${b}`, hookAt = s.frame.holes[to.hole - 1][1];
   return {
@@ -149,7 +150,7 @@ export function guide(s: Side, frame: Part, to: Setup, listen: { from: number; t
       `Auf Höhe fahren: Aufhängung am Flugrahmen ${m(hookAt)}, Unterkante ${m(s.low)} über dem Boden.`,
       `Zweite Sicherung anbringen und das Array gegen Verdrehen und Wind sichern.`,
     ],
-    checks: [`Gewicht ${s.open ? "mindestens " : ""}${kilo(s.kg)}${s.open ? `, ${s.open} Teile ohne Gewichtsangabe` : ""}, ohne Aufhängung, Kabel und Sicherung.`,
+    checks: [...slopes(listen).slice(0, 4).map((x) => `Boden von ${m(x.from)} bis ${m(x.to)}: ${deg(Math.round(x.deg * 10) / 10)}, ${x.rise > 0 ? "steigt" : "fällt"} um ${m(Math.abs(x.rise))}.`), `Gewicht ${s.open ? "mindestens " : ""}${kilo(s.kg)}${s.open ? `, ${s.open} Teile ohne Gewichtsangabe` : ""}, ohne Aufhängung, Kabel und Sicherung.`,
       ...(two ? (s.twoLimit ? [`An zwei Aufhängungen trägt der Rahmen laut Hersteller bis ${kilo(s.twoLimit)}.`] : []) : s.limit ? [`In Loch ${to.hole} trägt der Rahmen laut Hersteller bis ${kilo(s.limit)}.`] : [])],
   };
 }

@@ -123,7 +123,8 @@ Im Design führen „Als Bühne bearbeiten“ rechts oder ein Rechtsklick dorthi
 ## Ersetzen
 - „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).
 
-## Patch
-- Der Reiter „Patch“ zeigt alle Lampen als Tabelle über die ganze Fläche ([patch.md](patch.md)).
+## Pläne
+- Der Reiter „Pläne“ füllt die ganze Fläche. „Dokumente“ macht Bühnenbaupläne, Ansichten, Patchpläne und Line-Array-Blätter als PDF ([plaene.md](plaene.md)), „Patch“ zeigt ein Gerät pro Zeile ([patch.md](patch.md)).
+- Gespeicherte Pläne und Beispiele stehen in der Kopfzeile unter „Dateien“.
 
 Code: `src/app/gizmo.ts` (Griffe), `src/app/viewer.ts` (Ziehen), `src/core/build.ts` (Zusammenhalt), `src/core/points.ts` (Punkte), `src/core/measure.ts` (Messen).

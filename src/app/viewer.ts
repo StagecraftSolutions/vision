@@ -1,10 +1,13 @@
 // Zeichenfläche: 3D und drei orthografische Ansichten, Auswählen und Ziehen.
-import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type Camera, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SpotLight, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import type { Need } from "../core/docs.ts";
+import type { Pic } from "../core/paper.ts";
+import { slicer } from "../core/floor.ts";
 import { settleShell, type Shell } from "../core/house.ts";
 import type { Room } from "../core/rooms.ts";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
@@ -287,6 +290,32 @@ export class Viewer {
     try { this.renderer.setPixelRatio(1); this.renderer.setSize(width, Math.round((width * H) / W), false); this.renderer.render(this.scene, cam); return this.renderer.domElement.toDataURL(`image/${as}`, 0.9); }
     finally { this.scene.background = back; for (const g of [this.room, this.planes, this.marks, this.gizmo, this.rings]) g.visible = g.userData.was; this.renderer.setPixelRatio(ratio); this.resize(); }
   }
+  /** Bild für ein Dokument: nur die genannten Teile auf weißem Grund, flach im Ausschnitt `frame` (mm, rechts und oben) oder räumlich von schräg vorn */
+  paper(n: Need): Pic | null {
+    const on = new Set(n.ids), was = new Map<Object3D, boolean>(), off = [this.room, this.planes, this.marks, this.gizmo, this.rings, this.glows, this.guide, this.alerts], back = this.scene.background, ratio = this.renderer.getPixelRatio(), all = new Box3(), one = new Box3(), at = new Map(this.plan.items.map((i) => [i.id, i]));
+    const most = Math.min(4096, this.renderer.capabilities.maxTextureSize), w = Math.max(16, Math.min(most, n.px)), high = Math.max(16, Math.min(most, Math.round(w / n.ratio))); let cam: Camera;
+    for (const [id, o] of this.objs) if (on.has(id) && at.has(id)) all.union(one.setFromPoints(corners(this.plan.parts[at.get(id)!.part])).applyMatrix4(o.matrixWorld)); if (all.isEmpty()) return null; const c = all.getCenter(new Vector3());
+    if (n.side === "3d") {
+      const p = new PerspectiveCamera(28, n.ratio, 50, FAR * 4), dir = new Vector3(-0.42, 0.3, 1).normalize(), tan = Math.tan(14 * Math.PI / 180); p.position.copy(c).addScaledVector(dir, 1000); p.lookAt(c); p.updateMatrixWorld();
+      // Nächster Abstand, bei dem alle Ecken im Bild sind
+      const inv = new Quaternion().copy(p.quaternion).invert(); let far = 0; for (let k = 0; k < 8; k++) { const v = new Vector3(k & 1 ? all.max.x : all.min.x, k & 2 ? all.max.y : all.min.y, k & 4 ? all.max.z : all.min.z).sub(c).applyQuaternion(inv); far = Math.max(far, v.z + Math.abs(v.y) / tan, v.z + Math.abs(v.x) / tan / n.ratio); }
+      p.position.copy(c).addScaledVector(dir, far * 1.03); cam = p;
+    } else {
+      const d = DIR[n.side], look = new Vector3(...d.look), { x0, x1, y0, y1 } = n.frame, W = (x1 - x0) / 2, H = (y1 - y0) / 2, u = (x0 + x1) / 2, v = (y0 + y1) / 2, o = new OrthographicCamera(-W, W, H, -H, 10, FAR * 2); o.up.set(...d.up);
+      const mid = n.side === "oben" ? new Vector3(u, c.y, -v) : n.side === "seite" ? new Vector3(c.x, v, -u) : n.side === "hinten" ? new Vector3(-u, v, c.z) : new Vector3(u, v, c.z); o.position.copy(mid).addScaledVector(look, -FAR); o.lookAt(mid); cam = o;
+    }
+    // Scheinwerferlicht färbt sonst Geländer und Podeste im gedruckten Plan. Nur gedimmt, denn andere Lichtzahlen übersetzen alle Shader neu
+    const beams: [SpotLight, number][] = []; this.scene.traverse((o) => { if (o instanceof SpotLight) { beams.push([o, o.intensity]); o.intensity = 0; } });
+    for (const g of off) { was.set(g, g.visible); g.visible = false; } for (const [id, o] of this.objs) { was.set(o, o.visible); o.visible = on.has(id); }
+    try { this.scene.background = new Color(0xffffff); this.renderer.setPixelRatio(1); this.renderer.setSize(w, high, false); this.renderer.render(this.scene, cam); return { data: this.renderer.domElement.toDataURL("image/jpeg", 0.88), w, h: high }; }
+    finally { this.scene.background = back; for (const [o, v] of was) o.visible = v; for (const [l, v] of beams) l.intensity = v; this.renderer.setPixelRatio(ratio); this.resize(); }
+  }
+  /** Flächen des Raummodells entlang einer Linie ab `from`, für den Boden im Publikum */
+  slice(from: Vector3, ahead: Vector3, us: number[]): { u: number; ys: number[] }[] | null {
+    const s = slicer(from, ahead, us), v = new Vector3(); let any = false; this.room.updateMatrixWorld(true);
+    for (const g of this.room.children) if (g.userData.shell) g.traverse((m) => { if (!(m instanceof Mesh)) return; const p = m.geometry.getAttribute("position"), ix = m.geometry.index, n = ix ? ix.count : p.count, out = new Float32Array(n * 3); for (let i = 0; i < n; i++) v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld).toArray(out, i * 3); any = true; s.add(out); });
+    return any ? s.cols : null;
+  }
   /** Zurück an eine gemerkte Stelle */
   go(s: Spot) {
     this.setView(s.view, false); this.persp.position.copy(s.pos); this.c3.target.copy(s.target); if (this.deep) this.c3.update();
@@ -417,7 +446,9 @@ export class Viewer {
   }
   /** Ein Modell ist da. Viele auf einmal werden zusammen beim nächsten Bild nachgezogen */
   private arrived(o: Group) { o.updateMatrixWorld(true); this.stale = true; if (this.view === "live") this.refresh(); else this.draw(); }
-  private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); }); }
+  private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); if (!this.pending.size) this.complete?.(); }); }
+  /** Alle Modelle sind da */
+  complete?: () => void; get loading() { return this.pending.size > 0; }
   private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); this.style(); this.draw(); }
   private walls = "";
   private active() { const l = activeItems(this.plan); return this.inside ? l.filter((i) => this.inside!.ids.has(i.id)) : l; }

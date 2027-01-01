@@ -35,8 +35,8 @@ export function dxf(m: Blende, texts: Cut[], only = false): string {
 
 // ---------- PDF ----------
 /** Zeichen der Kodierung WinAnsi, die in Latin-1 fehlen */
-const WIN: Record<string, number> = { "€": 128, "‚": 130, "„": 132, "…": 133, "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "—": 151, "™": 153 };
-const latin = (s: string) => [...s].map((c) => { const k = WIN[c] ?? c.codePointAt(0)!; return k < 32 ? " " : k < 256 ? String.fromCharCode(k) : "?"; }).join("");
+const WIN: Record<string, number> = { "€": 128, "‚": 130, "„": 132, "…": 133, "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "−": 150, "—": 151, "™": 153 };
+export const latin = (s: string) => [...s].map((c) => { const k = WIN[c] ?? c.codePointAt(0)!; return k < 32 ? " " : k < 256 ? String.fromCharCode(k) : "?"; }).join("");
 const PT = 72 / 25.4, de = (v: number) => (Math.round(v * 100) / 100).toLocaleString("de"), cutText = (q: { t: string; d?: number; w?: number; h?: number }) => (q.t === "r" ? `${de(q.w!)} × ${de(q.h!)}` : `Ø ${de(q.d!)}`);
 /** Bohrschablone als eine Seite in Originalgröße, mit Kontrollmaß und Maßliste. Liefert die Bytes als Zeichenkette (Latin-1) */
 export function drillPdf(m: Blende, title: string, texts: Cut[]): string {

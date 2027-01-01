@@ -1,6 +1,6 @@
 # Vorlagen
 
-Unter „Pläne“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
+Unter „Dateien“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
 Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass eine Traverse mit Lampen auf zwei Gabelliften und eine Bühne mit [Flammen, CO₂ und Nebel](effekte.md).
 Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 

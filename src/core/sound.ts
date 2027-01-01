@@ -1,4 +1,5 @@
 // Vereinfachte Lautsprecherberechnung aus Datenblattwerten: Freifeld, keine Reflexionen, keine Messdaten. Beschreibung: docs/line-array.md
+import { earAt, type Listen } from "./floor.ts";
 
 /** Abstrahlung eines Lautsprechers laut Hersteller (Library, Feld `sound`) */
 export interface Sound {
@@ -55,8 +56,8 @@ export const band = (lines: Line[], f: number, u: number, y: number) => TIMES.re
 export const dB = (e: number) => 10 * Math.log10(Math.max(e, 1e-12));
 
 /** Lautester Platz im Publikum je Band. Darauf beziehen sich alle Farben */
-export function loudest(lines: Line[], f: number, from: number, to: number, ear: number, steps = 60): number {
-  let m = 0; for (let i = 0; i <= steps; i++) m = Math.max(m, band(lines, f, from + (to - from) * i / steps, ear)); return m;
+export function loudest(lines: Line[], f: number, l: Listen, steps = 60): number {
+  let m = 0; for (let i = 0; i <= steps; i++) { const u = l.from + (l.to - l.from) * i / steps; m = Math.max(m, band(lines, f, u, earAt(l, u))); } return m;
 }
 /** Richtwert für den Spitzenpegel an einem Platz: höchster Pegel des Elements, gemittelt über die Bänder um 1 bis 4 kHz */
 export const peak = (lines: Line[], max: number, u: number, y: number) => max + dB([1000, 1250, 1600, 2000, 2500, 3150, 4000].reduce((s, f) => s + band(lines, f, u, y), 0) / 7);

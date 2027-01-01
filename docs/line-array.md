@@ -31,6 +31,12 @@ Quelle sind nur Datenblattwerte, Feld `sound` am Artikel der Library. GLL-Dateie
 
 Nicht enthalten: Reflexionen, Abschattung, Subwoofer, Entzerrung und Presets, echte Richtdaten. Für den Aufbau gilt der dBTechnologies Composer.
 
+## Boden im Publikum
+- `plan.listen.floor` ist eine Liste aus Entfernung und Höhe in Metern, gemessen ab dem Array. Dazwischen steigt der Boden gleichmäßig (`src/core/floor.ts`). Ohne Angabe ist er eben.
+- Die Ohrhöhe folgt dem Boden. Achsentreffer, Karten, Pegel und Aufbauanleitung rechnen mit der Schräge.
+- „Aus 3D-Modell lesen“ schneidet das Raummodell (GLB oder OBJ, auch ein Scan) in der Achse des Arrays, folgt von dort der Bodenfläche und vereinfacht sie auf wenige Punkte. Decken, Wände und Tische darüber zählen nicht. Löcher und Stufen bitte mit dem Raum vergleichen. Geprüft nur mit einem nachgebauten Modell, nicht mit einem echten Scan.
+- Gerechnet wird nur der Schnitt in der Mitte, eine seitliche Neigung fehlt.
+
 ## Aufbauanleitung
 
 Sie entsteht aus der Einstellung: Teile, Loch, Winkel, Schalterstellungen, Zeichnung und Ablauf in Blöcken zu vier Elementen. Druck oder PDF über den Browser. Sie ist eine Planungshilfe und kein Nachweis der Standsicherheit.

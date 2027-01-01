@@ -135,7 +135,7 @@ Stand 31.12.2026, verglichen mit der Funktionsliste in der README der Rack-Manuf
 ## Projekte der Rack-Manufaktur laden
 
 Links „Baugruppen“, „Aus der Rack-Manufaktur“: Projektordner oder Dateien wählen, auch das Paket „Alle Projekte“. Vision liest
-nur und schreibt nichts in den Ordner. „Pläne“, „Datei öffnen“ erkennt Rack-Projekte ebenfalls.
+nur und schreibt nichts in den Ordner. „Dateien“, „Datei öffnen“ erkennt Rack-Projekte ebenfalls.
 
 - **Ergebnis:** Jedes Projekt wird eine Baugruppe der Art „Rack“ mit Gehäuse, hinterer Schiene, Einbauten vorn und hinten und
   Geräten auf Wannen samt Abstand, Drehung und Stapel. Alle Fassungen des Dateiformats (1 bis 6) sind lesbar.

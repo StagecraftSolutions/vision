@@ -67,6 +67,10 @@ const ICON: Record<string, string> = {
   zeiger: '<path d="M6 3.5 18.5 12l-5.7 1.2L9.8 19z"/>',
   kamera: '<path d="M4.5 7.5H8L9.5 5h5L16 7.5h3.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="13" r="3.5"/>',
   publikum: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  stift: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5"/>',
+  blatt: '<path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M9 12.5h6M9 16h6"/>',
+  hoch: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  runter: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   pult: '<path d="M6 4v16M12 4v16M18 4v16M4 15h4M10 8h4M16 13h4"/>',
 };
 export function icon(k: string, size = 17, stroke = 1.8): Element {

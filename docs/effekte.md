@@ -1,7 +1,7 @@
 # Flammen, CO₂ und Nebel
 
 Effektgeräte stehen in der Teileauswahl unter Licht, Effekte: Flammenwerfer, CO₂-Jet (stehend und hängend) und Nebelkanone. Zum Ausprobieren
-gibt es unter „Pläne“ die Vorlage „Flammen, CO₂ und Nebel“. Im Plan zeigt ein schwacher Kegel Richtung und Reichweite.
+gibt es unter „Dateien“ die Vorlage „Flammen, CO₂ und Nebel“. Im Plan zeigt ein schwacher Kegel Richtung und Reichweite.
 
 ## Auslösen
 

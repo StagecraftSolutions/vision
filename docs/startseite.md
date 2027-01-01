@@ -9,7 +9,7 @@ Stellt Vision neuen Nutzern vor, öffnet jeden Konfigurator einzeln und erklärt
 - Alle anderen landen wie bisher in dem Plan, der zuletzt offen war. Zur Startseite führt ein Klick auf „Vision“ oben links.
 
 ## Neues anlegen
-„Neues Design anlegen“ und unter „Pläne“ der Knopf „Neuer Plan“ fragen zuerst, was es werden soll: ein großes Design, eine Venue oder nur
+„Neues Design anlegen“ und unter „Dateien“ der Knopf „Neuer Plan“ fragen zuerst, was es werden soll: ein großes Design, eine Venue oder nur
 ein Teil (`chooseNew` in `main.ts`). „Venue planen“, „Rack bauen“ und die Knöpfe der einzelnen Bereiche öffnen direkt.
 
 ## Einzeln öffnen
@@ -37,6 +37,6 @@ Jeder Eintrag hat eine Adresse, zum Beispiel für Verweise von außen:
 GLL ist mit dem Hersteller des Formats noch nicht geklärt, deshalb steht dort „geplant“ und nichts von einer Partnerschaft. GDTF und MVR liest und schreibt Vision, GDTF-Share ist nicht angebunden.
 
 ## Ordner und alte Rack-Projekte
-„Ordner verbinden“ ist dieselbe Ablage wie unter „Pläne“ ([speichern.md](speichern.md)). Mit dem Haken „Projekte der Rack-Manufaktur
+„Ordner verbinden“ ist dieselbe Ablage wie unter „Dateien“ ([speichern.md](speichern.md)). Mit dem Haken „Projekte der Rack-Manufaktur
 übernehmen“ sucht Vision in diesem Ordner (drei Ebenen tief) nach alten Projekten, zeigt sie zur Auswahl und schreibt sie im neuen Format
 nach `Baugruppen`. Die alten Dateien bleiben unverändert. Findet sich nichts, fragt das Fenster nach einem anderen Ordner.

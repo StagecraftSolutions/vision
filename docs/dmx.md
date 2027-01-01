@@ -1,7 +1,7 @@
 # DMX-Eingang: Lampen folgen dem Lichtpult
 
 Art-Net und sACN (E1.31) kommen über das Programm in [`bridge/`](../bridge/README.md) in den Browser, denn der darf selbst kein UDP empfangen.
-In Vision: „DMX-Eingang“ unter „Patch“ oder in der Live-Ansicht.
+In Vision: „DMX-Eingang“ unter „Pläne“, „Patch“ oder in der Live-Ansicht.
 
 - Es folgt jede Lampe mit Adresse, deren Modus mit Kanalbelegung bekannt ist: aus der Library (`dmx.modes[].channels`, Library `docs/licht.md`) oder aus ihrer [GDTF-Datei](gdtf.md). Alle anderen bleiben wie im Plan, ihre Zahl steht im Fenster.
 - Der Plan ändert sich nicht. Nach „Trennen“ gilt wieder, was dort eingestellt ist. Ein offenes Live-Bild folgt mit.

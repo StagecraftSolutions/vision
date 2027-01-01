@@ -1,6 +1,6 @@
 # MVR: Austausch mit Lichtpulten und Planungsprogrammen
 
-Unter „Pläne“, nur für Designs. MVR (DIN SPEC 15801) überträgt Lampen samt [Gerätedaten (GDTF)](gdtf.md), Nummern, Adressen und 3D-Modelle.
+Unter „Dateien“, nur für Designs. MVR (DIN SPEC 15801) überträgt Lampen samt [Gerätedaten (GDTF)](gdtf.md), Nummern, Adressen und 3D-Modelle.
 
 ## Sichern
 - Lampen und Effektgeräte als `Fixture` mit Lage, Zielpunkt oder Kopfstellung, Farbe, Nummer, Modus und allen Adressbereichen aus dem [Patch](patch.md).

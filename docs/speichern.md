@@ -42,6 +42,6 @@ die Leiste erneut. Eigene Komponenten und Baugruppen melden sich nur links.
 - Ein Beispiel kommt bei jedem Öffnen frisch aus `public/vorlagen/`. Ohne eigene Änderungen entsteht kein Eintrag in der Liste.
 - Ist die Library neuer als das Beispiel (`updated`, gesetzt von `scripts/vorlagen.mjs`), übernimmt es deren Teile von selbst.
 - Mit eigenen Änderungen wird es ein Entwurf mit Kennzeichen `example`. Der nächste Start zeigt wieder das aktuelle Beispiel und
-  fragt: wiederherstellen, als neuen Plan anlegen oder verwerfen. Ohne Antwort bleibt der Entwurf unter „Pläne“.
+  fragt: wiederherstellen, als neuen Plan anlegen oder verwerfen. Ohne Antwort bleibt der Entwurf unter „Dateien“.
 - „Speichern“ macht daraus einen eigenen Plan. Neue Beispiele in `TEMPLATES` eintragen.
 - Kopien der Beispiele aus früheren Fassungen werden am Namen erkannt (`classify`), aber nur ohne eigene Datei. Gelöscht wird nichts.

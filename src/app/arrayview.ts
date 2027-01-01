@@ -1,14 +1,14 @@
 // Eigene Ansicht für ein Line-Array: Loch und Winkel stecken, Seitenansicht mit Pins, Abstrahlung im Schnitt, Aufbauanleitung.
 // Die Einstellung landet sofort im Plan. Rechnung: src/core/array.ts und src/core/sound.ts
-import { Quaternion, Vector3 } from "three";
 import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
-import { activeItems, extent, type Item, type Plan } from "../core/plan.ts";
+import { activeItems, type Plan } from "../core/plan.ts";
 import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "../core/sound.ts";
-import { boxOf } from "../core/rooms.ts";
+import { earAt, floorAt, profile, slopes, strike, type Listen } from "../core/floor.ts";
+import { earLine, listenOf, membersOf, section } from "../core/section.ts";
 import { h, type Child } from "./dom.ts";
+import type { Vector3 } from "three";
 
-export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; /** Nur ansehen */ safe(): boolean; unlock(): void; dialog(title: string, ...kids: Child[]): void }
-type Listen = { from: number; to: number; ear: number };
+export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; /** Nur ansehen */ safe(): boolean; unlock(): void; /** Höhen der Flächen des Raummodells entlang einer Linie. null: kein Modell im Plan */ scan(from: Vector3, ahead: Vector3, us: number[]): { u: number; ys: number[] }[] | null; dialog(title: string, ...kids: Child[]): void }
 
 /** Je 3 dB eine Stufe, hell ist laut. Eine Farbe in Abstufungen, damit laut und leise auch ohne Farbsehen lesbar bleiben */
 const STEP = 3, RAMP = [[204, 227, 253], [157, 200, 247], [106, 171, 241], [51, 140, 237], [35, 112, 205], [23, 87, 172], [14, 61, 126], [13, 45, 92], [13, 32, 62]], QUIET = [15, 22, 36];
@@ -32,9 +32,8 @@ export class ArrayView {
   }
   hide() { this.id = ""; clearTimeout(this.timer); this.host.hidden = true; this.host.replaceChildren(); }
   private array(id = this.id): LineArray | null { const p = this.c.plan(); return arrayOf(id, activeItems(p), p.parts); }
-  private get listen(): Listen { return this.c.plan().listen ?? this.guess(); }
-  /** Ohne Angabe: ab 1 m vor der Bühne bis zum Ende des Raums, mindestens 30 m, stehendes Publikum */
-  private guess(): Listen { const r = this.section(this.side), from = Math.max(2, Math.round(Math.max(...r.stage.map((x) => x[1]), 0) + 1)); return { from, to: Math.max(Math.round(r.room?.[1] ?? 0), from + 5, 30), ear: 1.7 }; }
+  private section(side: Side) { return section(this.c.plan(), side, membersOf(this.a)); }
+  private get listen(): Listen { const p = this.c.plan(); return p.listen ?? listenOf(p, this.section(this.side)); }
   private side!: Side; private setup!: Setup; private a!: LineArray;
 
   /** Neue Einstellung in den Plan. `live`: während ein Regler gezogen wird */
@@ -126,67 +125,68 @@ export class ArrayView {
     const field = (label: string, k: keyof Listen, step: number, min: number, max: number) => h("label", {}, label, h("input", { type: "number", min: String(min), max: String(max), step: String(step), value: String(l[k]), "data-key": `l-${k}`, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber, next = { ...l, [k]: v }; if (!Number.isFinite(v) || v < min || v > max || next.to - next.from < 1) { this.c.say("Dieser Wert passt nicht, das Ende muss hinter dem Anfang liegen"); this.update(); return; } this.c.edit(() => { this.c.plan().listen = next; }); } }));
     return [h("div", { className: "arr-bar" }, h("div", { className: "chips", role: "group", "aria-label": "Frequenzband" }, h("button", { className: this.wide ? "on" : "", "aria-pressed": this.wide, title: "Mittel der Oktaven von 125 Hz bis 8 kHz", "data-key": "f-wide", onclick: () => { this.wide = true; this.update(); } }, "Breitband"), ...CHIPS.filter((f) => all.includes(f)).map((f) => { const on = !this.wide && f === this.f; return h("button", { className: on ? "on" : "", "aria-pressed": on, "data-key": `f-${f}`, onclick: () => pick(f) }, hz(f)); })),
       h("label", {}, "Terz", h("select", { "data-key": "terz", onchange: (e: Event) => pick(+(e.target as HTMLSelectElement).value) }, ...(this.wide ? [h("option", { value: "", selected: true, disabled: true }, "–")] : []), ...all.map((f) => h("option", { value: String(f), selected: !this.wide && f === this.f }, hz(f)))))),
-      h("div", { className: "arr-bar" }, field("Publikum ab m", "from", 0.5, 0.5, 200), field("bis m", "to", 1, 2, 200), field("Ohrhöhe m", "ear", 0.1, 0, 20))];
+      h("div", { className: "arr-bar" }, field("Publikum ab m", "from", 0.5, 0.5, 200), field("bis m", "to", 1, 2, 200), field("Ohrhöhe m", "ear", 0.1, 0, 20)), this.floorBar(l)];
+  }
+  private floorOpen = false;
+  /** Boden im Publikum: eben, von Hand geneigt oder aus dem 3D-Modell des Raums gelesen */
+  private floorBar(l: Listen): Child {
+    const put = (floor?: [number, number][]) => { const { floor: _, ...flat } = l; this.c.edit(() => { this.c.plan().listen = floor?.length ? { ...flat, floor } : flat; }); }, f = l.floor, steep = slopes(l), most = Math.max(0, ...steep.map((x) => Math.abs(x.deg)));
+    const cell = (i: number, k: 0 | 1, label: string) => h("label", {}, h("span", { className: "sr" }, label), h("input", { type: "number", step: k ? "0.1" : "0.5", value: String(f![i][k]), "aria-label": `${label} Punkt ${i + 1}`, "data-key": `b-${i}-${k}`, onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber, next = f!.map((p): [number, number] => [...p]); next[i][k] = v; if (!Number.isFinite(v) || Math.abs(next[i][1]) > 100 || next.some((p, j) => j > 0 && p[0] <= next[j - 1][0])) { this.c.say("Die Entfernungen müssen von Punkt zu Punkt größer werden"); this.update(); return; } put(next); } }));
+    const read = () => {
+      const us = Array.from({ length: Math.floor((l.to + 2) / 0.25) + 1 }, (_, i) => i * 0.25), cols = this.c.scan(this.side.origin, this.side.ahead, us); if (!cols) { this.c.say("Im Plan ist kein 3D-Modell des Raums. Es lässt sich links am Raum laden, auch ein Scan als GLB oder OBJ"); return; }
+      const p = profile(cols); if (!p) { this.c.say("Vor dem Array liegt keine Bodenfläche im 3D-Modell. Steht das Modell richtig im Raum?"); return; } this.floorOpen = true; put(p); this.c.say(p.every((x) => Math.abs(x[1] - p[0][1]) < 0.05) ? "Der Boden im Modell ist eben" : `Boden mit ${p.length} Punkten gelesen. Bitte mit dem Raum vergleichen`);
+    };
+    const add = () => { if (!f) { put([[l.from, 0], [l.to, 1]]); return; } const last = f.at(-1)!, before = f.at(-2), step = before ? last[0] - before[0] : 5; put([...f, [Math.round((last[0] + step) * 10) / 10, last[1]]]); };
+    return h("details", { className: "arr-floor", open: this.floorOpen, ontoggle: (e: Event) => { this.floorOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, "Boden im Publikum: ", h("b", {}, !f ? "eben" : most > 0.3 ? `geneigt, bis ${n1(most)}°` : "eben, aus dem 3D-Modell")),
+      f ? h("div", { className: "arr-points" }, h("span", {}, "ab Array, m"), h("span", {}, "Höhe, m"), h("span", {}), ...f.flatMap((_, i) => [cell(i, 0, "Entfernung"), cell(i, 1, "Höhe"), h("button", { title: "Punkt löschen", "aria-label": `Punkt ${i + 1} löschen`, disabled: f.length < 2, onclick: () => put(f.filter((_, j) => j !== i)) }, "×")])) : h("p", { className: "muted" }, "Für Tribünen, Hanglagen und schräge Hallenböden. Zwischen zwei Punkten steigt der Boden gleichmäßig."),
+      h("div", { className: "row" }, h("button", { id: "floor-add", onclick: add }, f ? "Punkt dazu" : "Schräge eingeben"), h("button", { id: "floor-scan", title: "Liest die Höhe des Bodens vor dem Array aus dem 3D-Modell oder Scan des Raums", onclick: read }, "Aus 3D-Modell lesen"), f ? h("button", { onclick: () => put() }, "Wieder eben") : null));
   }
   private notes(): Child[] {
-    if (!this.data) return []; const max = this.data.max, l = this.listen, at = (u: number) => n1(Math.round(peak(this.side.lines, max!, u, l.ear)));
+    if (!this.data) return []; const max = this.data.max, l = this.listen, at = (u: number) => n1(Math.round(peak(this.side.lines, max!, u, earAt(l, u))));
     return [max ? h("p", { className: "arr-peak" }, "Richtwert Spitzenpegel: ", ...[["vorn", l.from], ["Mitte", (l.from + l.to) / 2], ["hinten", l.to]].flatMap(([k, u], i) => [i ? ", " : "", `${k} `, h("b", {}, `${at(u as number)} dB`)]), h("span", { className: "muted" }, `. Aus ${n1(max)} dB je Element in 1 m, gemittelt von 1 bis 4 kHz.`)) : null,
       h("details", { className: "arr-table", open: this.table, ontoggle: (e: Event) => { this.table = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, "Werte als Tabelle"), this.values()),
       h("p", { className: "note info" }, h("b", {}, "Vorschau: vereinfachte Rechnung aus Datenblattwerten. "), LIMITS.join(" "), " Geplant ist die Rechnung mit GLL-Daten der Lautsprecher. Für den Aufbau gilt der dBTechnologies Composer.")];
   }
   private values(): Node {
-    const l = this.listen, fs = CHIPS.filter((f) => bandsIn(this.data!).includes(f)), us = Array.from({ length: 7 }, (_, i) => l.from + (l.to - l.from) * i / 6), top = new Map(fs.map((f) => [f, dB(loudest(this.side.lines, f, l.from, l.to, l.ear))]));
-    return h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Entfernung"), ...fs.map((f) => h("th", {}, hz(f))))), h("tbody", {}, ...us.map((u) => h("tr", {}, h("th", {}, `${n1(u)} m`), ...fs.map((f) => h("td", {}, `${n1(Math.min(0, Math.round(dB(band(this.side.lines, f, u, l.ear)) - top.get(f)!)))} dB`))))));
-  }
-  /** Schnitt durch Raum und Aufbau in der Ebene des Arrays, in m ab dem Array */
-  private section(side: Side) {
-    const p = this.c.plan(), a = side.ahead, x = new Vector3(a.z, 0, -a.x), mine = new Set([this.a.frame.id, ...this.a.modules.map((i) => i.id)]), stage: [number, number, number][] = [], cut: [number, number][][] = [];
-    const corners = (i: Item) => { const { min, max } = extent(p.parts[i.part]), q = new Quaternion(...i.rot), at = new Vector3(...i.pos).sub(side.origin); return Array.from({ length: 8 }, (_, k) => new Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).applyQuaternion(q).add(at)); };
-    for (const i of activeItems(p)) {
-      if (mine.has(i.id)) continue; const c = corners(i), u = c.map((v) => v.dot(a) / 1000);
-      if (p.parts[i.part].origin === "top") stage.push([Math.min(...u), Math.max(...u), Math.max(...c.map((v) => v.y)) / 1000]);
-      const hit: [number, number][] = []; for (let k = 0; k < 8; k++) for (const b of [1, 2, 4]) if (!(k & b)) { const v = c[k], w = c[k | b], d0 = v.dot(x), d1 = w.dot(x); if (d0 * d1 < 0) { const r = v.clone().lerp(w, d0 / (d0 - d1)); hit.push([r.dot(a) / 1000, r.y / 1000]); } }
-      if (hit.length > 2) { const m = hit.reduce((t, q) => [t[0] + q[0] / hit.length, t[1] + q[1] / hit.length], [0, 0]); cut.push(hit.sort((q, r) => Math.atan2(q[1] - m[1], q[0] - m[0]) - Math.atan2(r[1] - m[1], r[0] - m[0]))); }
-    }
-    const at = side.elements.length ? side.origin.clone().setY(side.low * 1000) : side.origin, room = (p.rooms ?? []).map(boxOf).filter((b) => b.containsPoint(at)).sort((m, n) => m.getSize(new Vector3()).length() - n.getSize(new Vector3()).length())[0];   // sonst die Gesamtfläche
-    let lo = -Infinity, hi = Infinity; for (const [o, d, from, to] of [[at.x, a.x, room?.min.x ?? -p.room.width / 2, room?.max.x ?? p.room.width / 2], [at.z, a.z, room?.min.z ?? -p.room.depth / 2, room?.max.z ?? p.room.depth / 2]]) { if (Math.abs(d) < 1e-6) { if (o < from || o > to) lo = Infinity; continue; } const t = [(from - o) / d, (to - o) / d].sort((m, n) => m - n); lo = Math.max(lo, t[0]); hi = Math.min(hi, t[1]); }
-    return { stage, cut, room: lo < hi ? [lo / 1000, hi / 1000] as [number, number] : null };
+    const l = this.listen, fs = CHIPS.filter((f) => bandsIn(this.data!).includes(f)), us = Array.from({ length: 7 }, (_, i) => l.from + (l.to - l.from) * i / 6), top = new Map(fs.map((f) => [f, dB(loudest(this.side.lines, f, l))]));
+    return h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Entfernung"), ...fs.map((f) => h("th", {}, hz(f))))), h("tbody", {}, ...us.map((u) => h("tr", {}, h("th", {}, `${n1(u)} m`), ...fs.map((f) => h("td", {}, `${n1(Math.min(0, Math.round(dB(band(this.side.lines, f, u, earAt(l, u))) - top.get(f)!)))} dB`))))));
   }
   private later() { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.maps(), 60); }
   private maps() {
     const host = this.host.querySelector<HTMLElement>("#array-maps"), snd = this.data; if (!host || !snd) return; const W = Math.floor(host.clientWidth); if (W < 80) return;
-    const { side } = this, L = side.lines, l = this.listen, r = this.section(side), LEFT = 46, w = W - LEFT - 6, u0 = Math.max(-3, Math.min(-1.5, ...r.stage.map((x) => x[0]))), u1 = Math.max(l.to, r.room?.[1] ?? 0) + 0.5, k = w / (u1 - u0), yTop = Math.max(side.high + 0.8, 4), H = Math.max(120, Math.round(yTop * k)), ky = H / yTop, X = (u: number) => LEFT + (u - u0) * k, Y = (y: number) => H - y * ky, all = bandsIn(snd);
+    const { side } = this, L = side.lines, l = this.listen, r = this.section(side), LEFT = 46, w = W - LEFT - 6, u0 = Math.max(-3, Math.min(-1.5, ...r.stage.map((x) => x[0]))), u1 = Math.max(l.to, r.room?.[1] ?? 0) + 0.5, k = w / (u1 - u0), ground = [0, ...(l.floor ?? []).map((p) => p[1])], yLow = Math.min(...ground), yTop = Math.max(side.high + 0.8, 4, Math.max(...ground) + l.ear + 1), H = Math.max(120, Math.round((yTop - yLow) * k)), ky = H / (yTop - yLow), X = (u: number) => LEFT + (u - u0) * k, Y = (y: number) => H - (y - yLow) * ky, all = bandsIn(snd);
     if (!all.includes(this.f)) this.f = all.at(-1)!;
-    const fs = this.wide ? WIDE.filter((f) => all.includes(f)) : [this.f], ref = new Map<number, number>(), refOf = (f: number) => ref.get(f) ?? ref.set(f, loudest(L, f, l.from, l.to, l.ear)).get(f)!;
+    const fs = this.wide ? WIDE.filter((f) => all.includes(f)) : [this.f], ref = new Map<number, number>(), refOf = (f: number) => ref.get(f) ?? ref.set(f, loudest(L, f, l)).get(f)!;
     const level = (u: number, y: number) => dB(this.wide ? fs.reduce((t, f) => t + energy(L, f, u, y) / refOf(f), 0) / fs.length : band(L, this.f, u, y) / refOf(this.f));
     // Schnitt: auf einem Raster gerechnet, dazwischen gemittelt, damit die Stufen glatte Kanten haben
     const cell = this.rough ? 12 : 6, nx = Math.ceil(w / cell) + 1, ny = Math.ceil(H / cell) + 1, grid = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) grid[j * nx + i] = level(u0 + i * cell / k, yTop - j * cell / ky);
     const map = this.canvas(w, H, (x, y) => { const i = x / cell | 0, j = y / cell | 0, a = x / cell - i, b = y / cell - j, o = j * nx + i, i2 = Math.min(nx - 1, i + 1) - i, j2 = (Math.min(ny - 1, j + 1) - j) * nx; return (grid[o] * (1 - a) + grid[o + i2] * a) * (1 - b) + (grid[o + j2] * (1 - a) + grid[o + j2 + i2] * a) * b; });
     // Frequenz über Entfernung: je Terz eine Zeile, entlang der Ohrhöhe
-    const row = 9, F = [...all].reverse(), FH = F.length * row, fstep = this.rough ? 12 : 5, cols = Math.ceil(w / fstep) + 1, lines = F.map((f) => { const m = dB(refOf(f)); return Float32Array.from({ length: cols }, (_, i) => dB(band(L, f, u0 + i * fstep / k, l.ear)) - m); });
+    const row = 9, F = [...all].reverse(), FH = F.length * row, fstep = this.rough ? 12 : 5, cols = Math.ceil(w / fstep) + 1, lines = F.map((f) => { const m = dB(refOf(f)); return Float32Array.from({ length: cols }, (_, i) => dB(band(L, f, u0 + i * fstep / k, earAt(l, u0 + i * fstep / k))) - m); });
     const freq = this.canvas(w, FH, (x, y) => { const g = lines[Math.min(F.length - 1, y / row | 0)], i = x / fstep | 0, a = x / fstep - i; return g[i] * (1 - a) + g[Math.min(cols - 1, i + 1)] * a; });
 
     const over = s("svg", { width: W, height: H + 22, viewBox: `0 0 ${W} ${H + 22}`, class: "arr-over" }), clip = "array-clip"; over.append(s("clipPath", { id: clip }, s("rect", { x: LEFT, y: 0, width: w, height: H })));
-    const inside = s("g", { "clip-path": `url(#${clip})` }), tick = u1 - u0 > 60 ? 10 : 5, d = [...hits(side, l.ear)];
+    const inside = s("g", { "clip-path": `url(#${clip})` }), tick = u1 - u0 > 60 ? 10 : 5, d = [...hits(side, l)];
     if (r.room) for (const u of r.room) inside.append(s("line", { x1: X(u), x2: X(u), y1: 0, y2: H, class: "wall" })); if (r.room && r.room[1] < u1 - 0.6) inside.append(s("text", { x: X(r.room[1]) - 6, y: 14, class: "end" }, "Ende des Raums"));
     if (r.stage.length) { const a = Math.min(...r.stage.map((x) => x[0])), b = Math.max(...r.stage.map((x) => x[1])), t = Math.max(...r.stage.map((x) => x[2])); inside.append(s("rect", { x: X(a), y: Y(t), width: (b - a) * k, height: t * ky, class: "stage-cut" }), s("text", { x: Math.max(X(a), LEFT) + 5, y: Y(t) - 5, class: "start" }, "Bühne")); }
+    if (l.floor?.length) { const us = [u0, ...l.floor.map((p) => p[0]).filter((u) => u > u0 && u < u1), u1]; inside.append(s("polygon", { points: [...us.map((u) => `${X(u).toFixed(1)},${Y(floorAt(l, u)).toFixed(1)}`), `${X(u1)},${H}`, `${X(u0)},${H}`].join(" "), class: "ground" })); }
     for (const c of r.cut) inside.append(s("polygon", { points: c.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" "), class: "cut" }));
-    for (const [i, m] of L.entries()) { const t = d[i], far = t !== null && t < u1 ? [t, l.ear] : [m.u + (u1 - m.u), m.y + (u1 - m.u) * Math.tan(m.dir)]; inside.append(s("line", { x1: X(m.u), y1: Y(m.y), x2: X(far[0]), y2: Y(far[1]), class: "aim" })); }
+    for (const [i, m] of L.entries()) { const t = d[i], far = t !== null && t < u1 ? [t, earAt(l, t)] : [m.u + (u1 - m.u), m.y + (u1 - m.u) * Math.tan(m.dir)]; inside.append(s("line", { x1: X(m.u), y1: Y(m.y), x2: X(far[0]), y2: Y(far[1]), class: "aim" })); }
     // Grenze des Öffnungswinkels: oben und unten je die halbe Breite eines Elements dazu
-    const half = snd.coverage[1] / 2 * Math.PI / 180; for (const [m, e] of [[L[0], half], [L.at(-1)!, -half]] as const) { const w = Math.max(-1.5, Math.min(1.5, m.dir + e)), y = m.y + (u1 - m.u) * Math.tan(w), floor = y < 0; inside.append(s("line", { x1: X(m.u), y1: Y(m.y), x2: X(floor ? m.u - m.y / Math.tan(w) : u1), y2: Y(floor ? 0 : y), class: "cover" })); }
+    const half = snd.coverage[1] / 2 * Math.PI / 180; for (const [m, e] of [[L[0], half], [L.at(-1)!, -half]] as const) { const w = Math.max(-1.5, Math.min(1.5, m.dir + e)), t = strike({ ...l, ear: 0 }, m.u, m.y, w), end = t !== null && t < u1 ? t : u1; inside.append(s("line", { x1: X(m.u), y1: Y(m.y), x2: X(end), y2: Y(m.y + (end - m.u) * Math.tan(w)), class: "cover" })); }
     for (const e of side.elements) inside.append(s("polygon", { points: e.shape.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" "), class: "box" }));
-    inside.append(s("line", { x1: X(l.from), x2: X(l.to), y1: Y(l.ear), y2: Y(l.ear), class: "ear" }), s("text", { x: X(l.to) - 6, y: Y(l.ear) - 6, class: "end" }, `Publikum, Ohrhöhe ${n1(l.ear)} m`)); over.append(inside);
+    inside.append(s("polyline", { points: earLine(l).map(([u, y]) => `${X(u).toFixed(1)},${Y(y).toFixed(1)}`).join(" "), class: "ear" }), s("text", { x: X(l.to) - 6, y: Y(earAt(l, l.to)) - 6, class: "end" }, `Publikum, Ohrhöhe ${n1(l.ear)} m`)); over.append(inside);
     const axis = (into: SVGElement, y: number) => { for (let u = Math.ceil(u0 / tick) * tick; u <= u1; u += tick) into.append(s("text", { x: X(u), y: y + 15, class: "tick" }, `${u} m`)); };
-    axis(over, H); for (let y = 0; y <= yTop - 0.3; y += yTop > 8 ? 2 : 1) over.append(s("text", { x: LEFT - 6, y: Math.max(10, Y(y) + (y ? 4 : -1)), class: "tick end" }, `${y} m`));
+    axis(over, H); for (let g = yTop - yLow > 8 ? 2 : 1, y = Math.ceil(yLow / g) * g; y <= yTop - 0.3; y += g) over.append(s("text", { x: LEFT - 6, y: Math.max(10, Y(y) + (Y(y) < H - 2 ? 4 : -1)), class: "tick end" }, `${y} m`));
     const under = s("svg", { width: W, height: FH + 22, viewBox: `0 0 ${W} ${FH + 22}`, class: "arr-over" }); axis(under, FH);
     F.forEach((f, i) => { if (CHIPS.includes(f)) under.append(s("text", { x: LEFT - 6, y: i * row + row / 2 + 4, class: "tick end" }, f >= 1000 ? `${f / 1000}k` : String(f))); if (!this.wide && f === this.f) under.append(s("rect", { x: LEFT, y: i * row, width: w, height: row, class: "picked" })); });
     for (const u of [l.from, l.to]) under.append(s("line", { x1: X(u), x2: X(u), y1: 0, y2: FH, class: "ear" }));
 
     const tip = (box: HTMLElement, text: (u: number, y: number) => string | null) => { const t = h("div", { className: "arr-tip", hidden: true }); box.append(t); box.onpointermove = (e) => { const b = box.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, say = x < LEFT || x > LEFT + w ? null : text(u0 + (x - LEFT) / k, y); t.hidden = !say; if (say) { t.textContent = say; t.style.left = `${Math.min(x + 12, W - t.offsetWidth - 4)}px`; t.style.top = `${Math.max(0, y - 34)}px`; } }; box.onpointerleave = () => { t.hidden = true; }; return box; };
     const said = (v: number) => (v > 0.05 ? `+${n1(v)}` : n1(v)), box = (c: HTMLCanvasElement, o: SVGElement, height: number) => { c.style.left = `${LEFT}px`; const b = h("div", { className: "arr-map" }, c, o); b.style.height = `${height + 22}px`; return b; }, name = this.wide ? "Breitband" : hz(this.f);
-    host.replaceChildren(h("h2", {}, `Schnitt durch den Raum, ${name} `, h("span", { className: "tag jetzt" }, "Vorschau"), " ", h("small", {}, "0 dB ist der lauteste Platz im Publikum")), tip(box(map, over, H), (u, y) => { const m = (H - y) / ky; return m < 0 ? null : `${n1(u)} m weit, ${n1(m)} m hoch: ${said(level(u, m))} dB`; }),
+    host.replaceChildren(h("h2", {}, `Schnitt durch den Raum, ${name} `, h("span", { className: "tag jetzt" }, "Vorschau"), " ", h("small", {}, "0 dB ist der lauteste Platz im Publikum")), tip(box(map, over, H), (u, y) => { const m = (H - y) / ky + yLow; return y > H || m < floorAt(l, u) ? null : `${n1(u)} m weit, ${n1(m)} m hoch: ${said(level(u, m))} dB`; }),
       h("div", { className: "arr-key", "aria-label": "Farben" }, ...RAMP.map((c, i) => { const e = h("i"); e.style.background = `rgb(${c})`; return h("span", {}, e, i ? `ab −${(i + 1) * STEP}` : `über −${STEP}`); }), h("span", { className: "muted" }, "dB")), h("div", { className: "arr-lines" }, h("span", {}, h("i", { className: "cover" }), `Öffnungswinkel (−6 dB), waagerecht ${snd.coverage[0]}°`), h("span", {}, h("i", { className: "aim" }), "Achse je Element")),
-      h("h2", {}, "Frequenz über Entfernung ", h("small", {}, `auf ${n1(l.ear)} m Höhe, jedes Band auf seinen lautesten Platz bezogen`)), tip(box(freq, under, FH), (u, y) => { const f = F[y / row | 0]; return f ? `${n1(u)} m bei ${hz(f)}: ${said(dB(band(L, f, u, l.ear) / refOf(f)))} dB` : null; }));
+      h("h2", {}, "Frequenz über Entfernung ", h("small", {}, `auf ${n1(l.ear)} m über dem Boden, jedes Band auf seinen lautesten Platz bezogen`)), tip(box(freq, under, FH), (u, y) => { const f = F[y / row | 0]; return f ? `${n1(u)} m bei ${hz(f)}: ${said(dB(band(L, f, u, earAt(l, u)) / refOf(f)))} dB` : null; }));
   }
   private canvas(w: number, H: number, at: (x: number, y: number) => number) { const c = h("canvas", { width: w, height: H }), g = c.getContext("2d")!, img = g.createImageData(w, H); for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < w; x++, o += 4) { const [r, gr, b] = shade(Math.min(0, at(x, y))); img.data[o] = r; img.data[o + 1] = gr; img.data[o + 2] = b; img.data[o + 3] = 255; } g.putImageData(img, 0, 0); return c; }
 

@@ -67,11 +67,18 @@ export function autoPatch(items: Item[], parts: Record<string, Part>, modes: Map
   }
   return open;
 }
+/** Patcht Geräte der Reihe nach ab einer Nummer oder Adresse. Was nicht mehr ins Universum passt, beginnt im nächsten. Weitere Adressbereiche bleiben */
+export function patchRow(list: Fixture[], from: { no?: number; u?: number; a?: number }): void {
+  let { no, u, a } = from; for (const f of list) {
+    if (no !== undefined) setPatch(f.item, { no: no++ }); if (u === undefined || a === undefined) { if (u !== undefined) setPatch(f.item, { u }); continue; }
+    const n = f.patch.n ?? 1; if (a + n - 1 > SIZE) { u++; a = 1; } if (u > MAXU) return; setPatch(f.item, { u, a }); a += n; if (a > SIZE) { u++; a = 1; }
+  }
+}
 /** Setzt Angaben, `undefined` nimmt sie weg. Ohne Angaben bleibt nichts am Objekt stehen */
 export function setPatch(i: Item, change: Patch): void {
   const p = Object.fromEntries(Object.entries({ ...i.patch, ...change }).filter(([, x]) => x !== undefined && x !== "")) as Patch; if (Object.keys(p).length) i.patch = p; else delete i.patch;
 }
-/** Patchliste für Excel mit Semikolon */
-export function patchCsv(list: Fixture[]): string {
-  return `\ufeff${[["Nummer", "Gerät", "Modus", "Kanäle", "Universum", "Adresse", "Letzter Kanal", "Hinweis"], ...list.map(({ part, patch: p, text }) => [p.no ?? "", part.name, p.mode ?? "", p.n ?? "", p.u ?? "", p.a ?? "", p.a && p.n ? p.a + p.n - 1 : "", [...(p.more ?? []).map((m, k) => (m.u && m.a ? `Bereich ${k + 2}: ${m.u}.${m.a} bis ${m.a + m.n - 1}` : "")), text].filter(Boolean).join(". ")])].map((l) => l.map(cell).join(";")).join("\r\n")}\r\n`;
+/** Patchliste für Excel mit Semikolon. `at`: Trasse des Geräts */
+export function patchCsv(list: Fixture[], at?: (f: Fixture) => string): string {
+  return `\ufeff${[["Nummer", "Gerät", "Modus", "Kanäle", "Universum", "Adresse", "Letzter Kanal", ...(at ? ["Trasse"] : []), "Hinweis"], ...list.map((f) => [f, f.part, f.patch, f.text] as const).map(([f, part, p, text]) => [p.no ?? "", part.name, p.mode ?? "", p.n ?? "", p.u ?? "", p.a ?? "", p.a && p.n ? p.a + p.n - 1 : "", ...(at ? [at(f)] : []), [...(p.more ?? []).map((m, k) => (m.u && m.a ? `Bereich ${k + 2}: ${m.u}.${m.a} bis ${m.a + m.n - 1}` : "")), text].filter(Boolean).join(". ")])].map((l) => l.map(cell).join(";")).join("\r\n")}\r\n`;
 }

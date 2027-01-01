@@ -67,13 +67,13 @@ test("Mehr Elemente bündeln, tiefe Töne fallen im Nahfeld langsamer ab", () =>
   const line = (n: number): Line[] => Array.from({ length: n }, (_, i) => ({ u: 0, y: 5 - i * 0.26, dir: 0, h: 0.24 })), y = 5 - 3.5 * 0.26;
   assert.ok(Math.abs(dB(energy(line(8), 100, 60, y)) - dB(energy(line(1), 100, 60, 5)) - 18) < 0.5);   // 8 gleiche Quellen: 18 dB
   const near = dB(band(line(8), 8000, 5, y)) - dB(band(line(8), 8000, 10, y)); assert.ok(near < 4.5, String(near));   // Zylinderwelle, nicht 6 dB
-  assert.ok(loudest(line(8), 1000, 4, 30, 1.7) > 0);
+  assert.ok(loudest(line(8), 1000, { from: 4, to: 30, ear: 1.7 }) > 0);
 });
 
 test("Aufbauanleitung nennt Loch, Winkel, Höhen und Schalter", () => {
   const { side } = set(now), g = guide(side, plan.parts[array.frame.part], now, { from: 5, to: 30, ear: 1.7 }, 1);
   assert.equal(g.rows.length, 6); assert.equal(g.coupling, "A"); assert.ok(g.steps.some((s) => s.includes(`Loch ${now.hole}`))); assert.deepEqual(g.rows.map((r) => r.pin), now.pins); assert.equal(g.parts[1].count, 6);
-  assert.ok(g.steps.some((s) => s.includes("Element 5 bis 6"))); assert.equal(hits(side, 1.7).length, 6); assert.equal(position([[10, "2"], [null, "8"]], 11), "8");
+  assert.ok(g.steps.some((s) => s.includes("Element 5 bis 6"))); assert.equal(hits(side, { from: 4, to: 30, ear: 1.7 }).length, 6); assert.equal(position([[10, "2"], [null, "8"]], 11), "8");
 });
 
 test("Gespiegeltes Array bekommt Winkel und Elemente mit, Rückbau entfernt sie auch dort", () => {

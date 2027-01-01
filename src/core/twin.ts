@@ -1,5 +1,6 @@
 // Vervielfältigen: Exemplare, gespiegelt oder in einer Reihe, die gemeinsam bearbeitet werden. Beschreibung: docs/bausteine.md
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { between, carry, shifted, spot, toStart } from "./arrange.ts";
 import { link, linked } from "./axes.ts";
 import { clampsOf, docksOf } from "./joints.ts";
 import { chain, exactly, makeGroup, membersOf, regroup, samePlane } from "./groups.ts";
@@ -48,10 +49,11 @@ export const twinCount = (plan: Plan, of: string) => members(plan.items, of).siz
 /** Macht aus der Auswahl das erste Exemplar und legt die übrigen an. Ergebnis: Kennung, oder ein Satz, warum es nicht geht */
 export function multiply(plan: Plan, ids: string[], how: Twin, count = 2): { of: string } | { why: string } {
   const on = new Set(ids), items = plan.items.filter((i) => on.has(i.id)); if (!items.length) return { why: "Nichts ausgewählt" };
-  if (items.some((i) => i.twin)) return { why: "Davon gehört schon etwas zu einer Vervielfältigung, bitte erst lösen" };
+  if (items.some((i) => i.twin)) return { why: "Davon gehört schon etwas zu einer Anordnung, bitte erst lösen" };
   const of = newId(); (plan.twins ??= {})[of] = structuredClone(how);
   if (items.length > 1 && !exactly(plan, items) && !items.every((i) => i.asm && i.asm.id === items[0].asm?.id)) makeGroup(plan, ids);
   for (const i of items) i.twin = { of, n: 0, src: i.id };
+  if (how.count) count = how.count; if (how.track) toStart(items, plan.parts, how);
   align(plan, of, 0, Array.from({ length: how.mirror ? 2 : count }, (_, n) => n)); return { of };
 }
 /** Bringt alle Exemplare auf den Stand von `lead`. `ns`: Nummern, die es danach gibt */
@@ -60,14 +62,15 @@ export function align(plan: Plan, of: string, lead: number, ns?: number[]): void
   const drop = new Set([...all].filter(([n]) => n !== lead && !want.includes(n)).flatMap(([, l]) => l.map((i) => i.id))), src = new Map(from.map((i) => [i.twin!.src, i])), made = new Map<number, Map<string, string>>(), born: Item[] = [];
   // Umschließt eine Gruppe mehrere Exemplare oder mehr als das Vorbild, bleiben die Kopien darin. Sonst bekommt jedes Exemplar seine eigene
   const others = [...all].filter(([n]) => n !== lead).flatMap(([, l]) => l), around = new Set(others.flatMap((i) => chain(plan.groups, i.group))), ids = new Set(from.map((i) => i.id)), stays = (g: string) => (others.length ? around.has(g) : !membersOf(plan, g).every((i) => ids.has(i.id)));
+  const go = new Map(t.mirror ? [] : want.map((n) => [n, between(t, lead, n, from)]));
   for (const n of want) {
     const have = new Map((all.get(n) ?? []).map((i) => [i.twin!.src, i])), to = new Map<string, string>(); made.set(n, to); const tag = (x: string) => { const base = x.split("~")[0], k = `${base}${n ? `~${of.slice(0, 8)}.${n}` : ""}`; return k === x ? `${base}~${of.slice(0, 8)}.${n}` : k; }, groupOf = regroup(plan, from, tag, (x) => `${x} ${t.mirror ? "gespiegelt" : n + 1}`, stays);
     for (const [s, i] of have) if (!src.has(s)) drop.add(i.id);
     for (const [s, i] of src) {
-      const old = have.get(s), c: Item = { ...structuredClone(i), id: old?.id ?? newId(), twin: { of, n, src: s } }, d = n - lead; delete c.links; to.set(i.id, c.id);
+      const old = have.get(s), c: Item = { ...structuredClone(i), id: old?.id ?? newId(), twin: { of, n, src: s } }; delete c.links; to.set(i.id, c.id);
       // Nummer und Adresse hat jedes Exemplar für sich, den Modus gemeinsam
       if (c.patch || old?.patch) setPatch(c, { no: old?.patch?.no, u: old?.patch?.u, a: old?.patch?.a });
-      if (t.mirror) Object.assign(c, mirrored(i, plan.parts[i.part], step.clone().normalize(), v(t.at))); else { c.pos = clean(v(i.pos).addScaledVector(step, d).toArray(), 100) as Vec3; if (i.aim) c.aim = clean(v(i.aim).addScaledVector(step, d).toArray(), 1) as Vec3; }
+      if (t.mirror) Object.assign(c, mirrored(i, plan.parts[i.part], step.clone().normalize(), v(t.at))); else Object.assign(c, carry(i, go.get(n)!));
       if (c.group) c.group = groupOf(c.group); if (c.asm) c.asm = { ...c.asm, id: tag(c.asm.id) };
       if (old) { for (const k of Object.keys(old)) delete (old as unknown as Record<string, unknown>)[k]; Object.assign(old, c); } else born.push(c);
     }
@@ -83,10 +86,26 @@ export function align(plan: Plan, of: string, lead: number, ns?: number[]): void
   for (const m of joints) {
     if (!(mine.has(m.a.item) || mine.has(m.b.item)) || copies.has(m.a.item) || copies.has(m.b.item) || !linked(plan.items, m)) continue;
     for (const [n, to] of made) {
-      const p = t.mirror ? m.at.clone().applyMatrix4(reflect(step.clone().normalize(), v(t.at))) : m.at.clone().addScaledVector(step, n - lead), [x, y, z] = [p.x, p.y, p.z].map((c) => Math.round(c / 20)), ok = (e: string, s: string) => (mine.has(s) ? to.get(s) === e : !copies.has(e) && !mine.has(e));
+      const p = t.mirror ? m.at.clone().applyMatrix4(reflect(step.clone().normalize(), v(t.at))) : m.at.clone().applyMatrix4(go.get(n)!), [x, y, z] = [p.x, p.y, p.z].map((c) => Math.round(c / 20)), ok = (e: string, s: string) => (mine.has(s) ? to.get(s) === e : !copies.has(e) && !mine.has(e));
       search: for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const c of cell.get([x + i, y + j, z + k].join()) ?? []) if (c.system === m.system && c.at.distanceTo(p) < 5 && ((ok(c.a.item, m.a.item) && ok(c.b.item, m.b.item)) || (ok(c.a.item, m.b.item) && ok(c.b.item, m.a.item)))) { link(plan.items, c, true); break search; }
     }
   }
+}
+/** Gerade absichtlich geänderte Linien und Kreise. `settle` hält das sonst für ein Verschieben aller Exemplare und rückt die Linie nach */
+const reshaped = new WeakSet<Twin>();
+/** Ändert Linie, Kreis oder Anzahl. Das erste Exemplar geht mit an seinen neuen Platz, die übrigen folgen. Herausgelöste Plätze bleiben frei, solange die Anzahl gleich bleibt */
+export function reshape(plan: Plan, of: string, to: Twin): void {
+  const t = plan.twins![of], all = members(plan.items, of), ns = [...all.keys()].sort((a, b) => a - b), lead = ns[0];
+  if (t.track && to.track) { const a = spot(to, lead), b = spot(t, lead), m = !t.turn === !to.turn ? a.multiply(b.invert()) : new Matrix4().setPosition(new Vector3().setFromMatrixPosition(a).sub(new Vector3().setFromMatrixPosition(b))); for (const i of all.get(lead)!) Object.assign(i, carry(i, m)); }
+  plan.twins![of] = to; reshaped.add(to); align(plan, of, lead, to.count && to.count !== t.count ? Array.from({ length: to.count }, (_, n) => n) : ns);
+}
+/** Macht aus zwei gleichen Hälften ein spiegelsymmetrisches Paar. `b` rückt an die Stelle, die `a` an der Ebene spiegelt */
+export function pair(plan: Plan, a: string[], b: string[], how: Twin): { of: string } | { why: string } {
+  const get = (l: string[]) => l.map((id) => plan.items.find((i) => i.id === id)!), from = get(a), rest = get(b); if ([...from, ...rest].some((i) => i.twin)) return { why: "Davon gehört schon etwas zu einer Anordnung, bitte erst lösen" };
+  const n = v(how.by).normalize(), to = new Map<Item, Item>(); for (const i of from) { const p = v(mirrored(i, plan.parts[i.part], n, v(how.at)).pos), k = rest.filter((x) => x.part === i.part).sort((x, y) => v(x.pos).distanceTo(p) - v(y.pos).distanceTo(p))[0]; if (!k) return { why: "Die beiden Seiten bestehen nicht aus den gleichen Teilen" }; rest.splice(rest.indexOf(k), 1); to.set(i, k); }
+  const of = newId(); (plan.twins ??= {})[of] = structuredClone(how); for (const [i, k] of to) { i.twin = { of, n: 0, src: i.id }; k.twin = { of, n: 1, src: i.id }; if (!k.asm) delete k.group; }
+  for (const l of [from, [...to.values()]]) if (l.length > 1 && !exactly(plan, l) && !l.every((i) => i.asm && i.asm.id === l[0].asm?.id)) makeGroup(plan, l.map((i) => i.id));
+  align(plan, of, 0); return { of };
 }
 /** Verschiebt oder dreht eine Spiegelebene. Was daran gespiegelt ist, folgt auf der anderen Seite. `sel` bestimmt, welche Seite stehen bleibt, sonst das Vorbild */
 export function movePlane(plan: Plan, id: string, at: Vec3, by: Vec3, sel: string[] = []): void {
@@ -103,15 +122,19 @@ export function settle(plan: Plan, before: Item[], sel: string[] = []): void {
   if (!plan.twins) return; const old = new Set(before.map((i) => i.id)), chosen = new Set(sel), fresh = plan.items.filter((i) => !old.has(i.id) && !i.twin), went = new Set<string>();
   for (const of of Object.keys(plan.twins)) {
     let now = members(plan.items, of); const was = members(before, of); if (now.size < 2) { for (const i of plan.items) if (i.twin?.of === of) delete i.twin; delete plan.twins[of]; continue; }
-    if (!was.size) continue;
+    if (!was.size || reshaped.delete(plan.twins[of])) continue;
     // Neu Angesetztes gehört dazu
     if (fresh.length) { const all = mates([...plan.items], plan.parts); for (const [n, l] of now) for (const ids = new Set(l.map((i) => i.id));;) { const add = fresh.filter((i) => !i.twin && (all.some((m) => (m.a.item === i.id && ids.has(m.b.item)) || (m.b.item === i.id && ids.has(m.a.item))) || cargo(ids, plan.items, plan.parts).includes(i))); if (!add.length) break; for (const i of add) { i.twin = { of, n, src: i.id }; ids.add(i.id); if (l[0].group && !i.group && l.every((x) => x.group === l[0].group)) i.group = l[0].group; } } now = members(plan.items, of); }
     const changed = [...now].filter(([n, l]) => was.has(n) && sign(l, plan.items) !== sign(was.get(n)!, before)).map(([n]) => n), t = plan.twins[of], plane = t.plane ? plan.planes?.[t.plane] : undefined; if (t.plane && !plane) delete t.plane;
     const lead = () => (changed.length ? changed : [...now.keys()].sort((a, b) => a - b)).find((n) => now.get(n)!.some((i) => chosen.has(i.id))) ?? changed[0] ?? Math.min(...now.keys());
     if (plane && (JSON.stringify(plane.at) !== JSON.stringify(t.at) || JSON.stringify(plane.by) !== JSON.stringify(t.by))) { const same = !changed.length && samePlane(plane, t); t.at = [...plane.at]; t.by = [...plane.by]; if (!same) align(plan, of, lead()); continue; }
+    // Die Traverse unter der Linie wurde bewegt: Was daran aufgereiht ist, geht mit
+    const rail = t.track?.rail, under = rail ? plan.items.find((i) => i.id === rail) : undefined; if (rail && !under) delete t.track!.rail; const shift = under && old.has(rail!) ? moveOf(under, before) : null;
+    if (shift) { const all = changed.length === now.size && shared([...now.values()].flat(), before), along = all && all.elements.every((x, k) => Math.abs(x - shift.elements[k]) < (k > 11 ? 1 : 1e-4)), n = lead(); shifted(t, shift); if (!along) { if (!changed.length) for (const i of now.get(n)!) Object.assign(i, carry(i, shift)); align(plan, of, n); } continue; }
     if (!changed.length) continue;
     if (changed.length === now.size) {
       const d = shared([...now.values()].flat(), before);
+      if (d && !t.mirror) { shifted(t, d); continue; }
       if (d) {
         const at = clean(v(t.at).applyMatrix4(d).toArray(), 100) as Vec3, by = clean(v(t.by).applyQuaternion(new Quaternion().setFromRotationMatrix(d)).toArray(), 1e4) as Vec3; if (!plane) { t.at = at; t.by = by; continue; }
         if (went.has(t.plane!) || samePlane({ at, by }, plane)) continue;
@@ -123,6 +146,8 @@ export function settle(plan: Plan, before: Item[], sel: string[] = []): void {
   }
   if (!Object.keys(plan.twins).length) delete plan.twins;
 }
+/** Bewegung eines Teils seit `before`, `null`, wenn es steht */
+const moveOf = (i: Item, before: Item[]) => { const o = before.find((x) => x.id === i.id); return !o || (o.pos.every((x, k) => Math.abs(x - i.pos[k]) < 0.005) && o.rot.every((x, k) => Math.abs(x - i.rot[k]) < 1e-6)) ? null : pose(i).multiply(pose(o).invert()); };
 /** Die eine Bewegung, die alle Teile gemacht haben. `null`, wenn sich sonst etwas geändert hat */
 function shared(items: Item[], before: Item[]): Matrix4 | null {
   const old = new Map(before.map((i) => [i.id, i])); let d: Matrix4 | null = null;

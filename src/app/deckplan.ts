@@ -7,8 +7,10 @@ import { Quaternion, Vector3 } from "three";
 import { activeItems, type Item, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 import { choice, fold, gap, tool } from "./bar.ts";
+import type { Trace } from "./trace.ts";
 
-export interface DeckHost { plan(): Plan; items(): Item[]; sel(): string[]; select(ids: string[]): void; edit(f: () => void): void; library(): Map<string, Part>; say(t: string): void; hint(t: string): void; menu(x: number, y: number): void; changed(): void; close(): void; height(): number; setHeight(mm: number): void; /** Die ganze Baugruppe ist die Bühne, auch Geländer und Treppen lassen sich bewegen */ whole(): boolean }
+export interface DeckHost { plan(): Plan; items(): Item[]; sel(): string[]; select(ids: string[]): void; edit(f: () => void): void; library(): Map<string, Part>; say(t: string): void; hint(t: string): void; menu(x: number, y: number): void; changed(): void; close(): void; height(): number; setHeight(mm: number): void; /** Die ganze Baugruppe ist die Bühne, auch Geländer und Treppen lassen sich bewegen */ whole(): boolean;
+  /** Gewählte und zur Auswahl gehörende Spiegelebene, Linie oder Kreis der Anordnung, Werkzeug „Anordnen“ für die Leiste */ marks(): { plane: string; shown: string; curve: Vector3[]; hub: Vector3 | null }; pickPlane(id: string): void; movePlane(id: string, at: Vec3, by: Vec3, done: boolean): void; arrange(): Child }
 export type Face = "oben" | "vorn" | "seite" | "hinten";
 /** Umriss eines Teils, wie ihn die Ansicht zeigt: z läuft nach unten, von der Seite also die Höhe */
 interface Box extends Rect { id: string; deck: boolean; depth: number }
@@ -23,14 +25,14 @@ export class DeckPlan {
   private only: Set<string> | null = null; private known = new Set<string>();
   private part = ""; private turned = false; private view: { x: number; z: number; mm: number } | null = null; private next: number | null = null;
   private fingers = new Map<number, { x: number; y: number }>(); private at: P | null = null;
-  private drag: { kind: "pan" | "move" | "area" | "band"; from: P; px: { x: number; y: number }; view: { x: number; z: number; mm: number }; moved: boolean; hit: string; was: boolean; more: boolean; d: P } | null = null;
+  private drag: { kind: "pan" | "move" | "area" | "band" | "plane"; plane?: { id: string; at: Vec3; by: Vec3 }; from: P; px: { x: number; y: number }; view: { x: number; z: number; mm: number }; moved: boolean; hit: string; was: boolean; more: boolean; d: P } | null = null;
   private pinch: { gap: number; mm: number } | null = null;
 
   constructor(host: HTMLElement, c: DeckHost) {
     this.c = c; this.host = host; this.box.append(this.svg); host.append(this.box); new ResizeObserver(() => { if (this.on) this.draw(); }).observe(host);
     const v = this.svg; v.addEventListener("pointerdown", (e) => this.down(e)); v.addEventListener("pointermove", (e) => this.move(e)); v.addEventListener("pointerup", (e) => this.up(e)); v.addEventListener("pointercancel", (e) => { this.fingers.delete(e.pointerId); this.drag = null; this.pinch = null; this.draw(); }); v.addEventListener("pointerleave", () => { if (!this.drag) { this.at = null; this.draw(); } });
-    v.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0015), this.point(e)); }, { passive: false });
-    v.addEventListener("contextmenu", (e) => { e.preventDefault(); const id = this.hit(this.point(e)); if (!id) return; if (!this.c.sel().includes(id)) this.c.select([id]); this.c.menu(e.clientX, e.clientY); });
+    v.addEventListener("dblclick", () => this.seek?.finish()); v.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0015), this.point(e)); }, { passive: false });
+    v.addEventListener("contextmenu", (e) => { e.preventDefault(); const id = this.hit(this.point(e)); if (!id || this.seek) return; if (!this.c.sel().includes(id)) this.c.select([id]); this.c.menu(e.clientX, e.clientY); });
   }
   /** Beginnt mit diesen Podesten, ohne Angabe mit allen. Zu sehen ist es erst mit `show` */
   start(ids?: string[]) { const all = this.decks(null), pick = ids?.filter((i) => all.some((d) => d.id === i)); this.only = pick?.length ? new Set(pick) : null; this.known = new Set(this.c.items().map((i) => i.id)); this.live = true; this.view = null; this.next = null; this.mode = all.length ? "waehlen" : "setzen"; const first = all.find((d) => !this.only || this.only.has(d.id)); if (first) { this.part = first.part; this.turned = first.turned; } }
@@ -93,27 +95,56 @@ export class DeckPlan {
   /** Weg im Bild als Weg im Raum */
   private world(d: P): Vec3 { return this.face === "oben" ? [d.x, 0, d.z] : this.face === "seite" ? [0, -d.z, -d.x] : [this.face === "vorn" ? d.x : -d.x, -d.z, 0]; }
 
+  // ---------- Spiegelebenen, Linien und Kreise ----------
+  private seek: Trace | null = null;
+  trace(t: Trace | null) { this.seek = t; this.draw(); }
+  /** Stelle im Raum als Stelle im Bild, `y` ordnet nach der Tiefe */
+  private seen(v: Vector3): P & { y: number } { return this.face === "oben" ? { x: v.x, z: v.z, y: -v.y } : this.face === "seite" ? { x: -v.z, z: -v.y, y: -v.x } : this.face === "vorn" ? { x: v.x, z: -v.y, y: -v.z } : { x: -v.x, z: -v.y, y: v.z }; }
+  /** Spiegelebenen, die hier als Linie zu sehen sind: ein Punkt darauf und ihre Richtung im Bild */
+  private edges() {
+    const k = this.c.marks(); return Object.entries(this.c.plan().planes ?? {}).flatMap(([id, p]) => {
+      const on = id === k.plane || id === k.shown; if (p.hidden && !on) return []; const n = this.seen(new Vector3(...p.by).normalize()), l = Math.hypot(n.x, n.z); return l < 0.98 ? [] : [{ id, name: p.name, on, at: this.seen(new Vector3(...p.at)) as P, n: { x: n.x / l, z: n.z / l } }]; });
+  }
+  private edgeAt(p: P, reach: number) { const mm = this.look().mm; return this.edges().filter((e) => Math.abs((p.x - e.at.x) * e.n.x + (p.z - e.at.z) * e.n.z) < reach * mm)[0]; }
+  /** Stelle für einen Pfad: Ecken, Kanten und Mitten der Teile fangen, sonst das Raster. Von oben liegt der Pfad auf dem, was darunter ist */
+  private spot(p: P): { at: Vector3; name: string } {
+    const t = this.seek!, reach = this.look().mm * 12, all = this.boxes(), near = all.flatMap((b) => [-0.5, 0, 0.5].flatMap((i) => [-0.5, 0, 0.5].map((j) => ({ x: b.x + b.w * i, z: b.z + b.d * j })))).map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter((x) => x.d < reach).sort((a, b) => a.d - b.d)[0]?.q, q = near ?? { x: Math.round(p.x / 100) * 100, z: Math.round(p.z / 100) * 100 }, b = t.base, y = t.pts[0]?.y ?? (t.kind === "point" ? b.y : Math.max(0, ...this.decks().filter((d) => Math.abs(d.x - p.x) < d.w / 2 && Math.abs(d.z - p.z) < d.d / 2).map((d) => d.y)));
+    return { at: this.face === "oben" ? new Vector3(q.x, y, q.z) : this.face === "seite" ? new Vector3(b.x, Math.max(0, -q.z), -q.x) : new Vector3(this.face === "vorn" ? q.x : -q.x, Math.max(0, -q.z), b.z), name: near ? "Ecke oder Mitte" : this.face === "oben" ? `Höhe ${m(y)}` : "Freie Stelle" };
+  }
+  private overTrace(e: PointerEvent) { const p = this.point(e), mm = this.look().mm, reach = e.pointerType === "touch" ? 30 : 18; this.seek!.move((v) => { const q = this.seen(v); return { x: q.x / mm, y: q.z / mm, z: q.y }; }, p.x / mm, p.z / mm, reach, () => this.spot(p)); }
+  /** Zeichnet Spiegelebenen, die Linie der Anordnung und was gerade gezeigt wird */
+  private signs(X: (x: number) => number, Z: (z: number) => number): Element[] {
+    const out: Element[] = [], k = this.c.marks(), t = this.seek, way = (l: Vector3[], c: string) => { if (l.length > 1) out.push(s("polyline", { points: l.map((v) => { const q = this.seen(v); return `${X(q.x).toFixed(1)},${Z(q.z).toFixed(1)}`; }).join(" "), class: c })); }, dot = (v: Vector3, c: string, r = 5) => { const q = this.seen(v); out.push(s("circle", { cx: X(q.x), cy: Z(q.z), r, class: c })); };
+    for (const e of this.edges()) { const x = X(e.at.x), y = Z(e.at.z), d = { x: -e.n.z, y: e.n.x }, up = Math.abs(d.y) > Math.abs(d.x), f = up ? (20 - y) / d.y : (64 - x) / d.x; out.push(s("line", { x1: x - d.x * 9999, y1: y - d.y * 9999, x2: x + d.x * 9999, y2: y + d.y * 9999, class: `mirror${e.on ? " on" : ""}`, "data-plane": e.id }), s("text", { x: x + d.x * f + (up ? 8 : 0), y: y + d.y * f - (up ? 0 : 6), class: `mirror-name${up ? " up" : ""}` }, e.name)); }
+    way(k.curve, "curve"); if (k.hub) dot(k.hub, "hub", 4); if (!t) return out;
+    if (t.kind === "rail") { for (const l of t.lines) if (l !== t.over) way(l.pts.map((p) => new Vector3(...p)), "may"); if (t.over) way(t.over.pts.map((p) => new Vector3(...p)), "trace now"); }
+    else { way(t.way(), "trace"); for (const p of t.pts) dot(p, "knot"); if (t.at) dot(t.at, "knot now", 6); } return out;
+  }
+
   // ---------- Zeiger ----------
   private down(e: PointerEvent) {
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.svg.setPointerCapture(e.pointerId); this.svg.focus({ preventScroll: true });
     if (this.fingers.size === 2) { const [a, b] = [...this.fingers.values()]; this.pinch = { gap: Math.hypot(a.x - b.x, a.y - b.y), mm: this.look().mm }; this.drag = null; this.at = null; return; }
     if (this.fingers.size > 1) return; if (e.button === 2 || (e.button === 0 && e.ctrlKey)) return;
-    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, kind = pan || this.safe ? "pan" : this.put ? "area" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
+    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, edge = pan || this.safe || this.put || this.seek ? undefined : this.edgeAt(from, e.pointerType === "touch" ? 14 : 6), line = edge && (!hit || edge.id === this.c.marks().plane) ? edge : undefined, kind = pan || this.safe || this.seek ? "pan" : this.put ? "area" : line ? "plane" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
     if (kind === "move" && !was && !more) this.c.select([hit]);
-    this.drag = { kind, from, px: { x: e.clientX, y: e.clientY }, view: { ...this.look() }, moved: false, hit, was, more, d: { x: 0, z: 0 } };
+    this.drag = { kind, from, px: { x: e.clientX, y: e.clientY }, view: { ...this.look() }, moved: false, hit, was, more, d: { x: 0, z: 0 }, ...(line ? { plane: { id: line.id, at: [...this.c.plan().planes![line.id].at] as Vec3, by: [...this.c.plan().planes![line.id].by] as Vec3 } } : {}) };
   }
   private move(e: PointerEvent) {
     if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pinch) { const [a, b] = [...this.fingers.values()]; if (!b) return; const mid = { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }; this.zoom((this.pinch.mm * this.pinch.gap) / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) / this.look().mm, this.point(mid)); return; }
-    const g = this.drag; this.at = this.point(e); if (!g) { if (e.pointerType !== "touch") this.draw(); return; }
+    const g = this.drag; this.at = this.point(e); if (!g) { if (e.pointerType !== "touch") { if (this.seek) this.overTrace(e); this.draw(); } return; }
     if (!g.moved && Math.hypot(e.clientX - g.px.x, e.clientY - g.px.y) < 5) return; g.moved = true;
     if (g.kind === "pan") { this.view = { ...g.view, x: g.view.x - (e.clientX - g.px.x) * g.view.mm, z: g.view.z - (e.clientY - g.px.y) * g.view.mm }; this.draw(); return; }
     g.d = { x: this.at.x - g.from.x, z: this.at.z - g.from.z };
+    if (g.kind === "plane") { const q = g.plane!, n = new Vector3(...q.by).normalize(), from = new Vector3(...q.at).dot(n), to = Math.round((from + new Vector3(...this.world(g.d)).dot(n)) / (e.altKey ? 1 : 50)) * (e.altKey ? 1 : 50); this.c.movePlane(q.id, q.at.map((x, k) => x + n.getComponent(k) * (to - from)) as Vec3, q.by, false); this.c.hint(`Spiegelebene um ${m(to - from)} verschoben. Alt: ohne Raster`); this.draw(); return; }
     if (g.kind === "area") { const a = this.area(g.from, this.at); this.c.hint(a ? `${m(a.w)} × ${m(a.d)}, ${a.list.length} ${a.list.length === 1 ? "Podest" : "Podeste"}${a.skipped ? `, ${a.skipped} Plätze schon belegt` : ""}` : ""); }
     else if (g.kind === "move") { const d = this.shift(); this.c.hint(!this.upright ? `links/rechts ${m(d.x)}, vorn/hinten ${m(d.z)}` : d.z ? `${d.z < 0 ? "höher" : "tiefer"} ${m(Math.abs(d.z))}` : `${this.face === "seite" ? "vorn/hinten" : "links/rechts"} ${m(d.x)}`); } this.draw();
   }
   private up(e: PointerEvent) {
     this.fingers.delete(e.pointerId); if (this.pinch) { if (!this.fingers.size) this.pinch = null; return; } const g = this.drag; if (!g) return; const p = this.point(e), plan = this.c.plan(), y = this.height, group = this.group(); this.at = e.pointerType === "touch" ? null : p; this.c.hint("");
+    if (this.seek) { this.drag = null; if (!g.moved && e.button === 0) { this.overTrace(e); this.seek.click(); } this.draw(); return; }
+    if (g.plane) { const now = this.c.plan().planes?.[g.plane.id]; this.drag = null; if (g.moved && now) this.c.movePlane(g.plane.id, now.at, now.by, true); else this.c.pickPlane(g.plane.id); this.draw(); return; }
     const moved = g.moved, d = g.kind === "move" && moved ? this.shift() : null, area = g.kind === "area" && moved ? this.area(g.from, p) : null; this.drag = null;
     if (d && (d.x || d.z)) { const sel = new Set(this.c.sel()), l = plan.items.filter((i) => sel.has(i.id)); if (l.some((i) => i.locked)) this.c.say("Gesperrte Teile in der Auswahl, sie bleibt stehen"); else { const by = this.world(d); this.c.edit(() => { for (const i of l) i.pos = i.pos.map((v, k) => v + by[k]).map((v) => Math.round(v * 100) / 100) as Vec3; }); } }
     else if (area?.list.length) this.c.edit(() => { for (const k of area.list) putDeck(plan, k.part, k.x, y, k.z, k.turned, group); });
@@ -159,7 +190,8 @@ export class DeckPlan {
     out.push(...rest); const b = hull(now); if (b) { const y = Z(b.z0) - 16, x = X(b.x0) - 16; out.push(line(X(b.x0), y, X(b.x1), y, "dim"), line(X(b.x0), y - 5, X(b.x0), y + 5, "dim"), line(X(b.x1), y - 5, X(b.x1), y + 5, "dim"), text((X(b.x0) + X(b.x1)) / 2, y - 6, m(b.x1 - b.x0), "size"), line(x, Z(b.z0), x, Z(b.z1), "dim"), line(x - 5, Z(b.z0), x + 5, Z(b.z0), "dim"), line(x - 5, Z(b.z1), x + 5, Z(b.z1), "dim")); const t = text(x - 6, (Z(b.z0) + Z(b.z1)) / 2, m(b.z1 - b.z0), "size"); t.setAttribute("transform", `rotate(-90 ${x - 6} ${(Z(b.z0) + Z(b.z1)) / 2})`); out.push(t, text((X(b.x0) + X(b.x1)) / 2, Z(b.z1) + 22, "vorn, zum Publikum", "front")); }
     if (this.put) { const a = g?.kind === "area" && g.moved && this.at ? this.area(g.from, this.at) : null, one = !a && this.at && !g ? this.ghost(this.at) : null; for (const x of a?.list ?? []) out.push(rect(x, "ghost")); if (one) out.push(rect(one, this.level().some((o) => overlap(one, o)) ? "ghost bad" : "ghost")); }
     if (g?.kind === "band" && g.moved && this.at) out.push(rect({ x: (g.from.x + this.at.x) / 2, z: (g.from.z + this.at.z) / 2, w: Math.abs(this.at.x - g.from.x), d: Math.abs(this.at.z - g.from.z) }, "band"));
-    this.svg.setAttribute("viewBox", `0 0 ${w} ${hh}`); this.svg.style.cursor = this.put ? "crosshair" : ""; this.svg.replaceChildren(...out);
+    out.push(...this.signs(X, Z));
+    this.svg.setAttribute("viewBox", `0 0 ${w} ${hh}`); this.svg.style.cursor = this.put || this.seek ? "crosshair" : ""; this.svg.replaceChildren(...out);
   }
 
   /** Vorn, Seite und Hinten: Boden, Füße, Podeste und ihre Höhen */
@@ -180,7 +212,8 @@ export class DeckPlan {
       if (this.face === "seite") out.push(text(X(b.x0), Y(0) + 20, "vorn", "front"), text(X(b.x1), Y(0) + 20, "hinten", "front")); else out.push(text((X(b.x0) + X(b.x1)) / 2, Y(0) + 20, this.face === "vorn" ? "von vorn gesehen" : "von hinten gesehen", "front"));
     } else out.push(text(w / 2, Y(0) + 24, "Noch kein Podest, gesetzt wird von oben", "front"));
     if (g?.kind === "band" && g.moved && this.at) out.push(rect({ x: (g.from.x + this.at.x) / 2, z: (g.from.z + this.at.z) / 2, w: Math.abs(this.at.x - g.from.x), d: Math.abs(this.at.z - g.from.z) }, "band"));
-    this.svg.setAttribute("viewBox", `0 0 ${w} ${hh}`); this.svg.style.cursor = ""; this.svg.replaceChildren(...out);
+    out.push(...this.signs(X, Y));
+    this.svg.setAttribute("viewBox", `0 0 ${w} ${hh}`); this.svg.style.cursor = this.seek ? "crosshair" : ""; this.svg.replaceChildren(...out);
   }
 
   // ---------- Leiste und linke Spalte ----------
@@ -192,7 +225,7 @@ export class DeckPlan {
         // Hebt sich die ganze Bühne, geht mit, was darauf steht oder daran hängt, etwa das Geländer. Was am Boden steht, bleibt
         const parts = this.c.plan().parts, all = this.decks(), low = Math.min(...all.map((d) => d.y - parts[d.part].size[1])) - 150, by = v - high, along = new Set(this.c.whole() && !picked.length && all.every((d) => d.y === high) ? this.c.items().filter((i) => !on.has(i.id) && bounds([i], parts).min.y > low).map((i) => i.id) : []);
         this.c.edit(() => { for (const i of this.c.plan().items) if (i.locked) continue; else if (on.has(i.id)) i.pos = [i.pos[0], v, i.pos[2]]; else if (along.has(i.id)) i.pos = [i.pos[0], i.pos[1] + by, i.pos[2]]; }); } }))]), gap(),
-      !this.upright && tool("drehen", "Drehen", { id: "deck-turn", title: "Um 90° drehen (Taste R)", disabled: !set && !some, onclick: () => this.turn() }), some && !set && tool("weg", "Löschen", { id: "deck-del", title: "Löschen (Entf)", onclick: () => this.remove() }), tool("alles", "Alles zeigen", { title: "Alles zeigen (Taste F)", onclick: () => this.fit() }), h("button", { className: "main", id: "deck-done", title: this.c.whole() ? "Schließt die Baugruppe" : "Zurück zum Plan", onclick: () => this.c.close() }, "Fertig")];
+      !this.upright && tool("drehen", "Drehen", { id: "deck-turn", title: "Um 90° drehen (Taste R)", disabled: !set && !some, onclick: () => this.turn() }), !set && this.c.arrange(), some && !set && tool("weg", "Löschen", { id: "deck-del", title: "Löschen (Entf)", onclick: () => this.remove() }), tool("alles", "Alles zeigen", { title: "Alles zeigen (Taste F)", onclick: () => this.fit() }), h("button", { className: "main", id: "deck-done", title: this.c.whole() ? "Schließt die Baugruppe" : "Zurück zum Plan", onclick: () => this.c.close() }, "Fertig")];
   }
   remove() { const on = new Set(this.boxes().filter((d) => this.c.sel().includes(d.id)).map((d) => d.id)), plan = this.c.plan(), locked = plan.items.some((i) => on.has(i.id) && i.locked); if (on.size) this.c.edit(() => { plan.items = plan.items.filter((i) => !on.has(i.id) || i.locked); }); if (locked) this.c.say("Gesperrtes bleibt stehen"); }
   left(): Child[] {

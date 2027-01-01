@@ -20,6 +20,7 @@ import { frontTexture } from "./front.ts";
 import { parseGlb } from "./own.ts";
 import { adjust, axesOf, rigid, type Axis as Motion } from "../core/axes.ts";
 import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
+import type { Shown, Trace } from "./trace.ts";
 import { Live } from "./live.ts";
 import type { Bodies } from "../core/gdtfwrite.ts";
 import type { Tris } from "../core/mesh.ts";
@@ -54,6 +55,8 @@ const tint = (color: number, opacity: number) => new MeshBasicMaterial({ color, 
 const TINTS = { pair: tint(0x3fd0d8, 0.28), on: tint(0x2f8dff, 0.5), locked: tint(0xf2b13b, 0.35), over: tint(0xff2418, 0.62), warn: tint(0xff9100, 0.4) };
 type Look = "on" | "locked" | "snap" | "pair" | Alarm;
 const MIRROR = { on: line(0x3fd0d8, 2.6), off: line(0x3fd0d8, 1.2, 0.5) };
+/** Linien, an denen etwas angeordnet ist oder werden kann */
+const TRACE = { now: line(0x4fcf83, 4), may: line(0xffd34d, 1.6, 0.55), way: line(0xffd34d, 2.6), own: line(0x3fd0d8, 2.2) };
 const CHAIN = new CylinderGeometry(1, 1, 1, 8), STEEL = new MeshStandardMaterial({ color: 0x8d9299, metalness: 0.7, roughness: 0.4 });
 const BALL = new SphereGeometry(1, 12, 8), WAY = ["links/rechts", "Höhe", "vorn/hinten"], FLAT = ["Senkrecht, von der Seite gesehen", "Waagerecht", "Senkrecht, von vorn gesehen"];
 const signed = (mm: number) => `${mm < 0 ? "−" : "+"}${(Math.abs(mm) / 1000).toLocaleString("de", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m`;
@@ -482,12 +485,13 @@ export class Viewer {
     wipe(this.glows); wipe(this.guide); this.gizmo.visible = false; this.rings.visible = false;
     if (!this.plan) return;
     if (this.view === "live") { wipe(this.alerts); this.aims(); return; }
-    this.weigh(this.active()); this.gizmo.only = null; this.drawPlanes();
+    this.weigh(this.active()); this.gizmo.only = null; this.drawPlanes(); if (this.curve.length > 1) this.planes.add(this.stroke(this.curve, TRACE.own)); if (this.hub) { const u = 120, c = (x: number, y: number, z: number) => this.hub!.clone().add(new Vector3(x, y, z)); for (const d of [[u, 0, 0], [0, u, 0], [0, 0, u]]) this.planes.add(this.stroke([c(-d[0], -d[1], -d[2]), c(d[0], d[1], d[2])], TRACE.own)); }
     for (const id of this.plane.pair) { const o = this.objs.get(id); if (o?.visible && !this.sel.has(id)) this.outline(o, "pair"); }
     for (const id of this.sel) { const o = this.objs.get(id); if (o?.visible) this.outline(o); }
     const items = this.chosen();
     if (this.task) { this.showTask(); return; }
     if (this.tape) { this.showTape(); return; }
+    if (this.seek) { this.showTrace(); return; }
     const plane = this.plane.on && this.plan.planes?.[this.plane.on], border = this.borders.find((b) => b.id === this.plane.on);
     if (plane && border && !this.frozen && !this.safe) { const n = new Vector3(...plane.by).normalize(); this.gizmo.only = (g) => (g.kind === "move" && g.axis === 0) || (g.kind === "turn" && g.axis === 1); this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[2]).multiplyScalar(0.5); this.gizmo.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), n); return; }
     if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
@@ -718,6 +722,31 @@ export class Viewer {
     this.showTape(); this.draw();
   }
 
+  // ---------- Gurt, Pfad oder Mitte zeigen ----------
+  private seek: Trace | null = null; private seekList: Point[] = [];
+  /** Linie oder Kreis der ausgewählten Anordnung und seine Mitte */
+  curve: Vector3[] = []; hub: Vector3 | null = null;
+  get tracing() { return this.seek; }
+  trace(t: Trace | null) { if (t) { this.abort(); this.measure(null); } this.seek = t; this.seekList = t && t.kind !== "rail" ? this.tapeList() : []; this.shown.clear(); this.style(); this.draw(); }
+  private stroke(p: Vector3[], m: LineMaterial) { const l = new LineSegments2(new LineSegmentsGeometry().setPositions(p.slice(1).flatMap((x, k) => [...p[k].toArray(), ...x.toArray()])), m); l.raycast = () => {}; l.renderOrder = 6; return l; }
+  private showTrace() {
+    const t = this.seek!, add = (p: Vector3[], m: LineMaterial) => { const l = this.stroke(p, m); l.userData.line = true; this.guide.add(l); }; for (const l of this.guide.children) if (l.userData.line) (l as LineSegments2).geometry.dispose(); wipe(this.guide);
+    if (t.kind === "rail") { for (const l of t.lines) if (l !== t.over) add(l.pts.map((p) => new Vector3(...p)), TRACE.may); if (t.over) add(t.over.pts.map((p) => new Vector3(...p)), TRACE.now); return; }
+    const list = this.seekList.filter((p) => this.shown.has(p)); if (list.length) this.dots(list.map((p) => p.at), 0xe8eaeb, this.px(list[0].at) * 3);
+    const way = t.way(); if (way.length) add(way, TRACE.way); for (const p of t.pts) this.dots([p], 0xffd34d, this.px(p) * 6); if (t.at) this.dots([t.at], 0x4fcf83, this.px(t.at) * 7);
+  }
+  private overTrace(ray: Raycaster, hit: { id: string; at: Vector3 } | null, x: number, y: number, finger: boolean) {
+    const t = this.seek!, W = this.host.clientWidth, H = this.host.clientHeight, see: Shown = (p) => { const s = p.clone().project(this.cam); return Math.abs(s.z) > 1 ? null : { x: ((s.x + 1) / 2) * W, y: ((1 - s.y) / 2) * H, z: s.z }; };
+    t.move(see, x, y, t.kind === "rail" ? (finger ? 36 : 22) : finger ? 28 : 16, () => {
+      // Von vorn und von der Seite liegt alles in der Tiefe der Auswahl, von oben auf der Höhe des ersten Punkts
+      const k = this.view === "seite" ? 0 : this.view === "oben" ? 1 : this.deep ? -1 : 2, flat = new Plane(new Vector3(...(k === 0 ? [1, 0, 0] : k === 2 ? [0, 0, 1] : [0, 1, 0]) as Vec3), k === 0 ? -t.base.x : k === 2 ? -t.base.z : 0);
+      const point = this.nearest(this.seekList, ray, hit?.id ?? null, false, true, x, y, finger ? 28 : 16), free = (k < 0 || k === 1 ? hit?.at.clone() : null) ?? ray.ray.intersectPlane(flat, new Vector3()); if (!point && (!free || free.length() > 100000)) return null;
+      const at = (point?.at ?? free!).clone(); if (!point) { if (this.grid) for (const j of [0, 1, 2]) { if (j === 1 && hit) continue; at.setComponent(j, Math.round(at.getComponent(j) / this.grid) * this.grid); } at.round(); }
+      if (k === 0) at.x = t.base.x; else if (k === 2) at.z = t.base.z; else if (k === 1) at.y = t.kind === "point" ? t.base.y : t.pts[0]?.y ?? at.y; return { at, name: point?.name ?? (hit && k < 2 && k !== 0 ? "Stelle auf der Oberfläche" : k === 0 || k === 2 ? "Freie Stelle" : "Stelle auf dem Boden") };
+    });
+    this.showTrace(); this.draw();
+  }
+
   // ---------- Auswählen und Ziehen ----------
   private drag() {
     const el = this.renderer.domElement, ray = new Raycaster(), ptr = new Vector2();
@@ -752,7 +781,7 @@ export class Viewer {
       downAt = [e.clientX, e.clientY]; hitId = null; active = false; poses = null; held = null; only = null; stuck = false; still = false; lastMove = null;
       if (e.button !== 0 || e.ctrlKey) return;
       if (this.view === "live") { if (!this.safe) ringDrag(e); return; }
-      aim(e); if (this.task || this.tape) return;   // Klick zählt beim Loslassen, Ziehen dreht die Ansicht
+      aim(e); if (this.task || this.tape || this.seek) return;   // Klick zählt beim Loslassen, Ziehen dreht die Ansicht
       if (this.safe) return;
       const grab = this.rings.pick(ray);
       if (grab) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(this.active()); stuck = !!base.find((i) => i.id === grab.axis.item)?.locked; held = { grip: null, motion: grab, at: grab.axis.at.clone(), pivot: grab.axis.at.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
@@ -850,6 +879,7 @@ export class Viewer {
       if (e.buttons || this.view === "live") return;
       if (this.task) { aim(e); const r = el.getBoundingClientRect(); this.overTask(ray, pick()?.id ?? null, e.clientX - r.left, e.clientY - r.top); return; }
       if (this.tape) { aim(e); const r = el.getBoundingClientRect(); this.overTape(ray, pick(), e.clientX - r.left, e.clientY - r.top, 16); el.style.cursor = "crosshair"; return; }
+      if (this.seek) { aim(e); const r = el.getBoundingClientRect(); this.overTrace(ray, pick(), e.clientX - r.left, e.clientY - r.top, false); el.style.cursor = "crosshair"; return; }
       if (this.gizmo.visible || this.rings.visible) { aim(e); const m = this.rings.pick(ray)?.axis ?? null, g = m ? null : gripAt(); el.style.cursor = g || m ? "grab" : ""; if (Number(this.gizmo.light(g)) | Number(this.rings.light(m))) this.draw(); if (m) { this.on.hint(m.name); told = true; } else if (told) { this.on.hint(""); told = false; } } else el.style.cursor = "";
     });
     /** X, Y und Z beschränken einen laufenden Zug auf eine Achse, noch einmal gibt ihn wieder frei */
@@ -865,12 +895,13 @@ export class Viewer {
       }
       if (still) { still = false; return; }   // mit Escape abgebrochen
       if (click(e) && (e.button === 2 || (e.button === 0 && e.ctrlKey))) {
-        if (this.task || this.tape) return; aim(e); const h = pick(); this.under = h?.id ?? null;
+        if (this.task || this.tape || this.seek) return; aim(e); const h = pick(); this.under = h?.id ?? null;
         if (h && !this.sel.has(h.id)) this.on.select(whole([h.id], this.active(), this.scope)); else if (!h) this.on.select([]);
         this.on.menu(e.clientX, e.clientY); return;
       }
       if (this.task) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTask(ray, pick()?.id ?? null, e.clientX - r.left, e.clientY - r.top); this.clickTask(); } return; }
       if (this.tape) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTape(ray, pick(), e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch" ? 28 : 16); this.clickTape(); } return; }
+      if (this.seek) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTrace(ray, pick(), e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch"); this.seek.click(); } return; }
       if (!held) { if (this.safe && click(e) && e.button === 0) { const h = touch(e); this.on.select(h ? whole([h.id], this.active(), this.scope) : []); return; } if (click(e) && e.button === 0) { const r = el.getBoundingClientRect(), p = this.planeHit(e.clientX - r.left, e.clientY - r.top); if (p) this.on.pickPlane?.(p); else this.on.select([]); } return; }
       if (held.plane) { controls(true); this.on.hint(""); this.dragging = false; const p = held.plane, now = this.plan.planes?.[p.id]; held = null; if (active && now) this.on.plane?.(p.id, now.at, now.by, true); active = false; return; }
       controls(true); this.on.hint(""); this.dragging = false; const done = active && poses && e.type === "pointerup" ? poses : null; held = null;
@@ -888,7 +919,7 @@ export class Viewer {
     });
     el.addEventListener("dblclick", (e) => { if (e.timeStamp - twice > 600) double(e); });
     const double = (e: MouseEvent) => {
-      if (this.tape) return; aim(e);
+      if (this.tape) return; if (this.seek) { this.seek.finish(); return; } aim(e);
       if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; }
       const h = touch(e), ground = h || this.task ? null : ray.intersectObjects(this.room.children, false).find((x) => x.object.userData.room); if (ground && !this.inside && !this.pale) { this.on.room(ground.object.userData.room); return; }
       if (!h && (this.focus || this.pale) && !this.task) { this.on.exit?.(); return; }

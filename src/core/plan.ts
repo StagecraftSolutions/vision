@@ -1,6 +1,7 @@
 // Datenformat eines Plans. Maße in mm, x nach rechts, y nach oben, z nach vorn (wie in der Library).
 // Ohne Browser nutzbar: Dieser Ordner soll später auch in StageCraft laufen.
 
+import { validShape } from "./arrange.ts";
 import { validStock, type Count } from "./sync.ts";
 import { validCounts, type Counts } from "./deckparts.ts";
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
@@ -210,7 +211,11 @@ export interface Mvr { aux?: string; user?: string; layers?: string[]; files?: R
 export interface Choice { id: string; name: string; options: string[]; active: number }
 
 /** Vervielfältigung: gespiegelt an der Ebene durch `at` mit der Richtung `by`, oder eine Reihe mit dem Abstand `by`. `plane`: gemeinsame Ebene, `at` und `by` folgen ihr */
-export interface Twin { mirror: boolean; at: Vec3; by: Vec3; plane?: string }
+export interface Twin { mirror: boolean; at: Vec3; by: Vec3; plane?: string;
+  /** Kreis um die Achse `by` durch `at`: Winkel vom ersten bis zum letzten Exemplar, 360 für den ganzen Kreis */ arc?: number; /** Statt in einer Reihe entlang einer Linie */ track?: Track;
+  /** Exemplare drehen sich mit Kreis oder Linie */ turn?: boolean; /** Plätze auf Kreis oder Linie */ count?: number }
+/** Linie in mm. `rail`: Traverse oder Rohr, zu dem sie gehört. Ohne `gap` verteilen sich die Exemplare zwischen den Rändern `from` und `to` */
+export interface Track { pts: Vec3[]; smooth?: true; closed?: true; rail?: string; from?: number; to?: number; gap?: number }
 export interface Plan {
   format: "stagecraft-vision";
   version: 1;
@@ -315,7 +320,7 @@ export function readPlan(text: string): Plan {
   if (p.items.some((i) => i.light !== undefined && !validLight(i.light)) || (p.look !== undefined && !validLook(p.look))) throw new Error("Der Plan enthält unlesbare Lichteinstellungen.");
   if (p.items.some((i) => (i.joints !== undefined && !(i.joints && typeof i.joints === "object" && Object.values(i.joints).every((x) => Number.isFinite(x)))) || (i.hitch !== undefined && typeof i.hitch !== "string"))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
   if (p.items.some((i) => (i.group !== undefined && typeof i.group !== "string") || (i.locked !== undefined && i.locked !== true) || (i.house !== undefined && i.house !== true))) throw new Error("Der Plan enthält ein unlesbares Objekt.");
-  for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
+  for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x) || !validShape(t)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.twin !== undefined && !(Object.hasOwn(p.twins ?? {}, i.twin.of) && Number.isInteger(i.twin.n) && typeof i.twin.src === "string"))) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
   if (p.planes !== undefined && !validPlanes(p.planes)) throw new Error("Der Plan enthält eine unlesbare Spiegelebene.");

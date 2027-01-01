@@ -5,6 +5,8 @@
   Im Plan: **Einrasten** an oder aus, daneben das **Raster** (mit Achsen und Verbinden), **Messen**, **Anzeige** und **Alles zeigen**.
 - Auf dem Handy und neben dem Live-Bild bleiben nur die Symbole. Bewegt ein Finger das Bild oder ein Teil, verschwindet die Leiste, bis er loslässt.
 - Ein Klick daneben oder Escape schließt ein offenes Feld. Bausteine dafür: `src/app/bar.ts`. Neue Einstellungen gehören in ein Feld, nicht in die Leiste.
+- Die Kopfzeile hat auf dem Handy zwei Zeilen: Name mit Speicherstand, Rückgängig und Speichern, darunter die Ansichten und die Live-Ansicht (Lampe).
+  Wiederholen, Pläne und Fahrplan liegen hinter „⋮“. Seltenes gehört dorthin (`#more-list` in `index.html`).
 
 ## Auswählen
 - Ausgewähltes ist blau eingefärbt und kräftig umrandet, Gesperrtes orange. Escape hebt die Auswahl auf, auch aus einem Feld heraus.

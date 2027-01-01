@@ -729,12 +729,21 @@ function selectAll() { sel = activeItems(plan).filter((i) => (!viewer.inside || 
 const VIEWS: [View, string][] = [["3d", "3D"], ["oben", "Oben"], ["vorn", "Vorn"], ["seite", "Seite"], ["hinten", "Hinten"]];
 /** Im Rack zählen vorn und hinten, der Rest steht dahinter. Die Tasten bleiben gleich */
 const RACK_VIEWS = [2, 4, 3, 0];
+/** Knopf der Kopfzeile: am Handy steht das Symbol, sonst der Text */
+const sign = (id: string, symbol: string, text: string) => $(id).replaceChildren(icon(symbol, 20), h("span", { className: "t" }, text));
+sign("to-home", "start", "Vision"); sign("save", "sichern", "Speichern"); sign("undo", "zurueck", "Rückgängig"); $("more").append(icon("mehr", 20, 3));
+{ // Am Handy liegt Selteneres hinter „Mehr“, am großen Bildschirm steht es in der Zeile
+  const list = $("more-list"), b = $("more"), set = (on: boolean) => { list.classList.toggle("open", on); b.setAttribute("aria-expanded", String(on)); };
+  b.onclick = () => set(!list.classList.contains("open")); list.onclick = () => set(false);
+  addEventListener("pointerdown", (e) => { if (!list.contains(e.target as Node) && !b.contains(e.target as Node)) set(false); }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && list.classList.contains("open")) { e.stopImmediatePropagation(); e.preventDefault(); set(false); b.focus(); } }, true);
+}
 function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
     ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
     ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Nummern, Modi und DMX-Adressen aller Lampen", onclick: openPatch }, "Patch")]));
-  const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
+  const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); sign("live", "licht", on ? "Live-Ansicht beenden" : "Live-Ansicht");
 }
 let before: View = "3d";
 function setView(v: View) {
@@ -1237,7 +1246,7 @@ if (cloud) {
   // Im Reiter von StageCraft ist wenig Platz. Das iPhone kann kein Vollbild, dort fehlt der Knopf
   if (document.fullscreenEnabled) {
     const full = h("button", { id: "full", className: cloud?.set ? "main" : "", title: "Vision über den ganzen Bildschirm, Escape beendet", onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Vollbild geht in diesem Browser nicht")) }, "Vollbild");
-    $("live").after(full); document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Vollbild beenden" : "Vollbild"; });
+    $("road").after(full); document.addEventListener("fullscreenchange", () => { full.textContent = document.fullscreenElement ? "Vollbild beenden" : "Vollbild"; });
   }
   try { await store.init(); await reload(); await cloud.begin(); await openSub(cloud.sub); } catch (e) { openPlan(emptyPlan()); fail("StageCraft", e); }
 } else try {

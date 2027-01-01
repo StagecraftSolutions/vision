@@ -209,7 +209,20 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 @media screen and (max-width: 700px) { .arr-manual { grid-template-columns: minmax(0, 1fr) } .arr-paper { max-width: 260px } }
 @media print { #array, .noprint { display: none } .arr-manual, dialog ol li, dialog .note { break-inside: avoid } }
 @media (max-width: 1600px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
-@media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } #name { flex: 1 1 200px } #saved { flex: 1 1 200px; text-align: left } }
+@media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } }
+/* Kopfzeile: am Handy zwei Zeilen mit Symbolen, Selteneres hinter „Mehr“ */
+@media (min-width: 901px) { #more-list { display: contents } #more, body > header button > svg { display: none } }
+@media (max-width: 900px) {
+  .stage { min-height: 0 } body { grid-template-rows: auto max(60vh, min(68vh, 100vh - 230px)) auto auto }
+  body > header { position: relative; display: grid; grid-template: "home name undo save more" auto "home state undo save more" auto "views views views views live" auto / 40px minmax(0, 1fr) 40px 40px 40px; gap: 0 4px; padding: 6px 8px }
+  body > header button { min-height: 40px } body > header > button, #to-home { display: grid; place-items: center; width: 40px; padding: 0; border-color: transparent; background: transparent } body > header > button.main { background: var(--sc-accent-solid) } body > header button > svg { display: block }
+  body > header > button .t, #to-home .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  body > header h1 { grid-area: home; align-self: center; line-height: 1 } #name { grid-area: name; width: 100%; padding: 2px 6px; border-color: transparent; text-overflow: ellipsis } #name:focus { border-color: var(--sc-line) } #saved { grid-area: state; width: auto; padding: 0 7px; font-size: 12px; text-align: left }
+  #undo { grid-area: undo; align-self: center } #save { grid-area: save; align-self: center } #more { grid-area: more; align-self: center } #live { grid-area: live; align-self: end }
+  #views { grid-area: views; margin: 6px 0 0 } #views button { flex: 1; min-height: 34px; padding: 0 2px }
+  #more-list { position: absolute; z-index: 4; top: 50px; right: 8px; min-width: 190px; padding: 4px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #more-list:not(.open) { display: none } #more-list.open { display: grid } #more-list button { border: 0; padding: 0 12px; text-align: left }
+  body.hosted > header h1 { visibility: hidden; width: 0 } body.hosted > header { grid-template-columns: 0 minmax(0, 1fr) 40px 40px 40px }
+}
 .muted + .new-list { margin-top: 8px } .new-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px } .new-list li { display: block; padding: 0; border: 0 } .new-list button { display: grid; gap: 2px; width: 100%; height: 100%; padding: 10px 14px; align-content: start; text-align: left } .new-list b { font-weight: 500 } .new-list small { font-size: 12px; color: var(--sc-muted) }
 /* Startseite: liegt über dem Editor, hinter dem Kopf steht dessen 3D-Bild */
 #home { position: fixed; inset: 0; z-index: 4; overflow-y: auto; outline: 0 } #home[hidden] { display: none }

@@ -24,6 +24,7 @@ export class Flat {
   /** Hilfslinien, Raster und Lochbild, gelten für alle Blenden */
   set = { guides: true, grid: 0, from: "mitte" as "mitte" | "ecke", holes: false };
   sheet: Sheet | null = null; cons: Connectors | null = null;
+  /** Nur ansehen */ safe = false;
   private box = h("div", { id: "flat", hidden: true }); private svg = s("svg", { role: "img", tabindex: 0 }) as SVGSVGElement;
   private view: { x: number; y: number; mm: number } | null = null;   // Mitte des Bilds und mm je Bildpunkt
   private live: Blende | null = null; private guides: Guide[] = []; private frame: { a: Point; b: Point } | null = null;
@@ -68,9 +69,10 @@ export class Flat {
     if (e.button === 1 || e.button === 2) { this.drag = { id: -1, from: { x: e.clientX, y: e.clientY }, at: { ...this.now() }, base, me: blank, moved: false, was }; return; }
     if (e.button) return;
     const plate = id ? null : (e.target as Element).closest?.("[data-sheet]")?.getAttribute("data-sheet"); if (plate && this.sheet.plates && !e.shiftKey) { if (this.pick.size) this.choose([]); this.sheet.plates.choose(plate); return; }
+    if (this.safe && !id && !e.shiftKey) { if (this.pick.size) this.choose([]); this.drag = { id: -1, from: { x: e.clientX, y: e.clientY }, at: { ...this.now() }, base, me: blank, moved: false, was }; return; }
     if (!id) { this.drag = { id: -2, from: p, at: p, base, me: blank, moved: false, was: e.shiftKey ? was : [] }; if (!e.shiftKey && this.pick.size) this.choose([]); return; }
     if (e.shiftKey) { this.choose(this.pick.has(id) ? was.filter((x) => x !== id) : [...was, id]); if (!this.pick.has(id)) return; } else if (!this.pick.has(id)) this.choose([id]);
-    if (this.sheet.fixed) return;
+    if (this.sheet.fixed || this.safe) return;
     const l = [...this.pick].flatMap((k) => all.get(k) ?? []), x0 = Math.min(...l.map((b) => b.x - b.w / 2)), x1 = Math.max(...l.map((b) => b.x + b.w / 2)), y0 = Math.min(...l.map((b) => b.y - b.h / 2)), y1 = Math.max(...l.map((b) => b.y + b.h / 2));
     this.drag = { id: 1, from: p, at: p, base, me: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 }, moved: false, was };
   }

@@ -17,7 +17,7 @@ const NS = "http://www.w3.org/2000/svg", s = (tag: string, a: Record<string, str
 const m = (mm: number) => `${(mm / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`;
 
 export class DeckPlan {
-  /** gerade zu sehen */ on = false; /** eine Bühne wird bearbeitet, auch während 3D zu sehen ist */ live = false; face: Face = "oben"; mode: "waehlen" | "setzen" = "waehlen";
+  /** Nur ansehen */ safe = false; /** gerade zu sehen */ on = false; /** eine Bühne wird bearbeitet, auch während 3D zu sehen ist */ live = false; face: Face = "oben"; mode: "waehlen" | "setzen" = "waehlen";
   private box = h("div", { id: "decks", hidden: true }); private svg = s("svg", { role: "img", tabindex: 0, "aria-label": "Bühne" }) as SVGSVGElement; private c: DeckHost; private host: HTMLElement;
   /** Podeste, die hier bearbeitet werden, null: alle */
   private only: Set<string> | null = null; private known = new Set<string>();
@@ -47,7 +47,7 @@ export class DeckPlan {
   private get now(): Part | undefined { const l = this.choices(); return l.find((p) => p.id === this.part) ?? l.find((p) => p.size[0] === 2000 && p.size[2] === 1000 && p.docks.some((d) => d.system === "frame-nivtec")) ?? l[0]; }
   /** Höhe für neue Podeste */
   private get height() { return this.next ?? this.decks()[0]?.y ?? this.c.height(); }
-  private get put() { return this.mode === "setzen" && !this.upright; }
+  private get put() { return this.mode === "setzen" && !this.upright && !this.safe; }
   private get upright() { return this.face !== "oben"; }
   private item(i: Item, deck: boolean): Box {
     const b = bounds([i], this.c.plan().parts), x = (b.min.x + b.max.x) / 2, y = -(b.min.y + b.max.y) / 2, z = (b.min.z + b.max.z) / 2, w = b.max.x - b.min.x, hi = b.max.y - b.min.y, d = b.max.z - b.min.z, o = { id: i.id, deck };
@@ -98,7 +98,7 @@ export class DeckPlan {
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.svg.setPointerCapture(e.pointerId); this.svg.focus({ preventScroll: true });
     if (this.fingers.size === 2) { const [a, b] = [...this.fingers.values()]; this.pinch = { gap: Math.hypot(a.x - b.x, a.y - b.y), mm: this.look().mm }; this.drag = null; this.at = null; return; }
     if (this.fingers.size > 1) return; if (e.button === 2 || (e.button === 0 && e.ctrlKey)) return;
-    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, kind = pan ? "pan" : this.put ? "area" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
+    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, kind = pan || this.safe ? "pan" : this.put ? "area" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
     if (kind === "move" && !was && !more) this.c.select([hit]);
     this.drag = { kind, from, px: { x: e.clientX, y: e.clientY }, view: { ...this.look() }, moved: false, hit, was, more, d: { x: 0, z: 0 } };
   }
@@ -120,7 +120,7 @@ export class DeckPlan {
     else if (g.kind === "area" && !moved) {
       const r = this.ghost(p), t = this.now; if (r && t) { if (this.level().some((o) => overlap(r, o))) this.c.say("Hier liegt schon ein Podest"); else this.c.edit(() => putDeck(plan, t, r.x, y, r.z, this.turned, group)); }
     } else if (g.kind === "band" && moved) { const x0 = Math.min(p.x, g.from.x), x1 = Math.max(p.x, g.from.x), z0 = Math.min(p.z, g.from.z), z1 = Math.max(p.z, g.from.z); this.c.select([...new Set([...this.c.sel(), ...this.boxes().filter((k) => k.x > x0 && k.x < x1 && k.z > z0 && k.z < z1).map((k) => k.id)])]); }
-    else if (!moved && g.kind === "move" && g.more) this.c.select(g.was ? this.c.sel().filter((i) => i !== g.hit) : [...this.c.sel(), g.hit]); else if (!moved && g.kind === "move" && g.was && this.c.sel().length > 1) this.c.select([g.hit]); else if (!moved && g.kind === "pan") this.c.select([]);
+    else if (!moved && g.kind === "move" && g.more) this.c.select(g.was ? this.c.sel().filter((i) => i !== g.hit) : [...this.c.sel(), g.hit]); else if (!moved && g.kind === "move" && g.was && this.c.sel().length > 1) this.c.select([g.hit]); else if (!moved && g.kind === "pan") this.c.select(this.safe && g.hit ? [g.hit] : []);
     this.draw();
   }
 

@@ -7,7 +7,7 @@ import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "
 import { boxOf } from "../core/rooms.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; dialog(title: string, ...kids: Child[]): void }
+export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; /** Nur ansehen */ safe(): boolean; unlock(): void; dialog(title: string, ...kids: Child[]): void }
 type Listen = { from: number; to: number; ear: number };
 
 /** Je 3 dB eine Stufe, hell ist laut. Eine Farbe in Abstufungen, damit laut und leise auch ohne Farbsehen lesbar bleiben */
@@ -75,7 +75,7 @@ export class ArrayView {
     });
     const count = (d: number) => { const pins = [...this.setup.pins]; if (d > 0) pins.push(Math.min(pins.at(-1) ?? 0, pin(a, parts, 1)?.max ?? 0)); else pins.pop(); this.put({ ...this.setup, pins }); };
     return [
-      h("div", { className: "row" }, h("button", { className: "main", id: "array-back", title: "Escape", onclick: () => this.c.close() }, "Übernehmen und zurück"), h("button", { disabled: same, onclick: () => this.put(JSON.parse(this.before)) }, "Verwerfen")),
+      h("div", { className: "row" }, h("button", { className: "main", id: "array-back", title: "Escape", onclick: () => this.c.close() }, this.c.safe() ? "Zurück" : "Übernehmen und zurück"), this.c.safe() ? h("button", { id: "array-unlock", title: "Bearbeiten erlauben", onclick: () => this.c.unlock() }, "Entsperren") : h("button", { disabled: same, onclick: () => this.put(JSON.parse(this.before)) }, "Verwerfen")),
       h("h2", {}, `Line-Array, ${side.elements.length} × ${name}`),
       h("div", { id: "array-scale" }, this.scale()), range,
       !a.free && (!a.hooks.length || a.hooks.length === 2) ? h("label", { className: "arr-tilt" }, "Neigung des Rahmens in Grad, nach unten positiv", h("input", { type: "number", step: "0.5", value: String(-side.frame.angle), "data-key": "tilt", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && Math.abs(v) <= 60) { if (a.hooks.length) this.lean(v); else this.put(this.setup, v); } } })) : null,

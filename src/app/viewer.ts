@@ -104,6 +104,8 @@ function tube(way: Vec3[], r: number): TubeGeometry {
 
 export class Viewer {
   view: View = "3d";
+  /** Nur ansehen: Ein Finger auf einem Teil dreht die Ansicht, Tippen wählt aus, nichts lässt sich ziehen */
+  safe = false;
   snap = true;
   grid = 100;
   beams = true;
@@ -116,7 +118,7 @@ export class Viewer {
   veiled = new Set<string>();
   seen(i: Item) { return !this.hidden.has(this.plan.parts[i.part].layer) && !this.veiled.has(i.id); }
   /** Geöffnete Gruppe: Nur ihr Inhalt ist greifbar, alles andere liegt blass dahinter */
-  focus: string | undefined; private lit: Set<string> | null = null;
+  focus: string | undefined; /** Liegt blass dahinter, solange ein Traversenkonstrukt für sich offen ist */ pale: Set<string> | null = null; private lit: Set<string> | null = null;
   private get scope() { return { groups: this.plan.groups, focus: this.focus }; }
   /** Ausgewählte Spiegelebene und die, die zur Auswahl gehört. `pair`: die andere Seite der Auswahl */
   plane: { on: string; shown: string; pair: string[] } = { on: "", shown: "", pair: [] };
@@ -239,12 +241,12 @@ export class Viewer {
   private small(a: number, b: number) { return this.plan.level === "komponente" ? a : this.plan.level && this.plan.kind === "rack" ? a * 3 : b; }
   /** Hüllquader von allem, was zu sehen ist */
   private reach(): Box3 {
-    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
+    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible && !this.pale?.has(id)) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
   }
   /** Zeigt Aufbau und Raum passend im Bild. `near`: ein hohes Rack beginnt oben und füllt die Breite, der Rest folgt beim Rollen */
   fit(near = false) {
     const b = this.reach();
-    const r = this.plan.room; for (const x of this.plan.rooms ?? []) if (this.inside ? this.inside.room === x.id : true) b.union(boxOf(x));
+    const r = this.plan.room; if (!this.pale) for (const x of this.plan.rooms ?? []) if (this.inside ? this.inside.room === x.id : true) b.union(boxOf(x));
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
@@ -355,7 +357,7 @@ export class Viewer {
   // ---------- Inhalt ----------
   show(plan: Plan, sel: Iterable<string>, cables: Cable[] = this.cables) {
     this.cables = cables;
-    this.plan = plan; this.sel = new Set(sel); this.lit = this.focus && this.view !== "live" ? new Set(membersOf(plan, this.focus).map((i) => i.id)) : null;
+    this.plan = plan; this.sel = new Set(sel); this.lit = this.focus && this.view !== "live" ? new Set(membersOf(plan, this.focus).map((i) => i.id)) : this.pale && this.view !== "live" ? new Set(activeItems(plan).filter((i) => !this.pale!.has(i.id)).map((i) => i.id)) : null;
     const walls = JSON.stringify([plan.room, plan.rooms, this.inside?.room]); if (walls !== this.walls) { this.walls = walls; this.buildRoom(); }
     const keep = new Set(plan.items.map((i) => i.id));
     for (const [id, o] of this.objs) if (!keep.has(id)) { this.scene.remove(o); this.objs.delete(id); }
@@ -481,11 +483,11 @@ export class Viewer {
     if (this.task) { this.showTask(); return; }
     if (this.tape) { this.showTape(); return; }
     const plane = this.plane.on && this.plan.planes?.[this.plane.on], border = this.borders.find((b) => b.id === this.plane.on);
-    if (plane && border && !this.frozen) { const n = new Vector3(...plane.by).normalize(); this.gizmo.only = (g) => (g.kind === "move" && g.axis === 0) || (g.kind === "turn" && g.axis === 1); this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[2]).multiplyScalar(0.5); this.gizmo.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), n); return; }
+    if (plane && border && !this.frozen && !this.safe) { const n = new Vector3(...plane.by).normalize(); this.gizmo.only = (g) => (g.kind === "move" && g.axis === 0) || (g.kind === "turn" && g.axis === 1); this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[2]).multiplyScalar(0.5); this.gizmo.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), n); return; }
     if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
     if (items.length === 1 && !this.plan.level?.startsWith("komp")) this.showRings(items[0].id);
     if (!items.length || items.some((i) => i.locked)) return;
-    if (this.frozen) return; this.gizmo.visible = true; this.gizmo.position.copy(this.pivot(items)); this.gizmo.quaternion.set(...(this.local && items.length === 1 ? items[0].rot : [0, 0, 0, 1] as Item["rot"]));
+    if (this.frozen || this.safe) return; this.gizmo.visible = true; this.gizmo.position.copy(this.pivot(items)); this.gizmo.quaternion.set(...(this.local && items.length === 1 ? items[0].rot : [0, 0, 0, 1] as Item["rot"]));
   }
   /** Umriss der Spiegelebenen, so groß wie der Aufbau. Die gewählte ist gefüllt */
   private drawPlanes() {
@@ -719,6 +721,13 @@ export class Viewer {
     const aim = (e: PointerEvent | MouseEvent) => { const r = el.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, this.cam); };
     /** Durch die Dachplane und durchsichtige Gehäuse greift man hindurch, wenn dahinter etwas liegt */
     const pick = () => { let roof: { id: string; at: Vector3 } | null = null; for (const h of ray.intersectObjects([...this.objs.values()].filter((o) => o.visible && (!this.lit || this.lit.has(o.userData.id))), true)) for (let o: Object3D | null = h.object; o; o = o.parent) if (o.userData.id) { const x = { id: o.userData.id as string, at: h.point }; if (o.userData.part.layer !== "dach" && !o.userData.glass) return x; roof ??= x; break; } return roof; };
+    /** Ein Finger trifft dünne Rohre selten genau: Im Umkreis zählt, was vorn liegt, sonst das Nächste etwas weiter außen */
+    const touch = (e: PointerEvent | MouseEvent) => {
+      aim(e); let best = pick(); if ((e as PointerEvent).pointerType !== "touch") return best;
+      const r = el.getBoundingClientRect(), mid = ray.ray.clone(), far = (h: { at: Vector3 }) => h.at.clone().sub(mid.origin).dot(mid.direction);
+      for (const d of [8, 16]) { for (let k = 0; k < 8; k++) { const x = e.clientX + d * Math.cos((k * Math.PI) / 4), y = e.clientY + d * Math.sin((k * Math.PI) / 4); ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, this.cam); const h = pick(); if (h && (!best || far(h) < far(best) - 100)) best = h; } if (best) break; }
+      aim(e); return best;
+    };
     /** Kleine Teile liegen ganz zwischen den Griffen: Wer das Teil selbst trifft, zieht das Teil und nicht den Bogen davor */
     const gripAt = () => { const g = this.gizmo.pick(ray); if (!g || g.kind === "move") return g; const h = pick(); if (!h || !this.sel.has(h.id)) return g; const { min, max } = extent(this.objs.get(h.id)!.userData.part), size = Math.max(...max.map((x, k) => x - min[k])); return size / this.px(h.at) < 130 ? null : g; };
     const controls = (on: boolean) => { this.c3.enabled = on && this.deep; if (this.c2) this.c2.enabled = on; };
@@ -736,8 +745,9 @@ export class Viewer {
     el.addEventListener("pointerdown", (e) => {
       downAt = [e.clientX, e.clientY]; hitId = null; active = false; poses = null; held = null; only = null; stuck = false; still = false; lastMove = null;
       if (e.button !== 0 || e.ctrlKey) return;
-      if (this.view === "live") { ringDrag(e); return; }
+      if (this.view === "live") { if (!this.safe) ringDrag(e); return; }
       aim(e); if (this.task || this.tape) return;   // Klick zählt beim Loslassen, Ziehen dreht die Ansicht
+      if (this.safe) return;
       const grab = this.rings.pick(ray);
       if (grab) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(this.active()); stuck = !!base.find((i) => i.id === grab.axis.item)?.locked; held = { grip: null, motion: grab, at: grab.axis.at.clone(), pivot: grab.axis.at.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
       const edge = this.plane.on ? this.gizmo.pick(ray) : null, mirror = edge && this.plan.planes?.[this.plane.on];
@@ -855,7 +865,7 @@ export class Viewer {
       }
       if (this.task) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTask(ray, pick()?.id ?? null, e.clientX - r.left, e.clientY - r.top); this.clickTask(); } return; }
       if (this.tape) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTape(ray, pick(), e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch" ? 28 : 16); this.clickTape(); } return; }
-      if (!held) { if (click(e) && e.button === 0) { const r = el.getBoundingClientRect(), p = this.planeHit(e.clientX - r.left, e.clientY - r.top); if (p) this.on.pickPlane?.(p); else this.on.select([]); } return; }
+      if (!held) { if (this.safe && click(e) && e.button === 0) { const h = touch(e); this.on.select(h ? whole([h.id], this.active(), this.scope) : []); return; } if (click(e) && e.button === 0) { const r = el.getBoundingClientRect(), p = this.planeHit(e.clientX - r.left, e.clientY - r.top); if (p) this.on.pickPlane?.(p); else this.on.select([]); } return; }
       if (held.plane) { controls(true); this.on.hint(""); this.dragging = false; const p = held.plane, now = this.plan.planes?.[p.id]; held = null; if (active && now) this.on.plane?.(p.id, now.at, now.by, true); active = false; return; }
       controls(true); this.on.hint(""); this.dragging = false; const done = active && poses && e.type === "pointerup" ? poses : null; held = null;
       if (done) this.on.move(done, snapped);
@@ -864,12 +874,19 @@ export class Viewer {
       hitId = null; active = false; only = null;
     };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-    el.addEventListener("dblclick", (e) => {
+    // Doppeltipp: Nicht jeder Browser am Handy meldet ihn als Doppelklick
+    let tap = { t: 0, x: 0, y: 0 }, twice = -1e4;
+    el.addEventListener("pointerup", (e) => {
+      if (e.pointerType !== "touch" || !e.isPrimary || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { tap.t = 0; return; }
+      if (e.timeStamp - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 24) { tap.t = 0; twice = e.timeStamp; double(e); } else tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener("dblclick", (e) => { if (e.timeStamp - twice > 600) double(e); });
+    const double = (e: MouseEvent) => {
       if (this.tape) return; aim(e);
       if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; }
-      const h = pick(), ground = h || this.task ? null : ray.intersectObjects(this.room.children, false).find((x) => x.object.userData.room); if (ground && !this.inside) { this.on.room(ground.object.userData.room); return; }
-      if (!h && this.focus && !this.task) { this.on.exit?.(); return; }
-      if (h && !this.task && !this.on.open(h.id)) this.on.select(whole(connected(h.id, this.active(), this.plan.parts), this.active(), this.scope)); });
+      const h = touch(e), ground = h || this.task ? null : ray.intersectObjects(this.room.children, false).find((x) => x.object.userData.room); if (ground && !this.inside && !this.pale) { this.on.room(ground.object.userData.room); return; }
+      if (!h && (this.focus || this.pale) && !this.task) { this.on.exit?.(); return; }
+      if (h && !this.task && !this.on.open(h.id)) this.on.select(whole(connected(h.id, this.active(), this.plan.parts), this.active(), this.scope)); };
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   /** Drehachse der Taste R: senkrecht zum Bild, in 3D senkrecht zum Boden */

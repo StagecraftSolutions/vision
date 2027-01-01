@@ -8,9 +8,20 @@
 - Die Kopfzeile hat auf dem Handy zwei Zeilen: Name mit Speicherstand, Rückgängig und Speichern, darunter die Ansichten und die Live-Ansicht (Lampe).
   Wiederholen, Pläne und Fahrplan liegen hinter „⋮“. Seltenes gehört dorthin (`#more-list` in `index.html`).
 
+## Sperre am Handy
+- Am Handy öffnet jeder Plan gesperrt, auch nach dem Neuladen. Drehen, Zoomen, Auswählen, Öffnen und Messen gehen, ein Finger auf einem Teil dreht nur die Ansicht.
+  „Entsperren“ in der Leiste erlaubt das Bearbeiten, das offene Schloss sperrt wieder. Neue, leere Pläne beginnen entsperrt, am Rechner gibt es die Sperre nicht.
+- Technisch: `guarded` in `src/app/main.ts`. Jede Änderung läuft durch `edit`, `drag` oder `step`, dort wird sie abgewiesen. Neue Wege, den Plan zu ändern, müssen das auch tun.
+  Ein loses Rack öffnet gesperrt nur zum Ansehen (`peek`), der Plan bleibt dabei unverändert. Erst „Entsperren“ macht daraus eine Baugruppe.
+  Fenster (`dialog`) sind ausgenommen, dort ist jeder Griff gewollt.
+
 ## Auswählen
 - Ausgewähltes ist blau eingefärbt und kräftig umrandet, Gesperrtes orange. Escape hebt die Auswahl auf, auch aus einem Feld heraus.
-- Umschalt wählt dazu, Doppelklick wählt alles Verbundene, Strg A alles. Ein Rechtsklick öffnet das Menü.
+- Ein Klick wählt ein Objekt. **Doppelklick oder Doppeltipp öffnet, wozu es gehört, in eigener Ansicht:** Line-Array im Array-Editor, Podest, Geländer und
+  Treppe als Bühne von oben, Traversen mit allem, was daran hängt, für sich in 3D, ein Rack von vorn, Gruppen und Baugruppen wie unten.
+  Was zu einem Traversenkonstrukt gehört, rechnet `trussOf` (`src/core/build.ts`). Zurück führen Escape, „Zurück zum Plan“ oder ein Doppelklick daneben.
+  Gehört ein Teil zu nichts davon, wählt der Doppelklick alles Verbundene.
+- Umschalt wählt dazu, Strg A alles. Ein Rechtsklick öffnet das Menü.
 - **Gruppe** (G, auflösen mit Umschalt G): Teile werden zusammen ausgewählt, bewegt und kopiert. Gruppen können in Gruppen liegen:
   `item.group` nennt die innerste, `plan.groups` Namen und die Gruppe darüber. Sie gelten nur in diesem Plan.
   Wiederverwendet wird die Baugruppe ([bausteine.md](bausteine.md)).

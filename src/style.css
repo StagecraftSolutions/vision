@@ -50,6 +50,8 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 @container flaeche (max-width: 839px) { .pop > div input[type=checkbox] { order: 1 } }
 @container flaeche (max-width: 620px) { .bar { bottom: 8px; gap: 2px; max-width: calc(100% - 16px) } .pop { position: static } .bar .tool:not(.keep) .t, .bar .pop > button .t, .fire kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .bar button.tool:not(.keep) { width: var(--tap); padding: 0 } .gap { margin: 8px 2px } .gap.line { flex-basis: 100%; height: 0; margin: 2px } }
 @media (hover: none) { .bar { --tap: 42px } }
+body.guarded #undo { visibility: hidden } body.guarded #redo, body.guarded #plane-add { display: none } #right :is(input, select, textarea):disabled { opacity: 0.6 }
+body.guarded #array :is(input, .arr-rig button:not(#array-back, #array-unlock, #array-guide), .hit) { pointer-events: none; opacity: 0.7 }
 /* Beim Ziehen mit dem Finger macht die Leiste Platz */
 .stage.moving .bar { opacity: 0; pointer-events: none }
 @media (prefers-reduced-motion: reduce) { .bar { transition: none } }

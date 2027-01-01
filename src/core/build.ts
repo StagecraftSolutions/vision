@@ -5,7 +5,7 @@ import { Box3, Quaternion, Vector3 } from "three";
 import { canon, emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { outer, regroup, tidy, type Scope } from "./groups.ts";
 import { bare, setPatch } from "./patch.ts";
-import { moved } from "./snap.ts";
+import { connected, moved } from "./snap.ts";
 
 const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
 type Parts = Record<string, Part>;
@@ -146,4 +146,16 @@ export function renew(doc: Plan): Plan {
   const id = newId(); let out: Plan = { ...structuredClone(doc), id };
   if (out.level === "komponente") { const old = out.items[0].part, now = `eigen_${id}`; out = { ...out, items: [{ ...out.items[0], part: now }], parts: { [now]: { ...out.parts[old], id: now } } }; }
   return out;
+}
+
+const FRAME = new Set(["traversen", "dach"]), NEAR = 60;
+/** Traversenkonstrukt, zu dem ein Teil gehört, mit allem, was daran hängt. Aufgelegtes wie Planenträger und Plane zählt dazu, Podeste nicht. Leer: keine Traverse dabei */
+export function trussOf(id: string, items: Item[], parts: Parts): Set<string> {
+  const layer = (i: Item) => parts[i.part].layer, act = items.filter((i) => layer(i) !== "buehne"); if (!act.some((i) => i.id === id)) return new Set();
+  const on = connected(id, act, parts), frame = act.filter((i) => FRAME.has(layer(i))), box = new Map(frame.map((i) => [i.id, bounds([i], parts).expandByScalar(NEAR / 2)]));
+  for (const todo = frame.filter((i) => on.has(i.id)); todo.length;) {
+    const at = box.get(todo.pop()!.id)!;
+    for (const i of frame) if (!on.has(i.id) && box.get(i.id)!.intersectsBox(at)) for (const x of connected(i.id, act, parts)) { on.add(x); const f = frame.find((y) => y.id === x); if (f) todo.push(f); }
+  }
+  return frame.some((i) => on.has(i.id) && layer(i) === "traversen") ? on : new Set();
 }

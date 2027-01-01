@@ -1,10 +1,10 @@
 // Rechte Spalte für eine Spiegelebene oder Achse: Name, Richtung, Lage und was daran gespiegelt ist.
-import { mirroredAt } from "../core/groups.ts";
-import { AXES } from "../core/arrange.ts";
+import { mirroredAt, type Path } from "../core/groups.ts";
+import { AXES, lengthOf } from "../core/arrange.ts";
 import type { Plan, Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 
-export interface PlaneHost { move(at: Vec3, by: Vec3): void; rename(name: string): void; hide(): void; drop(): void; pick(of: string): void; nameOf(of: string): string; num(label: string, value: number, set: (v: number) => void, step?: number): Child }
+export interface PlaneHost { /** Neuer Verlauf eines Pfads */ path(to: Path): void; /** Pfad neu zeichnen */ draw(): void; move(at: Vec3, by: Vec3): void; rename(name: string): void; hide(): void; drop(): void; pick(of: string): void; nameOf(of: string): string; num(label: string, value: number, set: (v: number) => void, step?: number): Child }
 /** Richtung als Winkel um die Hochachse: 0° spiegelt links und rechts, 90° vorn und hinten */
 export const angleOf = (by: Vec3) => { const a = (Math.atan2(-by[2], by[0]) * 180) / Math.PI; return Math.round((((a % 180) + 180) % 180) * 10) / 10 % 180; };
 /** Achse: Richtung und Lage, dazu die Kreise darum */
@@ -16,7 +16,18 @@ function axisPanel(plan: Plan, id: string, on: PlaneHost): Child[] {
     h("h2", {}, used.length ? "Im Kreis darum" : "Noch nichts darum angeordnet"), used.length ? h("ul", {}, ...used.map((of) => h("li", {}, h("button", { className: "link", title: "Alle auswählen", onclick: () => on.pick(of) }, on.nameOf(of))))) : h("p", { className: "muted" }, "Teile auswählen, dann „Anordnen“ und „Auf einem Kreis oder Bogen“."),
     h("div", { className: "row" }, h("button", { onclick: on.hide }, p.hidden ? "Einblenden" : "Ausblenden"), h("button", { id: "plane-drop", title: used.length ? "Die Kreise bleiben stehen und behalten ihre Mitte" : "", onclick: on.drop }, "Entfernen")))];
 }
+/** Pfad: Verlauf, Länge, Punkte und was daran aufgereiht ist */
+function pathPanel(plan: Plan, id: string, on: PlaneHost): Child[] {
+  const p = plan.paths![id], used = mirroredAt(plan, id), set = (f: Partial<Path>) => on.path({ ...p, ...f }), box = (name: string, now: boolean, run: (on: boolean) => void, key: string) => h("label", {}, h("input", { type: "checkbox", id: key, checked: now, onchange: (e: Event) => run((e.target as HTMLInputElement).checked) }), name), m = (lengthOf(p) / 1000).toLocaleString("de", { maximumFractionDigits: 2 });
+  return [h("section", { id: "plane" }, h("h2", {}, "Pfad"), h("div", { className: "choice" }, h("label", {}, "Name", h("input", { id: "plane-name", value: p.name, onchange: (e: Event) => on.rename((e.target as HTMLInputElement).value.trim()) }))),
+    h("p", { id: "path-length" }, `Länge ${m} m`), p.pts.length > 2 && h("div", { className: "row checks" }, box("Runde Ecken", !!p.smooth, (v) => set({ smooth: v || undefined }), "path-smooth"), box("Geschlossen", !!p.closed, (v) => set({ closed: v || undefined }), "path-shut")),
+    h("p", { className: "muted" }, "Auch im Bild: Die Pfeile verschieben."),
+    h("details", { id: "path-points" }, h("summary", {}, `${p.pts.length} Punkte`), h("p", { className: "muted" }, "Links/rechts, Höhe, vorn/hinten in mm"), ...p.pts.map((q, k) => h("div", { className: "grid3" }, ...["Links/rechts", "Höhe", "Vorn/hinten"].map((l, j) => on.num(`${k + 1}. ${l}`, q[j], (v) => set({ pts: p.pts.map((x, i) => (i === k ? x.map((y, n) => (n === j ? v : y)) as Vec3 : x)) })))))),
+    h("h2", {}, used.length ? "Daran aufgereiht" : "Noch nichts daran aufgereiht"), used.length ? h("ul", {}, ...used.map((of) => h("li", {}, h("button", { className: "link", title: "Alle auswählen", onclick: () => on.pick(of) }, on.nameOf(of))))) : h("p", { className: "muted" }, "Teile auswählen, dann „Anordnen“ und „Entlang eines Pfads“."),
+    h("div", { className: "row" }, h("button", { id: "path-again", onclick: on.draw }, "Neu zeichnen"), h("button", { onclick: on.hide }, p.hidden ? "Einblenden" : "Ausblenden"), h("button", { id: "plane-drop", title: used.length ? "Was daran aufgereiht ist, bleibt stehen" : "", onclick: on.drop }, "Entfernen")))];
+}
 export function planePanel(plan: Plan, id: string, on: PlaneHost): Child[] {
+  if (plan.paths?.[id]) return pathPanel(plan, id, on);
   if (plan.planes![id].axis) return axisPanel(plan, id, on);
   const p = plan.planes![id], l = Math.hypot(...p.by), n = p.by.map((x) => x / l) as Vec3, level = Math.abs(n[1]) > 0.99, a = angleOf(p.by), sign = a === 0 ? Math.sign(n[0]) : a === 90 ? Math.sign(n[2]) : 1, off = n.reduce((s, x, k) => s + x * p.at[k], 0) * (sign || 1), used = mirroredAt(plan, id);
   const shift = (v: number) => on.move(p.at.map((x, k) => x + n[k] * (v - off) * (sign || 1)) as Vec3, p.by), turn = (deg: number) => { const r = (deg * Math.PI) / 180, by: Vec3 = [Math.cos(r), 0, -Math.sin(r)].map((x) => Math.round(x * 1e9) / 1e9 + 0) as Vec3; on.move(p.at, deg === 90 ? [0, 0, 1] : by); };

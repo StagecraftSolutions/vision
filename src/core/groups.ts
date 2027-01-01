@@ -63,10 +63,23 @@ export function addPlane(plan: Plan, at: Vec3, by: Vec3): string {
 export function addAxis(plan: Plan, at: Vec3, by: Vec3): string {
   const id = newId(), all = (plan.planes ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Achse"), at: [...at], by: [...by], axis: true }; return id;
 }
-/** Anordnungen an dieser Ebene oder um diese Achse */
-export const mirroredAt = (plan: Plan, id: string) => Object.entries(plan.twins ?? {}).filter(([, t]) => t.plane === id).map(([of]) => of);
+/** Pfad als eigenes Element des Plans, in mm. Länge und Verlauf: `lengthOf` und `outline` in arrange.ts */
+export interface Path { name: string; pts: Vec3[]; smooth?: true; closed?: true; hidden?: true }
+export const validPaths = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, Path>).every((x) => typeof x?.name === "string" && Array.isArray(x.pts) && x.pts.length > 1 && x.pts.length <= 500 && x.pts.every(vec) && x.pts.some((q) => q.some((k, j) => k !== x.pts[0][j])) && [x.smooth, x.closed, x.hidden].every((k) => k === undefined || k === true));
+export function addPath(plan: Plan, line: Pick<Path, "pts" | "smooth" | "closed">): string {
+  const id = newId(), all = (plan.paths ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Pfad"), pts: structuredClone(line.pts), ...(line.smooth ? { smooth: true } : {}), ...(line.closed ? { closed: true } : {}) }; return id;
+}
+/** Ebene, Achse oder Pfad selbst, zum Umbenennen und Ausblenden */
+export const named = (plan: Plan, id: string): MirrorPlane | Path | undefined => plan.planes?.[id] ?? plan.paths?.[id];
+/** Ebenen, Achsen und Pfade in einer Liste. Ein Pfad hat seinen ersten Punkt als Lage und lässt sich nur verschieben */
+export type Guide = MirrorPlane & { path?: Path };
+export const guides = (plan: Plan): [string, Guide][] => [...Object.entries(plan.planes ?? {}), ...Object.entries(plan.paths ?? {}).map(([id, p]): [string, Guide] => [id, { name: p.name, at: p.pts[0], by: [0, 1, 0], ...(p.hidden ? { hidden: true } : {}), path: p }])];
+export const guide = (plan: Plan, id: string): Guide | undefined => guides(plan).find(([k]) => k === id)?.[1];
+/** Anordnungen an dieser Ebene, um diese Achse oder auf diesem Pfad */
+export const mirroredAt = (plan: Plan, id: string) => Object.entries(plan.twins ?? {}).filter(([, t]) => t.plane === id || t.track?.path === id).map(([of]) => of);
 /** Entfernt eine Ebene oder Achse. Was daran gespiegelt ist, bleibt stehen und ist danach für sich, Kreise behalten ihre Mitte */
 export function dropPlane(plan: Plan, id: string): void {
+  if (plan.paths?.[id]) { for (const of of mirroredAt(plan, id)) delete plan.twins![of].track!.path; delete plan.paths[id]; if (!Object.keys(plan.paths).length) delete plan.paths; return; }
   for (const of of mirroredAt(plan, id)) { if (!plan.twins![of].mirror) { delete plan.twins![of].plane; continue; } for (const i of plan.items) if (i.twin?.of === of) delete i.twin; delete plan.twins![of]; }
   if (plan.twins && !Object.keys(plan.twins).length) delete plan.twins; if (plan.planes) { delete plan.planes[id]; if (!Object.keys(plan.planes).length) delete plan.planes; }
 }

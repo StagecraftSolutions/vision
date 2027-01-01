@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { along, circle, halves, lengthOf, lines, radius, stepOf } from "../src/core/arrange.ts";
-import { ensurePlanes } from "../src/core/groups.ts";
+import { Vector3 } from "three";
+import { along, circle, halves, lengthOf, lines, ovalTrack, radius, stepOf, toCircle, toOval } from "../src/core/arrange.ts";
+import { addAxis, ensurePlanes } from "../src/core/groups.ts";
 import { EXAMPLES } from "../src/core/parts.ts";
 import { emptyPlan, readPlan, type Part, type Plan, type Twin, type Vec3 } from "../src/core/plan.ts";
-import { multiply, pair, reshape, settle } from "../src/core/twin.ts";
+import { movePlane, multiply, pair, reshape, settle } from "../src/core/twin.ts";
 
 const box: Part = { id: "a", name: "a", layer: "buehne", size: [500, 500, 500], docks: [], rails: [], origin: "bottom", source: "eigen" };
 const plan = (...at: Vec3[]): Plan => { const p = emptyPlan(); p.parts = { a: box }; p.items = at.map((pos, k) => ({ id: `i${k}`, part: "a", pos, rot: [0, 0, 0, 1] })); return p; };
@@ -41,3 +42,16 @@ test("Zwei vorhandene Objekte symmetrisch machen, danach bewegen sie sich gespie
   change(p, () => { p.items[1].pos[0] = 2500; }, ["i1"]); assert.equal(p.items[0].pos[0], -2500); assert.equal(halves(plan([0, 0, 0], [1000, 0, 0], [2000, 0, 0]).items, { a: box }, "i0"), null);
 });
 test("Ein neuer Kreis beginnt bei der Auswahl, ohne dass sich die Exemplare überschneiden", () => { const p = plan([3000, 0, 0]), t = circle(p.items, 700); assert.equal(t.count, 5); assert.equal(radius(t, p.items), 1000); assert.deepEqual(t.at, [2000, 0, 0]); });
+test("Oval: gleiche Abstände, auch als Ausschnitt, erstes Exemplar bleibt stehen", () => {
+  const p = plan([0, 0, -2000]), t = toOval({ mirror: false, at: [0, 0, 0], by: [0, 1, 0], arc: 360, turn: true, count: 8 }, new Vector3(0, 0, -2000)), r = multiply(p, ["i0"], t) as { of: string }; assert.equal(p.items.length, 8); assert.deepEqual(p.items[0].pos.map(Math.round).map((x) => x + 0), [0, 0, -2000]); assert.deepEqual(p.items[0].rot, [0, 0, 0, 1]);
+  const o = t.track!.oval!; assert.deepEqual([o.wide, o.deep], [6000, 4000]); for (const i of p.items) assert.ok(Math.abs((i.pos[0] / 3000) ** 2 + (i.pos[2] / 2000) ** 2 - 1) < 0.01);
+  const far = (k: number) => Math.round(Math.hypot(p.items[k].pos[0], p.items[k].pos[2])); assert.ok(Math.abs(far(4) - 2000) < 5 && Math.abs(far(2) - 3000) < 5);
+  change(p, () => { const x = structuredClone(p.twins![r.of]); x.track = ovalTrack(x.by, { ...o, arc: 180 }); x.count = 3; reshape(p, r.of, x); }); assert.deepEqual(p.items.map((i) => [Math.abs(Math.round(i.pos[0])), Math.round(i.pos[2]) + 0]), [[0, -2000], [3000, 0], [0, 2000]].map((x) => x)); assert.doesNotThrow(() => readPlan(JSON.stringify(p)));
+  change(p, () => { for (const i of p.items) i.pos[0] += 700; }); assert.equal(p.twins![r.of].track!.oval!.at[0], 700);
+  change(p, () => reshape(p, r.of, { ...toCircle(p.twins![r.of]), arc: 360, count: 4 })); assert.equal(p.items.length, 4); for (const i of p.items) assert.ok(Math.abs(Math.hypot(i.pos[0] - 700, i.pos[2]) - 2000) < 1);
+});
+test("Oval um eine Achse geht mit ihr und nimmt sie mit", () => {
+  const p = plan([2000, 300, 0]), a = addAxis(p, [0, 0, 0], [0, 1, 0]), r = multiply(p, ["i0"], { ...toOval({ mirror: false, at: [0, 0, 0], by: [0, 1, 0], arc: 360, turn: true, count: 4, plane: a }, new Vector3(2000, 300, 0)) }) as { of: string }, was = p.items.map((i) => i.pos[0]);
+  change(p, () => movePlane(p, a, [500, 0, 0], [0, 1, 0])); p.items.forEach((i, k) => assert.ok(Math.abs(i.pos[0] - was[k] - 500) < 0.1)); assert.deepEqual(p.twins![r.of].track!.oval!.at, [500, 300, 0]);
+  change(p, () => { for (const i of p.items) i.pos[2] += 400; }); assert.deepEqual(p.planes![a].at, [500, 0, 400]); assert.deepEqual(p.twins![r.of].track!.oval!.at, [500, 300, 400]); const still = structuredClone(p.items); change(p, () => { p.items[0].locked = true; }); p.items.forEach((i, k) => i.pos.forEach((x, j) => assert.ok(Math.abs(x - still[k].pos[j]) < 1)));
+});

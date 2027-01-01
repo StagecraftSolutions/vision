@@ -6,7 +6,7 @@ import { validStock, type Count } from "./sync.ts";
 import { validCounts, type Counts } from "./deckparts.ts";
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
-import { validGroups, validPlanes, type Groups, type MirrorPlane } from "./groups.ts";
+import { validGroups, validPaths, validPlanes, type Groups, type MirrorPlane, type Path } from "./groups.ts";
 import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
 import { validBuy, validExtras, type Extra, type Own } from "./order.ts";
@@ -215,7 +215,9 @@ export interface Twin { mirror: boolean; at: Vec3; by: Vec3; plane?: string;
   /** Kreis um die Achse `by` durch `at`: Winkel vom ersten bis zum letzten Exemplar, 360 für den ganzen Kreis */ arc?: number; /** Statt in einer Reihe entlang einer Linie */ track?: Track;
   /** Exemplare drehen sich mit Kreis oder Linie */ turn?: boolean; /** Plätze auf Kreis oder Linie */ count?: number }
 /** Linie in mm. `rail`: Traverse oder Rohr, zu dem sie gehört. Ohne `gap` verteilen sich die Exemplare zwischen den Rändern `from` und `to` */
-export interface Track { pts: Vec3[]; smooth?: true; closed?: true; rail?: string; from?: number; to?: number; gap?: number }
+export interface Track { pts: Vec3[]; smooth?: true; closed?: true; /** Die Punkte sind aus einem Oval gerechnet */ oval?: Oval; rail?: string; /** Pfad des Plans, von dem die Punkte kommen */ path?: string; from?: number; to?: number; gap?: number }
+/** Oval senkrecht zu `by`: Mitte, Richtung der Breite, volle Maße in mm, Beginn und Winkel in Grad. 360 ist das ganze Oval */
+export interface Oval { at: Vec3; along: Vec3; wide: number; deep: number; start: number; arc: number }
 export interface Plan {
   format: "stagecraft-vision";
   version: 1;
@@ -238,6 +240,8 @@ export interface Plan {
   twins?: Record<string, Twin>;
   /** Spiegelebenen, auch ohne dass schon etwas daran gespiegelt ist */
   planes?: Record<string, MirrorPlane>;
+  /** Pfade: gezeichnete Linien, an denen sich etwas aufreihen lässt. Auch für Kabelwege gedacht */
+  paths?: Record<string, Path>;
   /** Namen und Verschachtelung der Gruppen */
   groups?: Groups;
   /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
@@ -323,6 +327,7 @@ export function readPlan(text: string): Plan {
   for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x) || !validShape(t)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.twin !== undefined && !(Object.hasOwn(p.twins ?? {}, i.twin.of) && Number.isInteger(i.twin.n) && typeof i.twin.src === "string"))) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
+  if (p.paths !== undefined && !validPaths(p.paths)) throw new Error("Der Plan enthält einen unlesbaren Pfad.");
   if (p.planes !== undefined && !validPlanes(p.planes)) throw new Error("Der Plan enthält eine unlesbare Spiegelebene.");
   if (p.groups !== undefined && !validGroups(p.groups)) throw new Error("Der Plan enthält unlesbare Gruppen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");

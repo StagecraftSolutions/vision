@@ -1,11 +1,11 @@
 // Baum nach Räumen, Ebenen, Achsen und Anordnungen
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addAxis, addPlane, dropPlane, makeGroup, ensurePlanes } from "../src/core/groups.ts";
+import { addAxis, addPath, addPlane, dropPlane, makeGroup, ensurePlanes } from "../src/core/groups.ts";
 import { emptyPlan, readPlan, type Part, type Plan, type Vec3 } from "../src/core/plan.ts";
 import { addRoom, NONE } from "../src/core/rooms.ts";
 import { tree } from "../src/core/tree.ts";
-import { movePlane, multiply, settle } from "../src/core/twin.ts";
+import { movePlane, multiply, setPath, settle } from "../src/core/twin.ts";
 
 const box: Part = { id: "a", name: "Kiste", layer: "buehne", size: [500, 500, 500], docks: [], rails: [], origin: "bottom", source: "eigen" };
 const plan = (...at: Vec3[]): Plan => { const p = emptyPlan(); p.parts = { a: box }; p.items = at.map((pos, k) => ({ id: `i${k}`, part: "a", pos, rot: [0, 0, 0, 1] })); return p; };
@@ -31,3 +31,13 @@ test("Kreis um eine Achse: folgt der Achse und bleibt beim Entfernen stehen", ()
   dropPlane(p, a); assert.equal(p.twins![of].plane, undefined); assert.equal(p.items.length, 4); assert.ok(p.items.every((i) => i.twin));
 });
 test("Alte Spiegelungen nehmen keine Achse als Ebene", () => { const p = plan([1000, 0, 0]); addAxis(p, [0, 0, 0], [1, 0, 0]); multiply(p, ["i0"], { mirror: true, at: [0, 0, 0], by: [1, 0, 0] }); ensurePlanes(p); assert.equal(Object.keys(p.planes!).length, 2); });
+test("Pfad als eigenes Element: Aufgereihtes folgt ihm und nimmt ihn mit", () => {
+  const p = plan([0, 0, 0], [0, 0, 5000]), w = addPath(p, { pts: [[0, 0, 0], [6000, 0, 0]] }), on = () => ({ pts: structuredClone(p.paths![w].pts), path: w }), a = multiply(p, ["i0"], { mirror: false, at: [0, 0, 0], by: [1, 0, 0], count: 3, turn: true, track: on() }) as { of: string }, b = multiply(p, ["i1"], { mirror: false, at: [0, 0, 0], by: [1, 0, 0], count: 2, turn: true, track: on() }) as { of: string };
+  const xz = (of: string) => p.items.filter((i) => i.twin?.of === of).map((i) => [Math.round(i.pos[0]), Math.round(i.pos[2])]); assert.deepEqual(xz(a.of), [[0, 0], [3000, 0], [6000, 0]]);
+  const t = tree(p, p.items); assert.deepEqual(t[0].kids.map((n) => [n.kind, n.name, n.kids.length]), [["path", "Pfad 1", 2]]);
+  change(p, () => setPath(p, w, { pts: [[0, 0, 0], [0, 0, 4000]] })); assert.deepEqual(xz(a.of), [[0, 0], [0, 2000], [0, 4000]]); assert.deepEqual(xz(b.of), [[0, 0], [0, 4000]]);
+  change(p, () => movePlane(p, w, [1000, 0, 0], [0, 1, 0])); assert.deepEqual(xz(b.of), [[1000, 0], [1000, 4000]]);
+  change(p, () => { for (const i of p.items) if (i.twin?.of === a.of) i.pos[0] += 500; }); assert.equal(p.paths![w].pts[0][0], 1500); assert.deepEqual(xz(a.of), [[1500, 0], [1500, 2000], [1500, 4000]]); assert.deepEqual(xz(b.of), [[1500, 0], [1500, 4000]]);
+  change(p, () => { for (const i of p.items) i.pos[2] += 100; }); assert.deepEqual(p.paths![w].pts[0], [1500, 0, 100]); assert.deepEqual(xz(b.of), [[1500, 100], [1500, 4100]]);
+  const back = readPlan(JSON.stringify(p)); assert.equal(back.paths![w].name, "Pfad 1"); assert.throws(() => readPlan(JSON.stringify({ ...p, paths: { x: { name: "a", pts: [[0, 0, 0]] } } }))); dropPlane(p, w); assert.equal(p.paths, undefined); assert.equal(p.items.length, 5); assert.ok(p.items.every((i) => i.twin));
+});

@@ -1,14 +1,15 @@
 // Anordnen: Exemplare in einer Reihe, entlang einer Linie (Gurt, Rohr, gezeichneter Pfad) oder auf einem Kreis. Gemeinsames Bearbeiten: src/core/twin.ts
 import { CatmullRomCurve3, Matrix4, Quaternion, Vector3 } from "three";
 import { clampsOf } from "./joints.ts";
-import { extent, type Item, type Part, type Quat, type Track, type Twin, type Vec3 } from "./plan.ts";
+import { extent, type Item, type Oval, type Part, type Quat, type Track, type Twin, type Vec3 } from "./plan.ts";
 
 const v = (a: Vec3) => new Vector3(...a), round = (a: Vector3) => a.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, UP = new Vector3(0, 1, 0);
 export const most = 200;
-export type Shape = "spiegel" | "reihe" | "linie" | "kreis";
-export const shapeOf = (t: Twin): Shape => (t.mirror ? "spiegel" : t.track ? "linie" : t.arc ? "kreis" : "reihe");
+export type Shape = "spiegel" | "reihe" | "linie" | "kreis" | "oval";
+export const shapeOf = (t: Twin): Shape => (t.mirror ? "spiegel" : t.track ? (t.track.oval ? "oval" : "linie") : t.arc ? "kreis" : "reihe");
 const num = (x: unknown, lo: number, hi: number) => Number.isFinite(x) && (x as number) >= lo && (x as number) <= hi, vec = (x: unknown) => Array.isArray(x) && x.length === 3 && x.every((k) => Number.isFinite(k));
-export const validShape = (t: Twin) => (t.arc === undefined || num(t.arc, -360, 360)) && (t.count === undefined || (Number.isInteger(t.count) && num(t.count, 2, most))) && (t.track === undefined || (!!t.track && Array.isArray(t.track.pts) && t.track.pts.length > 1 && t.track.pts.length <= 500 && t.track.pts.every(vec) && t.track.pts.some((p) => p.some((x, k) => x !== t.track!.pts[0][k])) && [t.track.from, t.track.to].every((x) => x === undefined || num(x, 0, 1e6)) && (t.track.gap === undefined || num(t.track.gap, 1, 1e6)) && (t.track.rail === undefined || typeof t.track.rail === "string")));
+const validOval = (o: Oval) => !!o && vec(o.at) && vec(o.along) && o.along.some((x) => x) && num(o.wide, 1, 1e6) && num(o.deep, 1, 1e6) && num(o.start, -720, 720) && num(o.arc, -360, 360) && o.arc !== 0;
+export const validShape = (t: Twin) => (t.arc === undefined || num(t.arc, -360, 360)) && (t.count === undefined || (Number.isInteger(t.count) && num(t.count, 2, most))) && (t.track === undefined || (!!t.track && Array.isArray(t.track.pts) && t.track.pts.length > 1 && t.track.pts.length <= 500 && t.track.pts.every(vec) && t.track.pts.some((p) => p.some((x, k) => x !== t.track!.pts[0][k])) && [t.track.from, t.track.to].every((x) => x === undefined || num(x, 0, 1e6)) && (t.track.gap === undefined || num(t.track.gap, 1, 1e6)) && (t.track.oval === undefined || validOval(t.track.oval)) && (t.track.rail === undefined || typeof t.track.rail === "string")));
 
 // ---------- Linie ----------
 /** Die gezeichnete Linie als Folge gerader Stücke, runde Pfade fein unterteilt */
@@ -38,9 +39,11 @@ export function stepOf(t: Twin): number {
   const l = lengthOf(t.track); return t.track.gap ?? (t.track.closed && t.track.pts.length > 2 ? l / n : Math.max(0, l - (t.track.from ?? 0) - (t.track.to ?? 0)) / (n - 1));
 }
 /** Richtung als Drehung: X läuft mit der Linie, die Höhe bleibt möglichst oben */
-function facing(dir: Vector3): Matrix4 { const x = dir.clone().normalize(), z = x.clone().cross(Math.abs(x.y) > 0.999 ? new Vector3(0, 0, -1) : UP).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z); }
+function facing(dir: Vector3, n?: Vector3): Matrix4 { if (n) { const x = dir.clone().normalize(); return new Matrix4().makeBasis(x, n, x.clone().cross(n)); } const x = dir.clone().normalize(), z = x.clone().cross(Math.abs(x.y) > 0.999 ? new Vector3(0, 0, -1) : UP).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z); }
 /** Lage des Exemplars `n` auf seiner Linie */
-export function spot(t: Twin, n: number): Matrix4 { const a = along(t.track!, (t.track!.from ?? 0) + stepOf(t) * n), m = t.turn ? facing(a.dir) : new Matrix4(); return m.setPosition(a.at); }
+export function spot(t: Twin, n: number): Matrix4 { const a = along(t.track!, (t.track!.from ?? 0) + stepOf(t) * n), m = t.turn ? facing(a.dir, flat(t)) : new Matrix4(); return m.setPosition(a.at); }
+/** Ovale drehen die Exemplare nur in ihrer Ebene, auch stehend */
+const flat = (t: Twin) => (t.track!.oval ? v(t.by).normalize() : undefined);
 
 /** Bewegung vom Exemplar `lead` zum Exemplar `n`. `items` sind die Teile von `lead`, für Kreise ohne Mitdrehen zählt ihre Mitte */
 export function between(t: Twin, lead: number, n: number, items: Item[]): Matrix4 {
@@ -56,7 +59,8 @@ export function carry(i: Item, m: Matrix4): Pick<Item, "pos" | "rot" | "aim"> {
   if (i.aim) out.aim = v(i.aim).applyMatrix4(m).toArray().map((x) => Math.round(x) + 0) as Vec3; return out;
 }
 /** Nimmt Linie, Mittelpunkt und Richtung mit */
-export function shifted(t: Twin, m: Matrix4): void { const q = new Quaternion().setFromRotationMatrix(m); t.at = round(v(t.at).applyMatrix4(m)); t.by = v(t.by).applyQuaternion(q).toArray().map((x) => Math.round(x * 1e4) / 1e4 + 0) as Vec3; if (t.track) t.track.pts = t.track.pts.map((p) => round(v(p).applyMatrix4(m))); }
+export function shifted(t: Twin, m: Matrix4): void { const q = new Quaternion().setFromRotationMatrix(m); t.at = round(v(t.at).applyMatrix4(m)); t.by = v(t.by).applyQuaternion(q).toArray().map((x) => Math.round(x * 1e4) / 1e4 + 0) as Vec3; if (t.track) { t.track.pts = t.track.pts.map((p) => round(v(p).applyMatrix4(m))); const o = t.track.oval; if (o) { o.at = round(v(o.at).applyMatrix4(m)); o.along = fine(v(o.along).applyQuaternion(q)); } } }
+const fine = (a: Vector3) => a.toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Vec3;
 
 // ---------- Gurte und Rohre ----------
 /** Durchgehendes Rohr: Fluchtende Gurte verbundener Traversen zählen zusammen */
@@ -94,13 +98,28 @@ export function toStart(items: Item[], parts: Record<string, Part>, t: Twin): vo
   const go = (m: Matrix4) => { for (const i of items) Object.assign(i, carry(i, m)); }; let s = seat(items, parts); const near = nearest(t.track!, s.at);
   if (s.along && t.track!.rail) { const d = along(t.track!, near.s).dir; if (s.along.dot(d) < 0) d.negate(); if (s.along.angleTo(d) > 0.02) { go(new Matrix4().setPosition(s.at).multiply(new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(s.along, d))).multiply(new Matrix4().setPosition(s.at.clone().negate()))); s = seat(items, parts); } }
   if (near.at.distanceTo(s.at) > (t.track!.rail ? 60 : 0)) go(new Matrix4().setPosition(near.at.clone().sub(s.at)));
-  const here = along(t.track!, near.s), m = (t.turn && t.track!.rail ? facing(here.dir) : new Matrix4()).setPosition(here.at); go(spot(t, 0).multiply(m.invert()));
+  const here = along(t.track!, near.s), m = (t.turn && (t.track!.rail || t.track!.oval) ? facing(here.dir, flat(t)) : new Matrix4()).setPosition(here.at); go(spot(t, 0).multiply(m.invert()));
 }
 /** Kreis, auf dem die Auswahl schon liegt: Mitte in Richtung Raummitte, so groß, dass sich `count` Exemplare nicht berühren */
-export function circle(items: Item[], wide: number, count = 5): Twin {
-  const at = middle(items), r = Math.max(1000, Math.ceil((wide * 1.25 * count) / (2 * Math.PI) / 100) * 100), to = Math.abs(at.x) > Math.abs(at.z) ? new Vector3(-Math.sign(at.x), 0, 0) : new Vector3(0, 0, at.z < 0 ? 1 : -1);
-  return { mirror: false, at: round(at.addScaledVector(to, r)), by: [0, 1, 0], arc: 360, turn: true, count };
+export function circle(items: Item[], wide: number, count = 5, arc = 360): Twin {
+  const at = middle(items), r = Math.max(1000, Math.ceil((wide * 1.25 * (arc >= 360 ? count : ((count - 1) * 360) / arc)) / (2 * Math.PI) / 100) * 100), to = Math.abs(at.x) > Math.abs(at.z) ? new Vector3(-Math.sign(at.x), 0, 0) : new Vector3(0, 0, at.z < 0 ? 1 : -1);
+  return { mirror: false, at: round(at.addScaledVector(to, r)), by: [0, 1, 0], arc, turn: true, count };
 }
+/** Linie zu einem Oval. Die Exemplare stehen darauf in gleichen Abständen */
+export function ovalTrack(by: Vec3, o: Oval): Track {
+  const n = v(by).normalize(), u = v(o.along), full = Math.abs(o.arc) >= 360; u.addScaledVector(n, -u.dot(n)); if (u.lengthSq() < 1e-6) u.copy(across(n)); u.normalize(); const w = n.clone().cross(u), steps = 2 * Math.max(8, Math.ceil(Math.abs(o.arc) / 4));
+  const pts = Array.from({ length: full ? steps : steps + 1 }, (_, k) => { const a = ((o.start + (o.arc * k) / steps) * Math.PI) / 180; return round(v(o.at).addScaledVector(u, (Math.cos(a) * o.wide) / 2).addScaledVector(w, (Math.sin(a) * o.deep) / 2)); });
+  return { pts, ...(full ? { closed: true as const } : {}), oval: { ...o, along: fine(u) } };
+}
+/** Richtung, von der aus die Drehung eines Ovals zählt */
+export const across = (n: Vector3) => (Math.abs(n.x) > 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0)).addScaledVector(n, -(Math.abs(n.x) > 0.9 ? n.z : n.x)).normalize();
+/** Macht aus einem Kreis ein Oval, das durch `from` geht, oder zurück. Breiter als tief, der Anfang liegt auf der langen Seite */
+export function toOval(t: Twin, from: Vector3): Twin {
+  const { arc = 360, track: _, ...rest } = t, n = v(t.by).normalize(), at = v(t.at), d = from.clone().sub(at), high = d.dot(n); d.addScaledVector(n, -high); if (d.length() < 50) d.copy(across(n)).cross(n).multiplyScalar(1000);
+  const along = d.clone().cross(n).normalize(), back = along.dot(across(n)) < -0.001; if (back) along.negate();
+  return { ...rest, track: ovalTrack(t.by, { at: round(at.addScaledVector(n, high)), along: fine(along), wide: Math.round(d.length() * 0.3) * 10, deep: Math.round(d.length() * 0.2) * 10, start: back ? 270 : 90, arc }) };
+}
+export function toCircle(t: Twin): Twin { const { track, ...rest } = t; return { ...rest, at: t.plane ? t.at : [...track!.oval!.at], arc: track!.oval!.arc }; }
 /** Halbmesser des Kreises, gemessen an den Teilen eines Exemplars */
 export const radius = (t: Twin, items: Item[]) => { const n = v(t.by).normalize(), d = middle(items).sub(v(t.at)); return d.addScaledVector(n, -d.dot(n)).length(); };
 /** Linie oder Kreis zum Zeichnen */

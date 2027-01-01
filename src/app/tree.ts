@@ -8,8 +8,8 @@ export interface TreeHost {
   nodes(): Node[]; sel(): Set<string>; /** gewählte Spiegelebene */ plane(): string; focus(): string; layers(): Set<Layer>; veiled(): Set<string>; hiddenPlane(id: string): boolean;
   choose(n: Node, more: boolean): void; enter(n: Node): void; menu(n: Node, x: number, y: number): void; eye(n: Node, show: boolean): void; rename(n: Node, name: string): void;
 }
-const SIGN: Record<Node["kind"], string> = { planes: "ebene", twins: "anordnen", plane: "ebene", axis: "achse", room: "raum", pair: "spiegel", layer: "ordner", group: "gruppe", asm: "baugruppe", type: "teile", item: "teil" };
-const SHAPE: Record<NonNullable<Node["shape"]>, string> = { spiegel: "spiegel", reihe: "reihe", linie: "pfad", rohr: "gurt", kreis: "kreis" };
+const SIGN: Record<Node["kind"], string> = { planes: "ebene", twins: "anordnen", plane: "ebene", axis: "achse", path: "pfad", room: "raum", pair: "spiegel", layer: "ordner", group: "gruppe", asm: "baugruppe", type: "teile", item: "teil" };
+const SHAPE: Record<NonNullable<Node["shape"]>, string> = { spiegel: "spiegel", reihe: "reihe", linie: "pfad", rohr: "gurt", kreis: "kreis", oval: "oval" };
 const LAYER: Partial<Record<string, string>> = { buehne: "buehne", traversen: "rigging", licht: "licht", ton: "audio", video: "video", racks: "rack" };
 
 export class Tree {
@@ -23,7 +23,7 @@ export class Tree {
   get element(): HTMLElement {
     const nodes = this.host.nodes(), sel = this.host.sel(), veiled = this.host.veiled(), layers = this.host.layers(), root = h("ul", { className: "tree", role: "tree", "aria-label": "Aufbau des Plans" });
     const row = (n: Node, depth: number, covered = false): HTMLElement => {
-      const plane = n.kind === "plane" || n.kind === "axis", head = n.kind === "planes" || n.kind === "twins", on = plane ? this.host.plane() === n.id : n.ids.length > 0 && n.ids.length <= sel.size && n.ids.every((i) => sel.has(i)), some = !on && !plane && n.ids.some((i) => sel.has(i)), isOpen = this.open.has(n.key), inside = n.kind === "group" && n.id === this.host.focus();
+      const plane = n.key.startsWith("p:"), head = n.kind === "planes" || n.kind === "twins", on = plane ? this.host.plane() === n.id : n.ids.length > 0 && n.ids.length <= sel.size && n.ids.every((i) => sel.has(i)), some = !on && !plane && n.ids.some((i) => sel.has(i)), isOpen = this.open.has(n.key), inside = n.kind === "group" && n.id === this.host.focus();
       const off = plane ? this.host.hiddenPlane(n.id) : n.kind === "layer" && (!n.part || layers.has(n.id as Layer)) ? layers.has(n.id as Layer) : n.ids.length > 0 && n.ids.every((i) => veiled.has(i));
       const turn = n.kids.length ? h("button", { className: "pk-turn", "aria-label": `${n.name} ${isOpen ? "zuklappen" : "aufklappen"}`, "aria-expanded": isOpen, onclick: (e: Event) => { e.stopPropagation(); if (isOpen) this.open.delete(n.key); else this.open.add(n.key); this.redraw(n.key); } }) : h("span", { className: "pk-turn" });
       if (n.kids.length) turn.append(icon("pfeil", 14, 2));

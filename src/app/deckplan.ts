@@ -1,6 +1,7 @@
 // Die Ansichten einer Bühne in 2D, füllen die Zeichenfläche. Oben: setzen, Flächen aufziehen, schieben, drehen. Vorn, Seite, Hinten: Höhen und Füße prüfen und ändern. Rechnung: src/core/decks.ts
 import { clashing, deckOf, hull, isDeck, overlap, putDeck, shadow, snapRect, tile, TURN, type Deck, type Rect } from "../core/decks.ts";
-import { common } from "../core/groups.ts";
+import { common, guide, guides } from "../core/groups.ts";
+import { outline } from "../core/arrange.ts";
 import { feet } from "../core/feet.ts";
 import { bounds } from "../core/build.ts";
 import { Quaternion, Vector3 } from "three";
@@ -18,6 +19,10 @@ type P = { x: number; z: number };
 const NS = "http://www.w3.org/2000/svg", s = (tag: string, a: Record<string, string | number>, ...kids: (Element | string)[]) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); e.append(...kids); return e; };
 const m = (mm: number) => `${(mm / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`;
 
+/** Ebene, Achse oder Pfad im Bild */
+interface Edge { id: string; name: string; on: boolean; at: P; n: P; dot: boolean; line?: Vector3[] }
+/** Abstand zu einer Linie im Bild */
+const near2 = (p: P, l: P[]) => l.slice(1).reduce((best, b, k) => { const a = l[k], x = b.x - a.x, z = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z || 1))); return Math.min(best, Math.hypot(a.x + x * t - p.x, a.z + z * t - p.z)); }, Infinity);
 export class DeckPlan {
   /** Nur ansehen */ safe = false; /** gerade zu sehen */ on = false; /** eine Bühne wird bearbeitet, auch während 3D zu sehen ist */ live = false; face: Face = "oben"; mode: "waehlen" | "setzen" = "waehlen";
   private box = h("div", { id: "decks", hidden: true }); private svg = s("svg", { role: "img", tabindex: 0, "aria-label": "Bühne" }) as SVGSVGElement; private c: DeckHost; private host: HTMLElement;
@@ -102,10 +107,10 @@ export class DeckPlan {
   private seen(v: Vector3): P & { y: number } { return this.face === "oben" ? { x: v.x, z: v.z, y: -v.y } : this.face === "seite" ? { x: -v.z, z: -v.y, y: -v.x } : this.face === "vorn" ? { x: v.x, z: -v.y, y: -v.z } : { x: -v.x, z: -v.y, y: v.z }; }
   /** Ebenen und Achsen, die hier als Linie zu sehen sind: ein Punkt darauf und ihre Richtung im Bild. Achsen, die auf einen zu laufen, sind ein Punkt */
   private edges() {
-    const k = this.c.marks(); return Object.entries(this.c.plan().planes ?? {}).flatMap(([id, p]) => {
-      const on = id === k.plane || id === k.shown; if (p.hidden && !on) return []; const n = this.seen(new Vector3(...p.by).normalize()), l = Math.hypot(n.x, n.z), at = this.seen(new Vector3(...p.at)) as P; if (p.axis) return l > 0.02 && l < 0.98 ? [] : [{ id, name: p.name, on, at, n: l > 0.98 ? { x: -n.z / l, z: n.x / l } : { x: 0, z: 0 }, dot: l < 0.02 }]; return l < 0.98 ? [] : [{ id, name: p.name, on, at, dot: false, n: { x: n.x / l, z: n.z / l } }]; });
+    const k = this.c.marks(); return guides(this.c.plan()).flatMap(([id, p]): Edge[] => {
+      const on = id === k.plane || id === k.shown; if (p.hidden && !on) return []; const n = this.seen(new Vector3(...p.by).normalize()), l = Math.hypot(n.x, n.z), at = this.seen(new Vector3(...p.at)) as P; if (p.path) return [{ id, name: p.name, on, at, n: { x: 0, z: 0 }, dot: false, line: outline(p.path) }]; if (p.axis) return l > 0.02 && l < 0.98 ? [] : [{ id, name: p.name, on, at, n: l > 0.98 ? { x: -n.z / l, z: n.x / l } : { x: 0, z: 0 }, dot: l < 0.02 }]; return l < 0.98 ? [] : [{ id, name: p.name, on, at, dot: false, n: { x: n.x / l, z: n.z / l } }]; });
   }
-  private edgeAt(p: P, reach: number) { const mm = this.look().mm; return this.edges().filter((e) => e.dot ? Math.hypot(p.x - e.at.x, p.z - e.at.z) < (reach + 5) * mm : Math.abs((p.x - e.at.x) * e.n.x + (p.z - e.at.z) * e.n.z) < reach * mm).sort((a, b) => +b.dot - +a.dot)[0]; }
+  private edgeAt(p: P, reach: number) { const mm = this.look().mm; return this.edges().filter((e) => e.line ? near2(p, e.line.map((q) => this.seen(q))) < reach * mm : e.dot ? Math.hypot(p.x - e.at.x, p.z - e.at.z) < (reach + 5) * mm : Math.abs((p.x - e.at.x) * e.n.x + (p.z - e.at.z) * e.n.z) < reach * mm).sort((a, b) => +(b.dot || !!b.line) - +(a.dot || !!a.line))[0]; }
   /** Stelle für einen Pfad: Ecken, Kanten und Mitten der Teile fangen, sonst das Raster. Von oben bleibt die Höhe der Auswahl */
   private spot(p: P): { at: Vector3; name: string } {
     const t = this.seek!, reach = this.look().mm * 12, all = this.boxes(), near = all.flatMap((b) => [-0.5, 0, 0.5].flatMap((i) => [-0.5, 0, 0.5].map((j) => ({ x: b.x + b.w * i, z: b.z + b.d * j })))).map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter((x) => x.d < reach).sort((a, b) => a.d - b.d)[0]?.q, q = near ?? { x: Math.round(p.x / 100) * 100, z: Math.round(p.z / 100) * 100 }, b = t.base;
@@ -115,7 +120,7 @@ export class DeckPlan {
   /** Zeichnet Spiegelebenen, die Linie der Anordnung und was gerade gezeigt wird */
   private signs(X: (x: number) => number, Z: (z: number) => number): Element[] {
     const out: Element[] = [], k = this.c.marks(), t = this.seek, way = (l: Vector3[], c: string) => { if (l.length > 1) out.push(s("polyline", { points: l.map((v) => { const q = this.seen(v); return `${X(q.x).toFixed(1)},${Z(q.z).toFixed(1)}`; }).join(" "), class: c })); }, dot = (v: Vector3, c: string, r = 5) => { const q = this.seen(v); out.push(s("circle", { cx: X(q.x), cy: Z(q.z), r, class: c })); };
-    for (const e of this.edges()) { const x = X(e.at.x), y = Z(e.at.z); if (e.dot) { const a = { class: `mirror solid${e.on ? " on" : ""}`, "data-plane": e.id }; out.push(s("circle", { cx: x, cy: y, r: 8, ...a }), s("line", { x1: x - 13, y1: y, x2: x + 13, y2: y, ...a }), s("line", { x1: x, y1: y - 13, x2: x, y2: y + 13, ...a }), s("text", { x: x + 16, y: y - 8, class: "mirror-name up" }, e.name)); continue; } const d = { x: -e.n.z, y: e.n.x }, up = Math.abs(d.y) > Math.abs(d.x), f = up ? (64 - y) / d.y : (64 - x) / d.x; out.push(s("line", { x1: x - d.x * 9999, y1: y - d.y * 9999, x2: x + d.x * 9999, y2: y + d.y * 9999, class: `mirror${e.on ? " on" : ""}`, "data-plane": e.id }), s("text", { x: x + d.x * f + (up ? 8 : 0), y: y + d.y * f - (up ? 0 : 6), class: `mirror-name${up ? " up" : ""}` }, e.name)); }
+    for (const e of this.edges()) { const x = X(e.at.x), y = Z(e.at.z); if (e.line) { const a = { points: e.line.map((q) => { const w = this.seen(q); return `${X(w.x).toFixed(1)},${Z(w.z).toFixed(1)}`; }).join(" "), "data-plane": e.id }; out.push(s("polyline", { ...a, class: `mirror solid${e.on ? " on" : ""}` }), s("text", { x: x + 8, y: y - 8, class: "mirror-name up" }, e.name)); continue; } if (e.dot) { const a = { class: `mirror solid${e.on ? " on" : ""}`, "data-plane": e.id }; out.push(s("circle", { cx: x, cy: y, r: 8, ...a }), s("line", { x1: x - 13, y1: y, x2: x + 13, y2: y, ...a }), s("line", { x1: x, y1: y - 13, x2: x, y2: y + 13, ...a }), s("text", { x: x + 16, y: y - 8, class: "mirror-name up" }, e.name)); continue; } const d = { x: -e.n.z, y: e.n.x }, up = Math.abs(d.y) > Math.abs(d.x), f = up ? (64 - y) / d.y : (64 - x) / d.x; out.push(s("line", { x1: x - d.x * 9999, y1: y - d.y * 9999, x2: x + d.x * 9999, y2: y + d.y * 9999, class: `mirror${e.on ? " on" : ""}`, "data-plane": e.id }), s("text", { x: x + d.x * f + (up ? 8 : 0), y: y + d.y * f - (up ? 0 : 6), class: `mirror-name${up ? " up" : ""}` }, e.name)); }
     way(k.curve, "curve"); if (k.hub) dot(k.hub, "hub", 4); if (!t) return out;
     if (t.kind === "rail") { for (const l of t.lines) if (l !== t.over) way(l.pts.map((p) => new Vector3(...p)), "may"); if (t.over) way(t.over.pts.map((p) => new Vector3(...p)), "trace now"); }
     else { way(t.way(), "trace"); for (const p of t.pts) dot(p, "knot"); if (t.at) dot(t.at, "knot now", 6); } return out;
@@ -133,9 +138,9 @@ export class DeckPlan {
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.svg.setPointerCapture(e.pointerId); this.svg.focus({ preventScroll: true });
     if (this.fingers.size === 2) { const [a, b] = [...this.fingers.values()]; this.pinch = { gap: Math.hypot(a.x - b.x, a.y - b.y), mm: this.look().mm }; this.drag = null; this.at = null; return; }
     if (this.fingers.size > 1) return; if (e.button === 2 || (e.button === 0 && e.ctrlKey)) return;
-    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, edge = pan || this.safe || this.put || this.seek ? undefined : this.edgeAt(from, e.pointerType === "touch" ? 14 : 6), line = edge && (!hit || edge.dot || edge.id === this.c.marks().plane) ? edge : undefined, kind = pan || this.safe || this.seek ? "pan" : this.put ? "area" : line ? "plane" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
+    const from = this.point(e), hit = this.hit(from), more = e.shiftKey, pan = e.button === 1, edge = pan || this.safe || this.put || this.seek ? undefined : this.edgeAt(from, e.pointerType === "touch" ? 14 : 6), line = edge && (!hit || edge.dot || edge.line || edge.id === this.c.marks().plane) ? edge : undefined, kind = pan || this.safe || this.seek ? "pan" : this.put ? "area" : line ? "plane" : hit ? "move" : more ? "band" : "pan", was = this.c.sel().includes(hit);
     if (kind === "move" && !was && !more) this.c.select([hit]);
-    this.drag = { kind, from, px: { x: e.clientX, y: e.clientY }, view: { ...this.look() }, moved: false, hit, was, more, d: { x: 0, z: 0 }, ...(line ? { plane: { id: line.id, at: [...this.c.plan().planes![line.id].at] as Vec3, by: [...this.c.plan().planes![line.id].by] as Vec3 } } : {}) };
+    this.drag = { kind, from, px: { x: e.clientX, y: e.clientY }, view: { ...this.look() }, moved: false, hit, was, more, d: { x: 0, z: 0 }, ...(line ? { plane: { id: line.id, at: [...guide(this.c.plan(), line.id)!.at] as Vec3, by: [...guide(this.c.plan(), line.id)!.by] as Vec3 } } : {}) };
   }
   private move(e: PointerEvent) {
     if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -144,7 +149,7 @@ export class DeckPlan {
     if (!g.moved && Math.hypot(e.clientX - g.px.x, e.clientY - g.px.y) < 5) return; g.moved = true;
     if (g.kind === "pan") { this.view = { ...g.view, x: g.view.x - (e.clientX - g.px.x) * g.view.mm, z: g.view.z - (e.clientY - g.px.y) * g.view.mm }; this.draw(); return; }
     g.d = { x: this.at.x - g.from.x, z: this.at.z - g.from.z };
-    if (g.kind === "plane" && this.c.plan().planes?.[g.plane!.id]?.axis) { const q = g.plane!, step = e.altKey ? 1 : 50, go = this.world(g.d); this.c.movePlane(q.id, q.at.map((x, k) => (Math.abs(go[k]) < 0.5 ? x : Math.round((x + go[k]) / step) * step)) as Vec3, q.by, false); this.c.hint(`Achse verschoben, ${m(Math.hypot(g.d.x, g.d.z))}. Alt: ohne Raster`); this.draw(); return; }
+    const loose = g.kind === "plane" ? guide(this.c.plan(), g.plane!.id) : undefined; if (loose?.axis || loose?.path) { const q = g.plane!, step = e.altKey ? 1 : 50, go = this.world(g.d); this.c.movePlane(q.id, q.at.map((x, k) => (Math.abs(go[k]) < 0.5 ? x : Math.round((x + go[k]) / step) * step)) as Vec3, q.by, false); this.c.hint(`${loose.path ? "Pfad" : "Achse"} verschoben, ${m(Math.hypot(g.d.x, g.d.z))}. Alt: ohne Raster`); this.draw(); return; }
     if (g.kind === "plane") { const q = g.plane!, n = new Vector3(...q.by).normalize(), from = new Vector3(...q.at).dot(n), to = Math.round((from + new Vector3(...this.world(g.d)).dot(n)) / (e.altKey ? 1 : 50)) * (e.altKey ? 1 : 50); this.c.movePlane(q.id, q.at.map((x, k) => x + n.getComponent(k) * (to - from)) as Vec3, q.by, false); this.c.hint(`Spiegelebene um ${m(to - from)} verschoben. Alt: ohne Raster`); this.draw(); return; }
     if (g.kind === "area") { const a = this.area(g.from, this.at); this.c.hint(a ? `${m(a.w)} × ${m(a.d)}, ${a.list.length} ${a.list.length === 1 ? "Podest" : "Podeste"}${a.skipped ? `, ${a.skipped} Plätze schon belegt` : ""}` : ""); }
     else if (g.kind === "move") { const d = this.shift(); this.c.hint(!this.upright ? `links/rechts ${m(d.x)}, vorn/hinten ${m(d.z)}` : d.z ? `${d.z < 0 ? "höher" : "tiefer"} ${m(Math.abs(d.z))}` : `${this.face === "seite" ? "vorn/hinten" : "links/rechts"} ${m(d.x)}`); } this.draw();
@@ -152,7 +157,7 @@ export class DeckPlan {
   private up(e: PointerEvent) {
     this.fingers.delete(e.pointerId); if (this.pinch) { if (!this.fingers.size) this.pinch = null; return; } const g = this.drag; if (!g) return; const p = this.point(e), plan = this.c.plan(), y = this.height, group = this.group(); this.at = e.pointerType === "touch" ? null : p; this.c.hint("");
     if (this.seek) { this.drag = null; if (!g.moved && e.button === 0) { this.overTrace(e); this.seek.click(); } this.draw(); return; }
-    if (g.plane) { const now = this.c.plan().planes?.[g.plane.id]; this.drag = null; if (g.moved && now) this.c.movePlane(g.plane.id, now.at, now.by, true); else this.c.pickPlane(g.plane.id); this.draw(); return; }
+    if (g.plane) { const now = guide(this.c.plan(), g.plane.id); this.drag = null; if (g.moved && now) this.c.movePlane(g.plane.id, now.at, now.by, true); else this.c.pickPlane(g.plane.id); this.draw(); return; }
     const moved = g.moved, d = g.kind === "move" && moved ? this.shift() : null, area = g.kind === "area" && moved ? this.area(g.from, p) : null; this.drag = null;
     if (d && (d.x || d.z)) { const sel = new Set(this.c.sel()), l = plan.items.filter((i) => sel.has(i.id)); if (l.some((i) => i.locked)) this.c.say("Gesperrte Teile in der Auswahl, sie bleibt stehen"); else { const by = this.world(d); this.c.edit(() => { for (const i of l) i.pos = i.pos.map((v, k) => v + by[k]).map((v) => Math.round(v * 100) / 100) as Vec3; }); } }
     else if (area?.list.length) this.c.edit(() => { for (const k of area.list) putDeck(plan, k.part, k.x, y, k.z, k.turned, group); });

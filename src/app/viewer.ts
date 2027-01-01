@@ -31,7 +31,8 @@ import { deviceForm } from "./forms.ts";
 import { Intro } from "./intro.ts";
 import { AGAIN, START } from "../core/intro.ts";
 import { soundCones } from "./soundcone.ts";
-import { membersOf, type MirrorPlane } from "../core/groups.ts";
+import { guide, guides, membersOf, type MirrorPlane } from "../core/groups.ts";
+import { outline } from "../core/arrange.ts";
 import { LOOK } from "../core/light.ts";
 import { boxOf } from "../core/rooms.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
@@ -492,8 +493,8 @@ export class Viewer {
     if (this.task) { this.showTask(); return; }
     if (this.tape) { this.showTape(); return; }
     if (this.seek) { this.showTrace(); return; }
-    const plane = this.plane.on && this.plan.planes?.[this.plane.on], border = this.borders.find((b) => b.id === this.plane.on);
-    if (plane && plane.axis && border && !this.frozen && !this.safe) { this.gizmo.only = (g) => g.kind === "move"; this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[1]).multiplyScalar(0.5); this.gizmo.quaternion.identity(); return; }
+    const plane = this.plane.on && guide(this.plan, this.plane.on), border = this.borders.find((b) => b.id === this.plane.on);
+    if (plane && (plane.axis || plane.path) && border && !this.frozen && !this.safe) { this.gizmo.only = (g) => g.kind === "move"; this.gizmo.visible = true; new Box3().setFromPoints(border.q).getCenter(this.gizmo.position); this.gizmo.quaternion.identity(); return; }
     if (plane && border && !this.frozen && !this.safe) { const n = new Vector3(...plane.by).normalize(); this.gizmo.only = (g) => (g.kind === "move" && g.axis === 0) || (g.kind === "turn" && g.axis === 1); this.gizmo.visible = true; this.gizmo.position.copy(border.q[0]).add(border.q[2]).multiplyScalar(0.5); this.gizmo.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), n); return; }
     if (items.length && items.length < 30) this.dots(freeDocks(this.active(), this.plan.parts).filter((d) => this.sel.has(d.item) && this.plan.parts[items[0].part].origin !== "top").map((d) => d.at), 0x4b94f0);
     if (items.length === 1 && !this.plan.level?.startsWith("komp")) this.showRings(items[0].id);
@@ -503,9 +504,10 @@ export class Viewer {
   /** Umriss der Spiegelebenen, so groß wie der Aufbau. Die gewählte ist gefüllt */
   private drawPlanes() {
     for (const s of this.planes.children) if (s.userData.sign) ((s as Sprite).material.map!.dispose()); else if (!s.userData.own) (s as Mesh).geometry.dispose(); wipe(this.planes); this.borders = [];
-    const list = Object.entries(this.plan.planes ?? {}).filter(([id, p]) => !p.hidden || id === this.plane.on || id === this.plane.shown); if (!list.length || this.plan.level === "komponente") return;
+    const list = guides(this.plan).filter(([id, p]) => !p.hidden || id === this.plane.on || id === this.plane.shown); if (!list.length || this.plan.level === "komponente") return;
     const b = new Box3(), one = new Box3(); for (const o of this.objs.values()) if (o.visible) b.union(one.setFromPoints(corners(o.userData.part)).applyMatrix4(o.matrixWorld)); if (b.isEmpty()) b.set(new Vector3(-2000, 0, -2000), new Vector3(2000, 2500, 2000)); b.expandByScalar(500); b.min.y = Math.max(b.min.y, 0);
     for (const [id, p] of list) {
+      if (p.path) { const q = outline(p.path), s = label(p.name); this.planes.add(this.stroke(q, id === this.plane.on || id === this.plane.shown ? MIRROR.on : MIRROR.off)); s.position.copy(q[0]); this.planes.add(s); this.borders.push({ id, q, wide: s.userData.sign, sign: q[0] }); continue; }
       if (p.axis) {
         const n = new Vector3(...p.by).normalize(), at = new Vector3(...p.at), on = id === this.plane.on || id === this.plane.shown; let lo = Infinity, hi = -Infinity; for (let k = 0; k < 8; k++) { const t = new Vector3(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).sub(at).dot(n); lo = Math.min(lo, t); hi = Math.max(hi, t); }
         const from = at.clone().addScaledVector(n, lo), to = at.clone().addScaledVector(n, hi), s = label(p.name); this.planes.add(this.stroke([from, to], on ? MIRROR.on : MIRROR.off)); s.position.copy(to); this.planes.add(s); this.borders.push({ id, q: [from, to, to, to], wide: s.userData.sign }); continue;
@@ -517,15 +519,15 @@ export class Viewer {
       const s = label(p.name); s.position.copy(q[3]); this.planes.add(s); this.borders.push({ id, q, wide: s.userData.sign });
     }
   }
-  private borders: { id: string; q: Vector3[]; wide: number }[] = [];
+  private borders: { id: string; q: Vector3[]; wide: number; /** Pfad: offene Linie mit dem Schild an dieser Stelle */ sign?: Vector3 }[] = [];
   /** Mitte der gezeigten Fläche: die Mitte des Aufbaus, auf die Ebene gefällt */
   private planeAt(p: MirrorPlane, b: Box3): Vector3 { const n = new Vector3(...p.by).normalize(), c = b.getCenter(new Vector3()); return c.addScaledVector(n, n.dot(new Vector3(...p.at).sub(c))); }
   /** Ebene, deren Rand oder Schild unter dem Zeiger liegt. Die Fläche selbst fängt keine Klicks ab */
   private planeHit(x: number, y: number): string | null {
     const W = this.host.clientWidth, H = this.host.clientHeight, at = (p: Vector3) => { const s = p.clone().project(this.cam); return Math.abs(s.z) > 1 ? null : new Vector2(((s.x + 1) / 2) * W, ((1 - s.y) / 2) * H); }, p = new Vector2(x, y);
     for (const b of this.borders) {
-      const q = b.q.map(at), s = q[3], h = H * 0.036; if (s && x >= s.x && x <= s.x + h * b.wide && y <= s.y && y >= s.y - h) return b.id;
-      for (let k = 0; k < 4; k++) { const a = q[k], e = q[(k + 1) % 4]; if (!a || !e) continue; const d = e.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / (d.lengthSq() || 1))); if (a.addScaledVector(d, t).distanceTo(p) < 8) return b.id; }
+      const q = b.q.map(at), s = b.sign ? at(b.sign) : q[3], h = H * 0.036; if (s && x >= s.x && x <= s.x + h * b.wide && y <= s.y && y >= s.y - h) return b.id;
+      for (let k = 0; k < (b.sign ? q.length - 1 : 4); k++) { const a = q[k], e = q[b.sign ? k + 1 : (k + 1) % 4]; if (!a || !e) continue; const d = e.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / (d.lengthSq() || 1))); if (a.addScaledVector(d, t).distanceTo(p) < 8) return b.id; }
     }
     return null;
   }
@@ -790,7 +792,7 @@ export class Viewer {
       if (this.safe) return;
       const grab = this.rings.pick(ray);
       if (grab) { controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(this.active()); stuck = !!base.find((i) => i.id === grab.axis.item)?.locked; held = { grip: null, motion: grab, at: grab.axis.at.clone(), pivot: grab.axis.at.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
-      const edge = this.plane.on ? this.gizmo.pick(ray) : null, mirror = edge && this.plan.planes?.[this.plane.on];
+      const edge = this.plane.on ? this.gizmo.pick(ray) : null, mirror = edge && guide(this.plan, this.plane.on);
       if (mirror) { controls(false); el.setPointerCapture(e.pointerId); base = []; held = { grip: edge, plane: { id: this.plane.on, at: [...mirror.at], by: [...mirror.by] }, at: this.gizmo.position.clone(), pivot: this.gizmo.position.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
       const grip = gripAt(), items = grip ? this.fixedTo(this.sel) : [];
       if (grip) { stuck = items.some((i) => i.locked); controls(false); el.setPointerCapture(e.pointerId); base = structuredClone(items); held = { grip, at: this.gizmo.position.clone(), pivot: this.gizmo.position.clone(), ray: ray.ray.clone() }; this.dragging = true; return; }
@@ -823,10 +825,10 @@ export class Viewer {
     };
     /** Zug an einer Spiegelebene: entlang ihrer Richtung oder um die Hochachse */
     const shiftPlane = (e: PointerEvent, p: { id: string; at: Vec3; by: Vec3 }) => {
-      const axis = this.plan.planes?.[p.id]?.axis, n = axis ? this.gizmo.dir(held!.grip!.axis) : new Vector3(...p.by).normalize(); let at = new Vector3(...p.at), by = n.clone();
+      const what = guide(this.plan, p.id), axis = what?.axis || what?.path, n = axis ? this.gizmo.dir(held!.grip!.axis) : new Vector3(...p.by).normalize(); let at = new Vector3(...p.at), by = n.clone();
       if (held!.grip!.kind === "move") {
         const a = onAxis(held!.ray, held!.at, n), b = onAxis(ray.ray, held!.at, n); if (a === null || b === null) return; const from = at.dot(n), to = from + b - a, goal = this.grid && !e.altKey ? Math.round(to / this.grid) * this.grid : Math.round(to);
-        at.addScaledVector(n, goal - from); this.on.plane?.(p.id, at.toArray() as Vec3, p.by, false); this.on.hint(`${axis ? "Achse" : "Spiegelebene"} um ${signed(goal - from)} verschoben. Alt: ohne Raster`);
+        at.addScaledVector(n, goal - from); this.on.plane?.(p.id, at.toArray() as Vec3, p.by, false); this.on.hint(`${what?.path ? "Pfad" : axis ? "Achse" : "Spiegelebene"} um ${signed(goal - from)} verschoben. Alt: ohne Raster`);
       } else {
         const up = new Vector3(0, 1, 0), plane = new Plane().setFromNormalAndCoplanarPoint(up, held!.pivot), a = held!.ray.intersectPlane(plane, new Vector3())?.sub(held!.pivot), b = ray.ray.intersectPlane(plane, new Vector3())?.sub(held!.pivot); if (!a || !b) return;
         let deg = (Math.atan2(a.clone().cross(b).y, a.dot(b)) * 180) / Math.PI; const step = e.altKey ? 0.1 : e.shiftKey ? 1 : 15; deg = Math.round(deg / step) * step + 0; by.applyAxisAngle(up, (deg * Math.PI) / 180); at = held!.pivot.clone();
@@ -908,7 +910,7 @@ export class Viewer {
       if (this.tape) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTape(ray, pick(), e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch" ? 28 : 16); this.clickTape(); } return; }
       if (this.seek) { if (click(e) && e.button === 0) { aim(e); const r = el.getBoundingClientRect(); this.overTrace(ray, pick(), e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch"); this.seek.click(); } return; }
       if (!held) { if (this.safe && click(e) && e.button === 0) { const h = touch(e); this.on.select(h ? whole([h.id], this.active(), this.scope) : []); return; } if (click(e) && e.button === 0) { const r = el.getBoundingClientRect(), p = this.planeHit(e.clientX - r.left, e.clientY - r.top); if (p) this.on.pickPlane?.(p); else this.on.select([]); } return; }
-      if (held.plane) { controls(true); this.on.hint(""); this.dragging = false; const p = held.plane, now = this.plan.planes?.[p.id]; held = null; if (active && now) this.on.plane?.(p.id, now.at, now.by, true); active = false; return; }
+      if (held.plane) { controls(true); this.on.hint(""); this.dragging = false; const p = held.plane, now = guide(this.plan, p.id); held = null; if (active && now) this.on.plane?.(p.id, now.at, now.by, true); active = false; return; }
       controls(true); this.on.hint(""); this.dragging = false; const done = active && poses && e.type === "pointerup" ? poses : null; held = null;
       if (done) this.on.move(done, snapped);
       else if (active) this.show(this.plan, this.sel);

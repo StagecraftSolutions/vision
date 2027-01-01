@@ -37,6 +37,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 .bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
 .bar button:not(.main) { background: transparent } .bar button:hover:not(.main, :disabled) { background: var(--vis-stage) }
+.ways { display: flex; gap: 2px } .ways button { border-color: transparent; padding: 4px 10px } .bar .ways button.on { background: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }

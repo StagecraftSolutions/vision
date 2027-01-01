@@ -1,7 +1,7 @@
 // Stückliste mit Artikelnummern, Bezugsquellen und Preisen, dazu Bestelltexte und Anfrage. Beschreibung: docs/stueckliste.md
 // Richtpreise kommen zur Laufzeit aus der Library, eigene Angaben stehen im Plan. Im Repo stehen keine Preise.
 import { gridOf, type Connectors } from "./panel.ts";
-import type { Item, Part } from "./plan.ts";
+import { canon, type Item, type Part } from "./plan.ts";
 import { isCut, plainId, railOf, units } from "./rack.ts";
 import type { Key } from "./rackfile.ts";
 import { goodsIn, isSys, rowsOf } from "./sysboxx.ts";
@@ -123,6 +123,6 @@ export function orderCsv(list: Line[]): string {
 /** Übernimmt, was zwischen `before` und `after` geändert oder entfernt wurde */
 export function mergeOwn(buy: Record<string, Own> | undefined, before: Record<string, Own> = {}, after: Record<string, Own> = {}): Record<string, Own> | undefined {
   const next = { ...buy };
-  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) { if (after[k]) next[k] = after[k]; else delete next[k]; }
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) if (canon(before[k]) !== canon(after[k])) { if (after[k]) next[k] = after[k]; else delete next[k]; }
   return Object.keys(next).length ? next : undefined;
 }

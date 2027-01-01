@@ -325,6 +325,8 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
   })).filter((g) => g.rows.length);
 }
 
+/** JSON mit sortierten Feldern. StageCraft gibt Gespeichertes mit anderer Reihenfolge der Felder zurück, gleich ist es trotzdem */
+export const canon = (x: unknown): string => JSON.stringify(x, (_, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
   const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", loadKnM2: "Flächenlast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
@@ -332,7 +334,7 @@ export function changedParts(plan: Plan, current: Map<string, Part>): { old: Par
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);
     if (!now || !used.has(old.id)) return [];
-    const fields = (Object.keys(label) as (keyof Part)[]).filter((k) => JSON.stringify(old[k]) !== JSON.stringify(now[k])).map((k) => label[k]!);
+    const fields = (Object.keys(label) as (keyof Part)[]).filter((k) => canon(old[k]) !== canon(now[k])).map((k) => label[k]!);
     return fields.length ? [{ old, now, fields }] : [];
   });
 }

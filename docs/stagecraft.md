@@ -39,7 +39,7 @@ Unter „Venue“ stehen die Räume, die am Projekt oder Unterprojekt eingetrage
 ## Sets am Artikel
 Am Artikel eines Sets, Cases oder Racks steht der Bereich „Vision“ mit „Aufbau anlegen“ oder „In Vision öffnen“. „Vollbild“ gibt dort mehr Platz.
 
-![Set am Artikel: links nicht zugeordneter Inhalt, rechts die Abweichung vom Inhalt des Sets](bilder/stagecraft-set.png)
+![Set am Artikel: der Aufbau und rechts die Abweichung vom Inhalt des Sets](bilder/stagecraft-set.png)
 
 - **Speichern** legt nur den Aufbau ab. Weicht er vom Inhalt ab, steht rechts, was sich ändern würde.
 - **Übernehmen, Preis halten** oder **Preis neu berechnen** schreibt den Inhalt ins Set. Hat ihn jemand gleichzeitig geändert, wird nichts gespeichert.

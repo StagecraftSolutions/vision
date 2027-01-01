@@ -61,6 +61,9 @@ test("Geänderte Library-Teile werden gemeldet, unbenutzte nicht", () => {
   const p = emptyPlan(); p.parts.deck = deck; p.items.push(it("a", "deck", [0, 800, 0]));
   const now = { ...deck, weightKg: 34, size: [2000, 95, 1000] as Vec3 };
   assert.deepEqual(changedParts(p, new Map([["deck", now]]))[0].fields, ["Maße", "Gewicht"]);
+  // StageCraft liefert dieselben Angaben mit anderer Reihenfolge der Felder
+  const turn = (x: unknown): unknown => (Array.isArray(x) ? x.map(turn) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).reverse().map(([k, v]) => [k, turn(v)])) : x), was = p.parts.deck;
+  assert.deepEqual(changedParts(p, new Map([["deck", turn(was) as Part]])), []);
   assert.equal(changedParts(p, new Map([["deck", structuredClone(deck)]])).length, 0);
   p.items = []; assert.equal(changedParts(p, new Map([["deck", now]])).length, 0);
 });

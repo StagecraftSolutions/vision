@@ -2,7 +2,7 @@
 // Baugruppen: aus einer Auswahl anlegen, in ein Design setzen, per Knopf auf den Stand der Vorlage bringen.
 // Im Design bleiben ihre Teile einzelne Objekte. Materialliste, Einrasten und Licht müssen dafür nichts Neues können.
 import { Box3, Quaternion, Vector3 } from "three";
-import { emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
+import { canon, emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { outer, regroup, tidy, type Scope } from "./groups.ts";
 import { setPatch } from "./patch.ts";
 import { moved } from "./snap.ts";
@@ -88,7 +88,7 @@ export function insert(plan: Plan, doc: Plan, at: Vec3): Item[] {
   relink(made, new Map(made.map((i) => [i.asm!.src, i.id]))); plan.items.push(...made); return made;
 }
 
-const body = (name: string, kind: Kind | undefined, items: Item[]) => JSON.stringify([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, house, twin, patch, ...i }) => i)]);
+const body = (name: string, kind: Kind | undefined, items: Item[]) => canon([name, kind ?? "sonstiges", items.map(({ asm, option, group, locked, house, twin, patch, ...i }) => i)]);
 /** Verwendete Baugruppen, deren Vorlage neuer ist */
 export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }[] {
   return docs.flatMap((doc) => {
@@ -111,12 +111,12 @@ export function update(plan: Plan, doc: Plan): void {
     const seen = set.filter((i) => was.has(i.asm!.src)).map(place); if (!seen.length) continue;
     const agree = (x: (typeof seen)[0]) => seen.filter((y) => x.zero.distanceTo(y.zero) < 5 && Math.abs(x.r.dot(y.r)) > 0.9999).length;
     const { a, b, r } = seen.reduce((m, x) => (agree(x) > agree(m) ? x : m)), at = (list: Item[]) => carry(list, r, v(b.pos), v(a.pos));
-    const before = new Map(at(old.items).map((i) => [i.id, i])), have = new Map(set.map((i) => [i.asm!.src, i])), same = set.every((i) => JSON.stringify(i.option) === JSON.stringify(a.option));
+    const before = new Map(at(old.items).map((i) => [i.id, i])), have = new Map(set.map((i) => [i.asm!.src, i])), same = set.every((i) => canon(i.option) === canon(a.option));
     // Vervielfältigt: Neue Teile gehören an jedem Exemplar zusammen
     const twin = a.twin && set.every((i) => i.twin?.of === a.twin!.of && i.twin.n === a.twin!.n) ? a.twin : undefined;
     const next = at(now).map((n) => {
       const mine = have.get(n.id), base = before.get(n.id), option = mine ? mine.option : same ? a.option : undefined, near = mine ?? a, item: Item = { ...n, id: mine?.id ?? newId(), asm: { id, of: doc.id, src: n.id }, ...(option ? { option } : {}), ...(near.group ? { group: near.group } : {}), ...(near.locked ? { locked: true as const } : {}), ...(mine?.twin ? { twin: mine.twin } : !mine && twin ? { twin: { ...twin, src: `${twin.of}.${n.id}` } } : {}) };
-      if (mine && base) for (const k of OWN) if (JSON.stringify(mine[k]) !== JSON.stringify(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
+      if (mine && base) for (const k of OWN) if (canon(mine[k]) !== canon(base[k])) { if (mine[k] === undefined) delete item[k]; else Object.assign(item, { [k]: mine[k] }); }
       return item;
     });
     // Verbindungen innerhalb kommen aus der Vorlage, die nach außen bleiben

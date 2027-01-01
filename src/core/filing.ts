@@ -1,6 +1,6 @@
 // Regeln für Entwurf und Datei: Änderungen liegen sofort als Entwurf im Browser, in die Datei schreibt erst „Speichern“. Ohne Browser nutzbar.
 import { examplePlan } from "./example.ts";
-import { changedParts, type Part, type Plan } from "./plan.ts";
+import { canon, changedParts, type Part, type Plan } from "./plan.ts";
 
 /** Mitgelieferte Beispiele: Datei in public/vorlagen und Aufschrift. `einfach` entsteht im Code */
 export const TEMPLATES: [string, string][] = [["buehne_m", "Bühne M, 7 × 5 m"], ["buehne_l", "Bühne L, 9 × 7 m"], ["beispiel_distanzstange", "Boxen auf Distanzstangen"], ["beispiel_gabellift", "Traverse auf Gabelliften"], ["beispiel_effekte", "Flammen, CO₂ und Nebel"], ["einfach", "Einfaches Beispiel"]];
@@ -26,8 +26,7 @@ export interface Filed {
 
 /** Prüfsumme über den Inhalt, unabhängig von Zeitstempel und Reihenfolge der Felder */
 export function stamp(plan: Plan): string {
-  const sorted = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
-  const s = JSON.stringify({ ...plan, updated: "" }, sorted); let a = 0xdeadbeef, b = 0x41c6ce57;
+  const s = canon({ ...plan, updated: "" }); let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return `${s.length}-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
 }

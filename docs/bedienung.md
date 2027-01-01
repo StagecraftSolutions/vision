@@ -52,7 +52,7 @@
   schließt, Escape nimmt einen Punkt weg. Von oben bleibt die Höhe der Auswahl, von vorn und der Seite ihre Tiefe.
 - **Auf einem Kreis oder Bogen**: beginnt mit fünf auf dem vollen Kreis. Anzahl, Winkel, Radius, Lage (waagerecht oder stehend) und Mitte
   sind einstellbar, die Mitte auch im Bild oder eine Achse.
-- Gibt es schon Ebenen oder Achsen, fragt „Anordnen“ beim Spiegeln und beim Kreis zuerst, welche gelten soll, oder legt neu an.
+- Gibt es schon Ebenen oder Achsen, fragt „Anordnen“ beim Spiegeln, beim Symmetrischmachen und beim Kreis zuerst, welche gelten soll, oder legt neu an.
 - Linien verteilen gleichmäßig zwischen zwei Rändern oder mit festem Abstand. Steht dabei etwas über das Ende hinaus, steht das rechts.
 
 ## Spiegelsymmetrisch
@@ -60,6 +60,7 @@
   Ist etwas davon ausgewählt, sind beide Seiten und die Ebene zu sehen.
 - Ebenen liegen in `plan.planes`, mehrere Gruppen können dieselbe nutzen. Liegt die gewählte Ebene mitten in der
   Auswahl, wird nicht gespiegelt. „+ Ebene, Achse“ legt eine ohne Spiegelung an, zwischen links und rechts oder vorn und hinten.
+  „Symmetrie aus der Auswahl“ im selben Menü spiegelt gleich.
 - Anklicken lässt sich eine Ebene am Rand, am Schild oder im Baum. Pfeil verschiebt, Bogen dreht, rechts stehen Lage und Winkel.
   In den 2D-Ansichten einer Bühne ist sie eine gestrichelte Linie zum Ziehen.
   Alles daran Gespiegelte folgt. Werden alle Seiten zusammen verschoben, wandert die Ebene mit.

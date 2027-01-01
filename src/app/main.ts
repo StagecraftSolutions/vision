@@ -684,7 +684,7 @@ function newAxis(by: Vec3) { const l = chosen(), b = l.length ? bounds(l, plan.p
 /** Was sich als Ebene oder Achse anlegen lässt */
 function planeMenu(x: number, y: number) {
   if (refused()) return; const entry = (sign: string, name: string, id: string, run: () => void) => h("button", { role: "menuitem", className: "way", id, onclick: () => { closeMenu(); run(); } }, icon(sign), h("span", {}, name));
-  openMenu(x, y, [[entry("ebene", "Ebene zwischen links und rechts", "new-plane-x", () => newPlane()), entry("ebene", "Ebene zwischen vorn und hinten", "new-plane-z", () => newPlane([0, 0, 0], [0, 0, 1]))], [entry("achse", "Stehende Achse", "new-axis-y", () => newAxis([0, 1, 0])), entry("achse", "Achse von links nach rechts", "new-axis-x", () => newAxis([1, 0, 0])), entry("achse", "Achse von vorn nach hinten", "new-axis-z", () => newAxis([0, 0, 1]))]]);
+  openMenu(x, y, [[entry("ebene", "Ebene zwischen links und rechts", "new-plane-x", () => newPlane()), entry("ebene", "Ebene zwischen vorn und hinten", "new-plane-z", () => newPlane([0, 0, 0], [0, 0, 1]))], [entry("achse", "Stehende Achse", "new-axis-y", () => newAxis([0, 1, 0])), entry("achse", "Achse von links nach rechts", "new-axis-x", () => newAxis([1, 0, 0])), entry("achse", "Achse von vorn nach hinten", "new-axis-z", () => newAxis([0, 0, 1]))], [entry("spiegel", "Symmetrie aus der Auswahl", "new-mirror", () => { if (sel.length) arrangeMenu(x, y, true); else say("Erst die Teile auswählen, die ein Gegenstück bekommen sollen"); })]]);
 }
 function newPlane(at: Vec3 = [0, 0, 0], by: Vec3 = [1, 0, 0]) { let id = ""; edit(() => { id = addPlane(plan, at, by); }); pickPlane(id); }
 /** Zug an einer Spiegelebene, in 3D wie in 2D */
@@ -703,10 +703,10 @@ let trace: Trace | null = null;
 function startTrace(t: Trace) { closeMenu(); arranged.hidden = true; if (flatItem || patchOn || rig.open || viewer.view === "live") setView("3d"); viewer.measure(null); trace = t; viewer.trace(t); planner.trace(t); clearTimeout(said); $("hint").textContent = t.text(); bar(); }
 function endTrace() { if (!trace) return; trace = null; viewer.trace(null); planner.trace(null); $("hint").textContent = ""; bar(); }
 /** Liste der Anordnungen, aus dem Menü, der rechten Spalte und der Leiste */
-function arrangeMenu(x: number, y: number) {
+function arrangeMenu(x: number, y: number, mirror = false) {
   if (refused()) return; const items = movers(); if (!items.length) { say("Erst etwas auswählen"); return; } if (held(items)) return; if (!arranging.can(items)) { say("Davon gehört schon etwas zu einer Anordnung, bitte erst lösen"); return; }
   const ways = (all: Way[][]) => openMenu(x, y, all.map((l) => l.map((w) => h("button", { role: "menuitem", className: "way", id: `arrange-${w.id}`, title: w.title, onclick: () => { closeMenu(); if (w.more) ways(w.more); else w.run(); } }, icon(w.icon), h("span", {}, w.name), w.more && h("small", {}, "▸")))));
-  ways(arranging.ways(items));
+  const all = arranging.ways(items); ways(mirror ? (all[0].length > 1 ? [all[0]] : all[0][0].more!) : all);
 }
 /** Am Handy liegt das Feld zur Anordnung auf Wunsch über dem Bild, die rechte Spalte ist dort weit weg */
 const arranged = h("div", { id: "arranged", hidden: true }); $("stage").append(arranged);
@@ -892,7 +892,7 @@ function partsList(): HTMLElement[] {
     h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name)))]),
     ...(updates() ?? []), ...(inCloud() ? cloud!.shelf() : []),
     ...(isStage() ? planner.left().filter((c): c is HTMLElement => c instanceof HTMLElement) : []),
-    h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Ebene zum Spiegeln oder Achse für Kreise anlegen", onclick: (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); planeMenu(r.left, r.bottom); } }, "+ Ebene, Achse")),
+    h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Ebene, Achse oder Symmetrie anlegen", onclick: (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); planeMenu(r.left, r.bottom); } }, "+ Ebene, Achse")),
     ...(inGroup ? [h("div", { className: "group-open" }, h("span", {}, `In „${groupName(plan, inGroup)}“`), h("button", { id: "group-leave", title: "Escape", onclick: leaveGroup }, "Verlassen"))] : []),
     ...(plan.items.length || plan.planes || (!inRoom && plan.rooms) ? [parts.element] : [h("p", { className: "muted" }, plan.level && plan.kind === "rack" ? "Noch nichts. Fang mit einem Gehäuse an." : "Noch nichts. Fang mit Podesten oder Traversen an.")]),
     h("p", { className: "muted" }, text), h("div", { className: "row" }, h("button", { onclick: () => void refresh() }, "Library prüfen"))];

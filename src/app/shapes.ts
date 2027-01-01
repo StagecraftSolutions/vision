@@ -1,6 +1,7 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Form } from "./forms.ts";
 import type { Face } from "../core/panel.ts";
 import { isSys } from "../core/sysboxx.ts";
 import { holes, made, sysboxx } from "./made.ts";
@@ -80,7 +81,7 @@ function shining(node: Object3D): Mesh | null {
 }
 /** Stellt ein Gelenk im Library-Modell ein. Das Modell rechnet in Metern, die Gelenke in mm */
 export function setJoint(o: Object3D, j: Joint, value: number) {
-  const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, value).decompose(n.position, n.quaternion, n.scale); if (!n.userData.mm) n.position.divideScalar(1000); }
+  const n = o.getObjectByName(j.id); if (n) { jointMatrix(j, value).decompose(n.position, n.quaternion, n.scale); if (!n.userData.mm) n.position.divideScalar(1000); else for (const m of n.parent!.children) if (m.userData.share) m.position.copy(n.position).multiplyScalar(m.userData.share); }   // Mittelschiene eines Vollauszugs fährt den halben Weg
 }
 /** Lichtkegel, den Torblenden beschneiden: Spitze oben, Höhe 1 */
 function cutBeam(c: Cut): BufferGeometry {
@@ -114,12 +115,14 @@ function speaker(p: Part): Group {
   return g;
 }
 
+const paints = new Map<number, MeshStandardMaterial>(), paint = (c: number) => { let m = paints.get(c); if (!m) paints.set(c, m = new MeshStandardMaterial({ color: c, roughness: 0.8 })); return m; };
 /** Rackgerät: Frontplatte mit der Ansicht aus der Library, dahinter das schmalere Gehäuse */
-export function device(p: Part, front: Texture, rear?: Texture | null): Group {
-  const g = new Group(), [w, h, d] = p.size, rack = w > 480, plate = rack ? 3 : d, face = new MeshStandardMaterial({ map: front, roughness: 0.7 }), y = h / 2;
-  g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), CASE), new Mesh(new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6), face));
-  if (rack) g.add(new Mesh(new BoxGeometry(w - 32, h - 1.2, d - plate).translate(0, y, -plate / 2), CASE));
+export function device(p: Part, front: Texture, rear?: Texture | null, form?: Form | null): Group {
+  const g = new Group(), [w, h, d] = p.size, rack = w > 480, plate = rack ? 3 : d, face = new MeshStandardMaterial({ map: front, roughness: 0.7 }), y = h / 2, skin = form?.color === undefined ? CASE : paint(form.color);
+  g.add(new Mesh(new BoxGeometry(w, h, plate).translate(0, y, d / 2 - plate / 2), skin), new Mesh(new PlaneGeometry(w, h).translate(0, y, d / 2 + 0.6), face));
+  if (rack) g.add(new Mesh(new BoxGeometry(Math.min(w - 32, form?.wide ?? w), h - 1.2, d - plate).translate(0, y, -plate / 2), skin));
   if (rear) g.add(new Mesh(new PlaneGeometry(w, h).rotateY(Math.PI).translate(0, y, -d / 2 - 0.6), new MeshStandardMaterial({ map: rear, roughness: 0.7, transparent: true, alphaTest: 0.5 })));
+  if (form?.parts) { form.parts.position.y = y; g.add(form.parts); }
   return g;
 }
 

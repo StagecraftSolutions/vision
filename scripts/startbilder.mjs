@@ -17,7 +17,7 @@ for (const { key } of STARTS.flatMap((s) => s.samples)) {
   await page.waitForURL((u) => !u.searchParams.has("start")); if (!array) await page.addStyleTag({ content: "body{display:block!important;height:100%!important}header,aside,#array,.stage>:not(canvas,#flat){display:none!important}.stage{position:fixed!important;inset:0}" });
   await page.waitForFunction(() => !document.body.classList.contains("home"), null, { timeout: 120_000 });
   await page.waitForLoadState("networkidle"); await page.waitForTimeout(3000);
-  if (!array && !key.startsWith("rack")) {
+  if (!array && !key.startsWith("rackblende")) {
     // Im schmaleren Fenster eingepasst bleibt danach etwas Luft am Rand
     await page.setViewportSize({ width: 450, height: H }); await page.waitForTimeout(300); await page.keyboard.press("f"); await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(500);
   }

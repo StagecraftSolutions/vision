@@ -17,6 +17,8 @@ export interface CableType extends Named { kind: "patch" | "bulk"; a?: End; b?: 
 export interface Wiring {
   faces: Record<string, Named & { fam?: string; mates?: string[]; any?: boolean }>; terminations: Record<string, Named>;
   ioFaces: Record<string, End & { none?: boolean }>; cables: Record<string, CableType>; plugs: Record<string, Named & { art?: string; front?: End }>;
+  /** 3D-Formen der Stecker und Bedienteile, gelesen von rack3d.js */
+  models3d?: unknown;
 }
 type Dir = "in" | "out" | "io";
 export interface IoGroup { type: string; count: number; label?: string | null; dir?: Dir | null; ports?: ({ label?: string; dir?: Dir; face?: string; gender?: "m" | "f" } | null)[] | null }

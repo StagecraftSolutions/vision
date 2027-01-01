@@ -22,7 +22,7 @@ export class Home {
   constructor(c: HomeCtx) { this.c = c; }
 
   async show() {
-    this.open = true; document.body.classList.add("home"); document.body.classList.remove("boot"); this.host.hidden = false; this.note.textContent = ""; await this.update(); this.host.scrollTop = 0; this.host.querySelector<HTMLElement>(".home-go a")?.focus({ preventScroll: true });
+    this.open = true; document.body.classList.add("home"); document.body.classList.remove("boot"); this.host.hidden = false; this.note.textContent = ""; await this.update(); this.host.scrollTop = 0; this.host.focus({ preventScroll: true });
   }
   close() { if (!this.open) return; this.open = false; this.host.hidden = true; document.body.classList.remove("home"); this.c.closed(); }
   say(t: string) { this.note.textContent = t; clearTimeout(this.timer); this.timer = window.setTimeout(() => { if (!this.busy && this.note.textContent === t) this.note.textContent = ""; }, 8000); }

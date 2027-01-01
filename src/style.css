@@ -20,6 +20,7 @@ input:not([type=range], [type=checkbox]), select { width: 100%; min-width: 0; pa
 /* feste Breite, damit die Kopfzeile beim Wechsel der Meldung nicht springt */
 #saved { width: 188px; font-size: 13px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-muted) } #saved.open { color: var(--sc-warn); font-weight: 500 }
 #restore { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 12px 14px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #restore[hidden] { display: none } #restore b { display: block; font-weight: 600 }
+#restore section + section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sc-line) } #restore details { margin-top: 6px } #restore summary { cursor: pointer; font-size: 13px } #restore ul { max-height: 24vh; overflow: auto } #restore li label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px } #restore li small { display: block }
 .tabs { display: flex; margin: 0 auto; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); padding: 2px }
 .tabs button { border: 0; padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--sc-muted) }
 .tabs button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }
@@ -36,6 +37,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 .bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
 .bar button:not(.main) { background: transparent } .bar button:hover:not(.main, :disabled) { background: var(--vis-stage) }
+.ways { display: flex; gap: 2px } .ways button { border-color: transparent; padding: 4px 10px } .bar .ways button.on { background: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }
@@ -87,6 +89,9 @@ button.note { justify-content: flex-start; border: 0; text-align: left }
 #cabling text { fill: var(--vis-text); stroke: var(--vis-stage); stroke-width: 4; paint-order: stroke; font-size: 12px; font-weight: 600; text-anchor: middle } #cabling text.on { fill: var(--vis-pick) }
 #cabling .port { fill: var(--vis-stage); stroke: var(--vis-text); stroke-width: 1.5; pointer-events: all; cursor: pointer; touch-action: none } #cabling .port:hover { stroke-width: 3 } #cabling .port.hidden { stroke-dasharray: 2 2; fill-opacity: 0.35 } #cabling .port.on { fill: var(--vis-pick); stroke: var(--vis-text) }
 #cabling .port.ok { fill: var(--vis-guide) } #cabling .port.make, #cabling .port.warn { fill: var(--vis-maybe) } #cabling .port.bad { opacity: 0.25; cursor: default } #cabling .band { stroke: var(--vis-pick); stroke-width: 2; stroke-dasharray: 6 4 }
+#berth { position: absolute; box-sizing: border-box; pointer-events: none; display: grid; place-items: center; border: 2px solid var(--vis-pick); background: color-mix(in srgb, var(--vis-pick) 18%, transparent) } #berth[hidden] { display: none } #berth.taken { background: none }
+#berth span { position: absolute; left: 0; bottom: 100%; max-width: 100%; padding: 1px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vis-ink); background: var(--vis-pick) }
+#berth-add { display: grid; place-items: center; width: var(--tall); height: var(--tall); min-height: 0; padding: 0; pointer-events: auto; border: 0; border-radius: var(--sc-radius-control); color: var(--vis-ink); background: var(--vis-pick) } #berth-add[hidden] { display: none } #berth-add:hover { background: var(--vis-text) }
 .ports summary { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; cursor: pointer; font-size: 13px } .ports summary span { display: grid } .ports summary small { flex: none } .ports .part span { min-width: 0; overflow-wrap: anywhere } .ports .part small { max-width: 50%; text-align: right }
 .cable { justify-content: flex-start; align-items: baseline } .cable span { display: grid; min-width: 0; overflow-wrap: anywhere } .cable .swatch { align-self: center } .swatch { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border-radius: 50% } /* look-ok: Farbpunkt eines Kabels, wie der Punkt im Bild */
 #flat text { fill: var(--vis-text); text-anchor: middle; font-family: var(--sc-family-sans); pointer-events: none } #flat .size { fill: var(--vis-guide) }
@@ -176,7 +181,7 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 @media (max-width: 1600px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
 @media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } .tabs { margin: 0 } #name { flex: 1 1 200px } #saved { flex: 1 1 200px; text-align: left } }
 /* Startseite: liegt über dem Editor, hinter dem Kopf steht dessen 3D-Bild */
-#home { position: fixed; inset: 0; z-index: 4; overflow-y: auto } #home[hidden] { display: none }
+#home { position: fixed; inset: 0; z-index: 4; overflow-y: auto; outline: 0 } #home[hidden] { display: none }
 body.home { display: block; height: 100%; background: var(--vis-stage) } body.home > header, body.home > aside, body.home > #mirror, body.home .stage > :not(canvas) { display: none }
 /* Bis klar ist, ob Startseite oder Plan kommt, bleibt der Editor unsichtbar */
 body.boot > * { visibility: hidden } body.boot { background: var(--vis-stage) }
@@ -356,7 +361,7 @@ input.count { width: 58px; padding: 1px 4px; text-align: right; font-weight: 600
 .lift { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px } .lift input { width: 70px }
 #mvr-types li > * { flex: 1 1 50% }
 /* Live-Bild neben dem Editor, und allein im eigenen Fenster */
-#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: relative; border-left: 1px solid var(--sc-line); background: var(--vis-stage) } #mirror[hidden] { display: none } #mirror iframe { width: 100%; height: 100%; border: 0; display: block } #mirror .row { position: absolute; top: 8px; right: 8px; margin: 0 }
+section#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: relative; border-left: 1px solid var(--sc-line); background: var(--vis-stage) } section#mirror[hidden] { display: none } section#mirror iframe { width: 100%; height: 100%; border: 0; display: block } #mirror .row { position: absolute; top: 8px; right: 8px; margin: 0 }
 @media (min-width: 901px) { body.split #left { grid-area: 2 / 1 } body.split #stage { grid-area: 2 / 2; margin-right: 50% } body.split #right { grid-area: 2 / 3 } }
 body.only-live { display: block; height: 100dvh } body.only-live > :not(#stage) { display: none } body.only-live #stage { height: 100% }
-@media (max-width: 900px) { .bar .desk, #mirror { display: none } }
+@media (max-width: 900px) { .bar .desk, section#mirror { display: none } }

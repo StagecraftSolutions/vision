@@ -7,7 +7,7 @@ import { Viewer } from "./viewer.ts";
 const host = document.getElementById("stage")!, hint = document.getElementById("hint")!, ch = new BroadcastChannel(`vision-live-${new URLSearchParams(location.search).get("livebild")}`), files = new Map<string, string>(), lib = new Library();
 document.body.className = "only-live"; document.title = "Vision Live-Bild"; document.getElementById("bar")!.remove(); hint.textContent = "Wartet auf den Editor …";
 const post = (m: ToEditor) => ch.postMessage(m), none = () => {};
-const viewer = new Viewer(host, { modelUrl: (f) => lib.modelUrl(f), viewUrl: (id) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), ownData: (k) => { const d = files.get(k); return d ? fromBase64(d) : null; } },
+const viewer = new Viewer(host, { modelUrl: (f) => lib.modelUrl(f), viewUrl: (id) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData: (k) => { const d = files.get(k); return d ? fromBase64(d) : null; } },
   { select: (ids) => post({ to: "editor", sel: ids }), move: none, hint: (t) => { hint.textContent = t; }, aim: (aim, done) => post({ to: "editor", aim, done }), open: () => true, room: none, menu: none });
 let id = "";
 ch.onmessage = (e: MessageEvent<ToMirror | ToEditor>) => {

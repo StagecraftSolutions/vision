@@ -28,6 +28,7 @@ import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
 import { deviceForm } from "./forms.ts";
 import { Intro } from "./intro.ts";
+import { AGAIN, START } from "../core/intro.ts";
 import { soundCones } from "./soundcone.ts";
 import { membersOf, type MirrorPlane } from "../core/groups.ts";
 import { LOOK } from "../core/light.ts";
@@ -138,8 +139,8 @@ export class Viewer {
   private models = new Map<string, Promise<Object3D | null>>();
   /** Teile, deren Modell oder Bild noch lädt */
   private pending = new Map<Object3D, number>(); private stale = false;
-  /** Nur beim ersten Plan nach dem Laden der Seite, nicht bei „weniger Bewegung“ */
-  private intro: Intro | null = null;
+  /** Läuft bei jedem geladenen Plan, beim ersten nach dem Laden der Seite etwas länger. Nicht bei „weniger Bewegung“ */
+  private intro: Intro | null = null; private calm = matchMedia("(prefers-reduced-motion: reduce)").matches; private first = true;
   private queued = false;
   private host: HTMLElement; private src: Source; private on: ViewerEvents;
 
@@ -155,7 +156,7 @@ export class Viewer {
     this.drag();   // vor den Kamerasteuerungen anmelden: Ein Griff auf ein Teil bewegt das Teil, nicht die Kamera
     this.c3 = this.controls(this.persp);
     new ResizeObserver(() => this.resize()).observe(host);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.intro = new Intro(this.scene);
+    if (!this.calm) this.intro = new Intro(this.scene, START);
     this.light(80);
   }
   private controls(cam: PerspectiveCamera | OrthographicCamera) {
@@ -350,8 +351,13 @@ export class Viewer {
       this.drawLive(performance.now(), 1); return await new Promise<Blob | null>((r) => this.renderer.domElement.toBlob(r, "image/png"));
     } finally { this.saving = false; this.draw(); }
   }
-  /** Neuer Plan: beide Kameras neu ausrichten */
-  start() { this.kept = null; this.fit(true); if (this.intro && !this.intro.begin(this.objs, this.persp, this.c3.target)) this.endIntro(); }
+  /** Neuer Plan: beide Kameras neu ausrichten. `play`: ein anderer Plan wurde geladen, seine Teile fliegen ein */
+  start(play = true) {
+    this.kept = null; this.fit(true); const fresh = this.first; this.first = false;
+    if (fresh && this.intro && this.view === "3d") { this.intro.begin(this.objs, this.persp, this.c3.target); return; }
+    this.endIntro(); if (this.calm || this.view !== "3d" || !(play || fresh)) return;
+    this.intro = new Intro(this.scene, fresh ? START : AGAIN); this.intro.begin(this.objs, this.persp, this.c3.target); this.draw();
+  }
   center(): Vec3 { const t = (this.deep ? this.c3 : this.c2!).target; return [t.x, t.y, t.z]; }
 
   // ---------- Inhalt ----------

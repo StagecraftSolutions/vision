@@ -41,3 +41,9 @@ Tilt 0 zeigt vom Haken weg, Pan 0 mit Tilt über 0 nach vorn. `gobo`, `gobo2` un
 
 `src/app/live.ts`, ohne weitere Pakete. Ablauf steht am Dateianfang. Die Auflösung passt sich der Grafikkarte an; steht das Bild still,
 wird es über 64 Durchgänge schärfer. Nötig ist WebGL 2 mit `EXT_color_buffer_float`.
+
+## Live-Bild neben dem Plan
+- „Live-Bild“ in der Leiste unten teilt die Fläche: links der Plan, rechts die beleuchtete Bühne. „Eigenes Fenster“ legt das Bild auf einen zweiten Bildschirm.
+- Es folgt jeder Änderung und der Auswahl. Lampen im Live-Bild anklicken oder ihren Zielpunkt ziehen wirkt auf den Plan. Jede Seite hat ihre eigene Kamera.
+- Auf dem Handy gibt es das nicht, dort ersetzt die Live-Ansicht den Plan vollflächig.
+- Code: `src/app/link.ts` (Editor), `src/app/mirror.ts` (Bild, `?livebild=`). Beide reden im selben Browser über einen `BroadcastChannel`, nichts geht ins Netz.

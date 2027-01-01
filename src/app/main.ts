@@ -15,6 +15,7 @@ import { hitchOf, slides } from "../core/joints.ts";
 import { ground, type Ground, type Standing } from "../core/ground.ts";
 import type { Field } from "../core/truss.ts";
 import { hanging, lengthFor, ropes, sag, type Hung } from "../core/safety.ts";
+import { Mirror } from "./link.ts";
 import { isLamp, writeMvr } from "../core/mvr.ts";
 import { openMvr } from "./mvrpanel.ts";
 import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
@@ -574,6 +575,9 @@ function setView(v: View) {
   if (rig.open) rig.hide();
   if (dragged) commit(); viewer.setView(v); tabs(); bar(); show();
 }
+/** Live-Bild neben dem Editor oder in einem eigenen Fenster */
+const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files: undefined }, sel, hidden: [...viewer.hidden], inside: viewer.inside }), files: () => Object.assign({}, ...docs.map((d) => d.files ?? {}), plan.files ?? {}), changed: () => bar(),
+  select(ids) { sel = plan.level ? whole(ids, activeItems(plan)) : racked(whole(ids, activeItems(plan))); show(); }, aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); } });
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
 const picker = new Picker($<HTMLDialogElement>("picker"), lib, viewer, { add, hint() {
@@ -750,7 +754,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
+  mirror.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
@@ -766,7 +770,7 @@ function bar() {
     h("label", { title: "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil" }, "Achsen", h("select", { onchange: (e: Event) => { viewer.local = (e.target as HTMLSelectElement).value === "teil"; show(); } }, ...[["raum", "Raum"], ["teil", "Teil"]].map(([v, t]) => h("option", { value: v, selected: (v === "teil") === viewer.local }, t)))),
     h("label", { title: "Ob Teile nach dem Einrasten fest verbunden werden" }, "Verbinden", h("select", { id: "link", onchange: (e: Event) => { ask = (e.target as HTMLSelectElement).value as Ask; try { localStorage.setItem("vision.link", ask); } catch { /* gilt bis zum Neuladen */ } } }, ...["fragen", "immer", "nie"].map((t) => h("option", { value: t, selected: t === ask }, t)))),
     h("label", {}, "Raster", h("select", { onchange: (e: Event) => { viewer.grid = +(e.target as HTMLSelectElement).value; } }, ...[[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]].map(([v, t]) => h("option", { value: String(v), selected: v === viewer.grid }, t)))),
-    h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", { title: "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden" }, h("input", { type: "checkbox", id: "coverage", checked: viewer.coverage, onchange: (e: Event) => { viewer.coverage = (e.target as HTMLInputElement).checked; show(); } }), "Abstrahlwinkel"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
+    h("label", {}, h("input", { type: "checkbox", checked: viewer.beams, onchange: (e: Event) => { viewer.beams = (e.target as HTMLInputElement).checked; show(); } }), "Lichtkegel"), h("label", { title: "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden" }, h("input", { type: "checkbox", id: "coverage", checked: viewer.coverage, onchange: (e: Event) => { viewer.coverage = (e.target as HTMLInputElement).checked; show(); } }), "Abstrahlwinkel"), plan.level === "komponente" ? "" : h("label", { className: "desk", title: "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster" }, h("input", { type: "checkbox", id: "mirror-on", checked: mirror.beside, onchange: () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } } }), "Live-Bild"), h("label", {}, "Licht", light), h("button", { className: "main", title: "Taste F", onclick: () => viewer.fit() }, "Alles zeigen"));
 }
 
 // ---------- Fenster ----------

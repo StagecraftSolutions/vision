@@ -215,7 +215,7 @@ export interface Twin { mirror: boolean; at: Vec3; by: Vec3; plane?: string;
   /** Kreis um die Achse `by` durch `at`: Winkel vom ersten bis zum letzten Exemplar, 360 für den ganzen Kreis */ arc?: number; /** Statt in einer Reihe entlang einer Linie */ track?: Track;
   /** Exemplare drehen sich mit Kreis oder Linie */ turn?: boolean; /** Plätze auf Kreis oder Linie */ count?: number }
 /** Linie in mm. `rail`: Traverse oder Rohr, zu dem sie gehört. Ohne `gap` verteilen sich die Exemplare zwischen den Rändern `from` und `to` */
-export interface Track { pts: Vec3[]; smooth?: true; closed?: true; /** Die Punkte sind aus einem Oval gerechnet */ oval?: Oval; rail?: string; /** Pfad des Plans, von dem die Punkte kommen */ path?: string; from?: number; to?: number; gap?: number }
+export interface Track { pts: Vec3[]; smooth?: true; closed?: true; /** Bögen: ein Punkt auf dem Bogen vom Punkt gleicher Nummer zum nächsten, null ist gerade */ mids?: (Vec3 | null)[]; /** Die Punkte sind aus einem Oval gerechnet */ oval?: Oval; rail?: string; /** Pfad des Plans, von dem die Punkte kommen */ path?: string; from?: number; to?: number; gap?: number }
 /** Oval senkrecht zu `by`: Mitte, Richtung der Breite, volle Maße in mm, Beginn und Winkel in Grad. 360 ist das ganze Oval */
 export interface Oval { at: Vec3; along: Vec3; wide: number; deep: number; start: number; arc: number }
 export interface Plan {

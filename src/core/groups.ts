@@ -64,10 +64,13 @@ export function addAxis(plan: Plan, at: Vec3, by: Vec3): string {
   const id = newId(), all = (plan.planes ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Achse"), at: [...at], by: [...by], axis: true }; return id;
 }
 /** Pfad als eigenes Element des Plans, in mm. Länge und Verlauf: `lengthOf` und `outline` in arrange.ts */
-export interface Path { name: string; pts: Vec3[]; smooth?: true; closed?: true; hidden?: true }
-export const validPaths = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, Path>).every((x) => typeof x?.name === "string" && Array.isArray(x.pts) && x.pts.length > 1 && x.pts.length <= 500 && x.pts.every(vec) && x.pts.some((q) => q.some((k, j) => k !== x.pts[0][j])) && [x.smooth, x.closed, x.hidden].every((k) => k === undefined || k === true));
-export function addPath(plan: Plan, line: Pick<Path, "pts" | "smooth" | "closed">): string {
-  const id = newId(), all = (plan.paths ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Pfad"), pts: structuredClone(line.pts), ...(line.smooth ? { smooth: true } : {}), ...(line.closed ? { closed: true } : {}) }; return id;
+export interface Path { name: string; pts: Vec3[]; smooth?: true; closed?: true; /** Bögen wie bei `Track.mids` */ mids?: (Vec3 | null)[]; /** Traverse oder Rohr, zu dem der Pfad gehört. Er geht mit ihr mit */ rail?: string; hidden?: true }
+/** Was den Verlauf ausmacht */
+export type Course = Pick<Path, "pts" | "smooth" | "closed" | "mids" | "rail">;
+export const courseOf = ({ pts, smooth, closed, mids, rail }: Course): Course => structuredClone({ pts, ...(smooth ? { smooth } : {}), ...(closed ? { closed } : {}), ...(mids?.some((m) => m) ? { mids } : {}), ...(rail ? { rail } : {}) });
+export const validPaths = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, Path>).every((x) => typeof x?.name === "string" && Array.isArray(x.pts) && x.pts.length > 1 && x.pts.length <= 500 && x.pts.every(vec) && x.pts.some((q) => q.some((k, j) => k !== x.pts[0][j])) && (x.mids === undefined || (Array.isArray(x.mids) && x.mids.length <= x.pts.length && x.mids.every((m) => m === null || vec(m)))) && (x.rail === undefined || typeof x.rail === "string") && [x.smooth, x.closed, x.hidden].every((k) => k === undefined || k === true));
+export function addPath(plan: Plan, line: Course): string {
+  const id = newId(), all = (plan.paths ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Pfad"), ...courseOf(line) }; return id;
 }
 /** Ebene, Achse oder Pfad selbst, zum Umbenennen und Ausblenden */
 export const named = (plan: Plan, id: string): MirrorPlane | Path | undefined => plan.planes?.[id] ?? plan.paths?.[id];

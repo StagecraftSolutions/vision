@@ -126,7 +126,7 @@ Bereich am Artikel, „Vollbild“ öffnet ihn groß.
 - Dazwischen gibt es bewussten Import und Export, keinen laufenden Sync. StageCraft greift nicht auf den Ordner zu.
 
 ## Anordnen (`src/core/arrange.ts`, `src/core/twin.ts`)
-- Spiegelsymmetrisch, Reihe, Linie (Gurt, Rohr, Pfad) und Kreis, Bedienung in [bedienung.md](bedienung.md). `arrange.ts` rechnet die Plätze, `twin.ts` hält die Exemplare gleich.
+- Spiegelsymmetrisch, Reihe, Linie (Gurt, Rohr, Pfad) und Kreis, Bedienung in [bedienung.md](bedienung.md). `arrange.ts` rechnet die Plätze, `grips.ts` die Griffe und Maße im Bild, `twin.ts` hält die Exemplare gleich.
 - Alle Exemplare werden gemeinsam bearbeitet: verschieben, verstellen, ansetzen, löschen, Farbe. Welches man anfasst, ist egal.
 - **Einzeln bearbeiten** löst ein Exemplar heraus, **Anordnung lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
 - Bewegt man alle zusammen, wandern Spiegelebene, Achse, Pfad, Linie, Kreis und Oval mit. Ein Teil gehört höchstens zu einer Anordnung.

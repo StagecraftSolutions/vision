@@ -48,9 +48,10 @@
 - **In einer Reihe**: fester Abstand in jede Richtung.
 - **Entlang Gurt oder Rohr**: Im Bild den Gurt antippen. Fluchtende Gurte verbundener Traversen zählen als einer. Klemmen setzen sich auf das
   Rohr. Rechts lässt sich zwischen vorderem und hinterem, oberem und unterem Gurt wechseln. Bewegt sich die Traverse, geht alles daran mit.
-- **Entlang eines Pfads**: Punkt für Punkt zeichnen, gerade oder rund, offen oder geschlossen. Enter oder „Fertig“ beendet, der erste Punkt
+- **Entlang eines Pfads**: Punkt für Punkt zeichnen, gerade, mit angesetzten Bögen oder als Kurve, offen oder geschlossen. Enter oder „Fertig“ beendet, der erste Punkt
   schließt, Escape nimmt einen Punkt weg. Von oben bleibt die Höhe der Auswahl, von vorn und der Seite ihre Tiefe.
-- **Auf einem Kreis**, **Kreisausschnitt** oder **Oval**: beginnt mit fünf. „Form“ wechselt dazwischen, auch zum Ovalausschnitt. Auf dem Oval
+- **Auf einem Kreis**, **Kreisausschnitt** oder **Oval**: Erst die Mitte antippen, dann den Radius aufziehen, der Durchmesser steht dabei (am Handy erscheint
+  der Kreis gleich nach der Mitte und wird am Punkt gezogen). Beginnt mit fünf. „Form“ wechselt dazwischen, auch zum Ovalausschnitt. Auf dem Oval
   sind die Abstände entlang der Linie gleich, Breite, Tiefe, Drehung und Beginn stehen rechts (`Track.oval`). Anzahl, Winkel, Radius, Lage (waagerecht oder stehend) und Mitte
   sind einstellbar, die Mitte auch im Bild oder eine Achse.
 - Gibt es schon Ebenen, Achsen oder Pfade, fragt „Anordnen“ beim Spiegeln, Symmetrischmachen, Kreis und Pfad zuerst, welche gelten soll, oder legt neu an.
@@ -76,8 +77,19 @@
 - Ein Pfad ist ein eigenes Element in `plan.paths` mit Namen und Punkten in mm, gerade oder rund, offen oder geschlossen. Er hängt an keinem
   Teil, daher kann auch ein Kabelweg später einen nutzen. Verlauf und Länge rechnen `outline` und `lengthOf` in `src/core/arrange.ts`.
 - „Pfad zeichnen“ im Menü „+ Ebene, Achse, Pfad“ oder „Anordnen“, „Entlang eines Pfads“ legt einen an. Rechts stehen Länge und Punkte.
+- Jedes Stück ist gerade oder ein Bogen, der ohne Knick am letzten ansetzt. „Kurve“ gilt für den ganzen Pfad. Länge und Radius stehen beim Zeichnen dabei.
+  Im Plan hält `mids` je Strecke einen Punkt auf dem Bogen, null ist gerade.
+- „Kreis zeichnen“ legt einen Kreis von der Mitte aus an (zwei Punkte, zwei halbe Bögen, `ringOf` erkennt ihn).
+- „Gurt oder Rohr als Pfad“ macht jeden Gurt einer Traverse und jedes Rohr zum Pfad. Er geht mit dem Teil mit (`rail`) und bleibt stehen, wenn
+  es gelöscht wird. Solange er am Teil hängt, lässt er sich nicht einzeln ziehen.
 - Mehrere Anordnungen können an einem Pfad stehen (`track.path`). Ändert oder verschiebt man ihn, folgen alle. Wird eine ganz verschoben, geht
   der Pfad mit allem daran mit. Ohne Pfad behalten sie ihren Verlauf.
+
+## Griffe und Maße im Bild (`src/core/grips.ts`)
+- Zur ausgewählten Anordnung und zum ausgewählten Pfad stehen weiße Punkte und Maße im Bild, in 3D, in jeder 2D-Ansicht und beim Bearbeiten der Bühne.
+- Kreis: Mitte und Radius, mit Durchmesser. Kreisausschnitt: dazu der Winkel. Oval: Mitte, Breite und Tiefe. Reihe: Länge und damit Abstand.
+  Pfad: jeder Punkt und jeder Bogen, mit Länge und Radius je Stück.
+- Alle Exemplare folgen beim Ziehen. Gerastet wird auf 5 cm und 5°, Alt schaltet das ab. Gesperrte Pläne und Teile bleiben stehen.
 
 ## Bewegen
 - Griffe an der Auswahl: Pfeil = eine Achse, Fläche = eine Ebene, Bogen = drehen (15°, mit Umschalt 1°). Rot links/rechts,

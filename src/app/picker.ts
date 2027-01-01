@@ -38,6 +38,7 @@ const ICON: Record<string, string> = {
   pfad: '<path d="M4 18l5-10 6 7 5-9"/><circle cx="4" cy="18" r="1.6"/><circle cx="9" cy="8" r="1.6"/><circle cx="15" cy="15" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
   bogen: '<path d="M4 18C5 6 11 4 12 11s6 8 8-5"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
   kreis: '<circle cx="12" cy="12" r="7.5" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="4.5" r="2"/><circle cx="19.1" cy="9.7" r="2"/><circle cx="16.4" cy="18.1" r="2"/><circle cx="7.6" cy="18.1" r="2"/><circle cx="4.9" cy="9.7" r="2"/>',
+  kurve: '<path d="M3 15c4-12 7 10 11-1s5-6 7-4"/>',
   ausschnitt: '<path d="M4 16a8.5 8.5 0 0 1 16 0" stroke-dasharray="3 2.5"/><circle cx="4" cy="17" r="2"/><circle cx="12" cy="9.5" r="2"/><circle cx="20" cy="17" r="2"/>',
   oval: '<ellipse cx="12" cy="12" rx="9" ry="5.5" stroke-dasharray="3 2.5"/><circle cx="3" cy="12" r="1.8"/><circle cx="21" cy="12" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="12" cy="17.5" r="1.8"/>',
   anordnen: '<rect x="3.5" y="3.5" width="6" height="6" rx="1"/><rect x="14.5" y="3.5" width="6" height="6" rx="1"/><rect x="3.5" y="14.5" width="6" height="6" rx="1"/><path d="M17.5 14v7M14 17.5h7"/>',

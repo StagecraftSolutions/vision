@@ -24,10 +24,12 @@ import { hang, seats } from "../core/sling.ts";
 import { settle } from "../core/twin.ts";
 import { addAxis, addPath, addPlane, named, chain, common, dissolve, dropPlane, ensurePlanes, exactly, groupName, makeGroup, membersOf, outer } from "../core/groups.ts";
 import { movePlane, setPath } from "../core/twin.ts";
+import { lines as railsOf, ringPath } from "../core/arrange.ts";
+import { marks as marksOf, pull as pullMark, type Target } from "../core/grips.ts";
 import { tree as outline } from "../core/tree.ts";
 import { planePanel } from "./planes.ts";
 import { Arrange, type Way } from "./arrange.ts";
-import { Trace } from "./trace.ts";
+import { Trace, type Piece } from "./trace.ts";
 import { Tree } from "./tree.ts";
 import { DeckPlan, type Face as StageFace } from "./deckplan.ts";
 import { isDeck } from "../core/decks.ts";
@@ -118,6 +120,7 @@ const viewer = new Viewer($("stage"), source, {
   menu(x, y) { if (!cabling.on) menu(x, y); },
   measured() { bar(); },
   pickPlane(id) { pickPlane(id); },
+  grip: pullGrip,
   plane(id, at, by, done) { dragPlane(id, at, by, done); },
   exit() { if (inGroup) leaveGroup(); else leaveTruss(); },
   aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); },
@@ -171,7 +174,7 @@ const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, sele
 function openPatch() { endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */
 const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit(f) { edit(f); bar(); }, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; }, whole: () => isStage(),
-  marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub }), pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: arrangeSign });
+  marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub, ...viewer.handles }), pull: pullGrip, pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: arrangeSign });
 /** Eine Bühne hat eigene Ansichten in 2D für Oben, Vorn, Seite und Hinten. 3D dient zum Überprüfen */
 const isStage = () => plan.level === "baugruppe" && plan.kind === "buehne";
 const faceOf = (v: View): StageFace | null => (v === "3d" || v === "live" ? null : v);
@@ -299,7 +302,7 @@ function savedText() {
 let dragged = "";
 function drag(f: () => void) { if (refused()) return; dragged ||= state(); f(); if (plan.twins) { const n = plan.items.length; settled(dragged); if (plan.items.length === n) viewer.repose(); } viewer.relight(); }
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
-function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
+function settled(before: string) { if (plan.twins || plan.paths) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (refused()) return; endTrace(); if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.paths; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
@@ -682,14 +685,15 @@ const roomKey = (i?: Item) => (i && plan.rooms?.length && !inRoom ? `r:${placed(
 /** Neue Achse, durch die Mitte der Auswahl oder durch den Nullpunkt */
 function newAxis(by: Vec3) { const l = chosen(), b = l.length ? bounds(l, plan.parts) : null, c = b ? b.getCenter(new Vector3()).toArray().map(Math.round) as Vec3 : [0, 0, 0] as Vec3; let id = ""; edit(() => { id = addAxis(plan, c, by); }); pickPlane(id); }
 /** Pfad als eigenes Element zeichnen, auf der Höhe der Auswahl oder am Boden. `of`: dieser bekommt den neuen Verlauf */
-function drawPath(of = "") {
+function drawPath(of = "", kind: "path" | "circle" | "rail" = "path") {
   if (refused()) return; const l = chosen(), b = l.length ? bounds(l, plan.parts) : null, base = of ? new Vector3(...plan.paths![of].pts[0]) : b ? b.getCenter(new Vector3()).setY(b.min.y) : new Vector3();
-  startTrace(new Trace("path", [], base, { hint(t) { $("hint").textContent = t; }, changed() { planner.trace(trace); viewer.trace(trace); bar(); }, done(f) { endTrace(); if (!("pts" in f)) return; const line = { pts: f.pts, ...(f.smooth ? { smooth: true as const } : {}), ...(f.closed ? { closed: true as const } : {}) }; let id = of; edit(() => { if (of) setPath(plan, of, line); else id = addPath(plan, line); }); pickPlane(id); } }));
+  const rails = kind === "rail" ? railsOf(activeItems(plan), plan.parts) : []; if (kind === "rail" && !rails.length) { say("Im Plan ist noch keine Traverse und kein Rohr"); return; }
+  startTrace(new Trace(kind, rails, base, { hint(t) { $("hint").textContent = t; }, changed() { planner.trace(trace); viewer.trace(trace); bar(); }, done(f) { endTrace(); const line = "course" in f ? f.course : "ring" in f ? ringPath(f.ring, new Vector3(...f.up), new Vector3(...f.edge).sub(new Vector3(...f.ring))) : "line" in f ? { pts: f.line.pts, rail: f.line.item } : null; if (!line) return; let id = of; edit(() => { if (of) setPath(plan, of, line); else id = addPath(plan, line); }); pickPlane(id); } }));
 }
 /** Was sich als Ebene, Achse oder Pfad anlegen lässt */
 function planeMenu(x: number, y: number) {
   if (refused()) return; const entry = (sign: string, name: string, id: string, run: () => void) => h("button", { role: "menuitem", className: "way", id, onclick: () => { closeMenu(); run(); } }, icon(sign), h("span", {}, name));
-  openMenu(x, y, [[entry("ebene", "Ebene zwischen links und rechts", "new-plane-x", () => newPlane()), entry("ebene", "Ebene zwischen vorn und hinten", "new-plane-z", () => newPlane([0, 0, 0], [0, 0, 1]))], [entry("achse", "Stehende Achse", "new-axis-y", () => newAxis([0, 1, 0])), entry("achse", "Achse von links nach rechts", "new-axis-x", () => newAxis([1, 0, 0])), entry("achse", "Achse von vorn nach hinten", "new-axis-z", () => newAxis([0, 0, 1]))], [entry("pfad", "Pfad zeichnen", "new-path", () => drawPath())], [entry("spiegel", "Symmetrie aus der Auswahl", "new-mirror", () => { if (sel.length) arrangeMenu(x, y, true); else say("Erst die Teile auswählen, die ein Gegenstück bekommen sollen"); })]]);
+  openMenu(x, y, [[entry("ebene", "Ebene zwischen links und rechts", "new-plane-x", () => newPlane()), entry("ebene", "Ebene zwischen vorn und hinten", "new-plane-z", () => newPlane([0, 0, 0], [0, 0, 1]))], [entry("achse", "Stehende Achse", "new-axis-y", () => newAxis([0, 1, 0])), entry("achse", "Achse von links nach rechts", "new-axis-x", () => newAxis([1, 0, 0])), entry("achse", "Achse von vorn nach hinten", "new-axis-z", () => newAxis([0, 0, 1]))], [entry("pfad", "Pfad zeichnen", "new-path", () => drawPath()), entry("kreis", "Kreis zeichnen", "new-ring", () => drawPath("", "circle")), entry("gurt", "Gurt oder Rohr als Pfad", "new-rail", () => drawPath("", "rail"))], [entry("spiegel", "Symmetrie aus der Auswahl", "new-mirror", () => { if (sel.length) arrangeMenu(x, y, true); else say("Erst die Teile auswählen, die ein Gegenstück bekommen sollen"); })]]);
 }
 function newPlane(at: Vec3 = [0, 0, 0], by: Vec3 = [1, 0, 0]) { let id = ""; edit(() => { id = addPlane(plan, at, by); }); pickPlane(id); }
 /** Zug an einer Spiegelebene, in 3D wie in 2D */
@@ -700,7 +704,7 @@ const cuts = (id: string, items: Item[]) => { const p = plan.planes![id], n = ne
 const nameOfTwin = (of: string) => { const first = plan.items.filter((i) => i.twin?.of === of && i.twin.n === 0), g = exactly(plan, first); return g ? groupName(plan, g) : first.length === 1 ? nameOf(first[0].id) : first[0]?.asm ? plan.assemblies![first[0].asm.of].name : `${first.length} Teile`; };
 /** Anordnen: spiegeln, Reihe, Linie und Kreis (arrange.ts) */
 const arranging = new Arrange({ plan: () => plan, movers, sel: () => sel, select(ids) { plane = ""; sel = ids; show(); }, grab, edit(f) { edit(f); if (planner.on) bar(); }, say, held, refused, plane(id) { if (id) lastPlane = id; return lastPlane; }, pickPlane, cuts, num, show: () => show(),
-  trace(kind, base, lines, done) { startTrace(new Trace(kind, lines, base, { hint(t) { $("hint").textContent = t; }, changed() { planner.trace(trace); viewer.trace(trace); bar(); }, done(f) { endTrace(); done(f); } })); } });
+  trace(kind, base, lines, done, start) { startTrace(new Trace(kind, lines, base, { hint(t) { $("hint").textContent = t; }, changed() { planner.trace(trace); viewer.trace(trace); bar(); }, done(f) { endTrace(); done(f); } }, start)); } });
 /** Zu welcher Auswahl die Leiste am Handy gerade passt */
 let barFor = "";
 /** Gerade wird im Bild ein Gurt, ein Pfad oder ein Mittelpunkt gezeigt */
@@ -1030,12 +1034,20 @@ function right() {
   for (const n of plan.notes ?? []) out.push(h("p", { className: "note info" }, n));
   fill(out);
 }
+/** Linie, Griffe und Maße zur Auswahl */
+const marked = (): Target | null => { const of = plane ? "" : arranging.of(chosen()); return plane && plan.paths?.[plane] ? { path: plane } : of ? { of } : null; };
+function remark() { const a = arranging.shown(chosen()), t = marked(); viewer.curve = a.curve; viewer.handles = t && !trace ? marksOf(plan, t) : { grips: [], reads: [] }; viewer.hub = viewer.handles.grips.length ? null : a.hub; }
+/** Zug an einem Griff, in 3D wie in 2D */
+function pullGrip(id: string, to: Vector3, free: boolean, done: boolean) {
+  const t = marked(); if (!t || guarded) return; if (done) { commit(); return; } if (plan.items.some((i) => i.locked && i.twin && ("of" in t ? i.twin.of === t.of : plan.twins?.[i.twin.of]?.track?.path === t.path))) { $("hint").textContent = "Gesperrte Teile in der Anordnung, sie bleibt stehen"; return; }
+  dragged ||= state(); const text = pullMark(plan, t, id, to, free ? 0 : 50); remark(); viewer.repose(); $("hint").textContent = matchMedia("(pointer: coarse)").matches ? text : `${text}. Alt: ohne Raster`;
+}
 function show() {
   const have = new Set(plan.items.map((i) => i.id)); sel = sel.filter((s) => have.has(s));
   if (plane && !named(plan, plane)) plane = ""; if (sel.length) plane = "";
   if (inGroup && !plan.items.some((i) => chain(plan.groups, i.group).includes(inGroup))) { inGroup = ""; bar(); } viewer.focus = inGroup || undefined; viewer.pale = truss && (truss.others = new Set([...truss.others].filter((id) => have.has(id))));
   { const own = plan.items.filter((i) => sel.includes(i.id) && i.twin), of = own[0]?.twin!.of, t = own.length === sel.length && own.every((i) => i.twin!.of === of) ? plan.twins?.[of!] : undefined; viewer.plane = { on: plane, shown: t?.plane ?? t?.track?.path ?? "", pair: t ? plan.items.filter((i) => i.twin?.of === of && !sel.includes(i.id)).map((i) => i.id) : plane ? plan.items.filter((i) => i.twin && [plan.twins?.[i.twin.of]?.plane, plan.twins?.[i.twin.of]?.track?.path].includes(plane)).map((i) => i.id) : [] }; }
-  { const a = arranging.shown(chosen()); viewer.curve = a.curve; viewer.hub = a.hub; }
+  remark();
   if (inRoom && inRoom !== NONE && !plan.rooms?.some((r) => r.id === inRoom)) inRoom = "";
   if (inRoom) {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
@@ -1052,7 +1064,7 @@ const fitNow = () => tool("alles", "Alles zeigen", { title: "Alles zeigen (Taste
 const fitTool = (label = "Alles zeigen") => tool("alles", label, { title: `${label} (Taste F)`, onclick: () => viewer.fit() });
 /** Leiste unter der Zeichenfläche: je Ansicht wenige Werkzeuge, alles Einstellbare liegt in Feldern (bar.ts) */
 function bar() {
-  if (trace) { const t = trace; return fillBar([t.kind === "path" && choice("Ecken", [{ value: false, text: "Gerade", icon: "pfad" }, { value: true, text: "Rund", icon: "bogen" }], t.smooth, (v) => { t.smooth = v; viewer.trace(t); planner.trace(t); }), t.kind === "path" && tool("zurueck", "Letzten Punkt löschen", { id: "trace-back", disabled: !t.pts.length, onclick: () => t.back() }), fitNow(), gap(),
+  if (trace) { const t = trace; return fillBar([t.kind === "path" && choice("Nächstes Stück", [{ value: "gerade", text: "Gerade", icon: "pfad" }, { value: "bogen", text: "Bogen", icon: "bogen" }, { value: "rund", text: "Kurve", icon: "kurve" }] as { value: Piece; text: string; icon: string }[], t.piece, (v) => { t.piece = v; viewer.trace(t); planner.trace(t); }), t.kind === "path" && tool("zurueck", "Letzten Punkt löschen", { id: "trace-back", disabled: !t.pts.length, onclick: () => t.back() }), fitNow(), gap(),
     h("button", { id: "trace-stop", title: "Escape", onclick: endTrace }, "Abbrechen"), t.kind === "path" && h("button", { className: "main", id: "trace-done", disabled: !t.ready, title: "Enter", onclick: () => t.finish() }, "Fertig")]); }
   if (planner.on) return fillBar(guarded ? [lockTool(), gap(), ...planner.bar().slice(-2)] : planner.bar());
   if (patchOn) return fillBar([lockTool(), ...(guarded ? [] : patch.bar()), dmxButton()]);

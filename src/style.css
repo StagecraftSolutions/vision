@@ -20,6 +20,7 @@ input:not([type=range], [type=checkbox]), select { width: 100%; min-width: 0; pa
 /* feste Breite, damit die Kopfzeile beim Wechsel der Meldung nicht springt */
 #saved { width: 188px; font-size: 13px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-muted) } #saved.open { color: var(--sc-warn); font-weight: 500 }
 #restore { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 12px 14px; background: var(--sc-panel); border: 1px solid var(--sc-line); border-radius: var(--sc-radius-layer); box-shadow: var(--sc-shadow-lg) } #restore[hidden] { display: none } #restore b { display: block; font-weight: 600 }
+#restore section + section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sc-line) } #restore details { margin-top: 6px } #restore summary { cursor: pointer; font-size: 13px } #restore ul { max-height: 24vh; overflow: auto } #restore li label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px } #restore li small { display: block }
 .tabs { display: flex; margin: 0 auto; border: 1px solid var(--sc-line); border-radius: var(--sc-radius-control); padding: 2px }
 .tabs button { border: 0; padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--sc-muted) }
 .tabs button.on { background: var(--sc-accent-soft); color: var(--sc-accent) }
@@ -36,6 +37,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; width: fit-content; max-width: calc(100% - 24px); padding: 6px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 .bar label { display: flex; gap: 6px; align-items: center } .bar select { width: auto; background: transparent; padding: 2px 4px } .bar option { color: var(--sc-fg); background: var(--sc-panel) }
 .bar button:not(.main) { background: transparent } .bar button:hover:not(.main, :disabled) { background: var(--vis-stage) }
+.ways { display: flex; gap: 2px } .ways button { border-color: transparent; padding: 4px 10px } .bar .ways button.on { background: var(--sc-accent-solid); color: var(--sc-accent-solid-fg) }
 #hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 13px; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }
 #hint:empty { display: none }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px } .grid3 label { font-size: 12px; color: var(--sc-muted) }

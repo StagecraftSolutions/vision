@@ -107,7 +107,7 @@ test("Wanne kürzen und Lücken schließen", () => {
   const he = parts[c.part].bay!.he; closeGaps(c, "vorn", items, parts); assert.deepEqual(slots(c, items, parts).map((s) => [s.item.id, he - s.u - s.he]).sort(), [["a", 0], ["b", 2], ["k", 3], ["t", 2]]);
 });
 test("HE unter dem Zeiger: freie HE, halber Rest, ganzes Teil, und einbauen genau dort", () => {
-  const c = box(), strip = { ...P.blende, id: "halb", size: [482.6, 21.4, 1.5] } as Part, parts = { ...P, halb: strip }, add = (id: string, part: string, u: number): Item => ({ id, part, ...seat(parts[part], c, parts, "vorn", u)! }), at = (items: Item[], he: number, side: "vorn" | "hinten" = "vorn") => { const b = berthAt(c, items, parts, side, he * HE); return b && [b.u, b.he, b.taken?.item.id ?? ""]; };
+  const c = box(), strip = { ...P.blende, id: "halb", size: [482.6, 21.4, 1.5] } as Part, parts: Record<string, Part> = { ...P, halb: strip }, add = (id: string, part: string, u: number): Item => ({ id, part, ...seat(parts[part], c, parts, "vorn", u)! }), at = (items: Item[], he: number, side: "vorn" | "hinten" = "vorn") => { const b = berthAt(c, items, parts, side, he * HE); return b && [b.u, b.he, b.taken?.item.id ?? ""]; };
   const items = [c, add("h", "halb", 3.5), add("a", "amp", 0)];
   assert.deepEqual([at(items, 3.7), at(items, 3.2), at(items, 2.5), at(items, 1.9), at(items, 1.9, "hinten"), at(items, 4.1), at(items, -0.1)], [[3.5, 0.5, "h"], [3, 0.5, ""], [2, 1, ""], [0, 2, "a"], [1, 1, ""], null, null]);
   const into = (part: string, list: Item[], he: number) => { const p = placeAt(parts[part], c, list, parts, berthAt(c, list, parts, "vorn", he * HE)!); return p && slotOf({ id: "n", part, ...p }, [c], parts)!.u; };

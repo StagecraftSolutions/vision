@@ -32,6 +32,12 @@ Projekte der Rack-Manufaktur kommen über „Rack-Manufaktur einlesen“ herein,
 Beim Einlesen gewinnt eine geänderte Datei nur, wenn hier nichts Ungespeichertes liegt (`compare`). Sonst bleibt der Entwurf, und
 „Speichern“ fragt, welche Fassung gilt. „Datei öffnen“ legt in diesem Fall eine Kopie an.
 
+## Neue Fassungen der Teile
+Ein Plan behält den Stand seiner Teile. Weicht die Library davon ab, fragt nach jedem Öffnen und Wiederherstellen die Leiste über der
+Zeichenfläche (`src/app/notice.ts`): alle, einzelne oder nicht jetzt. Übernehmen ist ein Schritt für Rückgängig. Was offen bleibt,
+steht weiter links im Design, beim nächsten Öffnen fragt Vision wieder. Kommt während der Arbeit eine neue Fassung dazu, erscheint
+die Leiste erneut. Eigene Komponenten und Baugruppen melden sich nur links.
+
 ## Beispiele
 - Ein Beispiel kommt bei jedem Öffnen frisch aus `public/vorlagen/`. Ohne eigene Änderungen entsteht kein Eintrag in der Liste.
 - Ist die Library neuer als das Beispiel (`updated`, gesetzt von `scripts/vorlagen.mjs`), übernimmt es deren Teile von selbst.

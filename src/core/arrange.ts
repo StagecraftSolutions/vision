@@ -89,12 +89,12 @@ export function seat(items: Item[], parts: Record<string, Part>): { at: Vector3;
   const lo = new Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate(); for (const i of items) { const e = extent(parts[i.part]), q = new Quaternion(...i.rot); for (let k = 0; k < 8; k++) { const p = new Vector3(k & 1 ? e.max[0] : e.min[0], k & 2 ? e.max[1] : e.min[1], k & 4 ? e.max[2] : e.min[2]).applyQuaternion(q).add(v(i.pos)); lo.min(p); hi.max(p); } }
   return { at: new Vector3((lo.x + hi.x) / 2, lo.y, (lo.z + hi.z) / 2), along: null, system: "" };
 }
-/** Setzt die Teile an den Anfang der Linie. Was schon daran sitzt, behält seinen Versatz, anderes rückt darauf */
+/** Setzt die Teile an den Anfang der Linie. Was schon daran sitzt, behält seinen Versatz, anderes rückt darauf. An einem gezeichneten Pfad folgt die Seite der Linie, die vorher nach rechts zeigte */
 export function toStart(items: Item[], parts: Record<string, Part>, t: Twin): void {
   const go = (m: Matrix4) => { for (const i of items) Object.assign(i, carry(i, m)); }; let s = seat(items, parts); const near = nearest(t.track!, s.at);
   if (s.along && t.track!.rail) { const d = along(t.track!, near.s).dir; if (s.along.dot(d) < 0) d.negate(); if (s.along.angleTo(d) > 0.02) { go(new Matrix4().setPosition(s.at).multiply(new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(s.along, d))).multiply(new Matrix4().setPosition(s.at.clone().negate()))); s = seat(items, parts); } }
   if (near.at.distanceTo(s.at) > (t.track!.rail ? 60 : 0)) go(new Matrix4().setPosition(near.at.clone().sub(s.at)));
-  const here = along(t.track!, near.s), m = (t.turn ? facing(here.dir) : new Matrix4()).setPosition(here.at); go(spot(t, 0).multiply(m.invert()));
+  const here = along(t.track!, near.s), m = (t.turn && t.track!.rail ? facing(here.dir) : new Matrix4()).setPosition(here.at); go(spot(t, 0).multiply(m.invert()));
 }
 /** Kreis, auf dem die Auswahl schon liegt: Mitte in Richtung Raummitte, so groß, dass sich `count` Exemplare nicht berühren */
 export function circle(items: Item[], wide: number, count = 5): Twin {

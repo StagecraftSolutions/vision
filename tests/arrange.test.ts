@@ -22,6 +22,8 @@ test("Entlang eines Pfads: gleichmäßig, mit festem Abstand, um die Ecke gedreh
   const p = plan([100, 0, 50]), t: Twin = { mirror: false, at: [0, 0, 0], by: [1, 0, 0], count: 5, track: { pts: [[0, 0, 0], [2000, 0, 0], [2000, 0, 2000]] } }, r = multiply(p, ["i0"], t) as { of: string }; assert.deepEqual(xs(p), [0, 1000, 2000, 2000, 2000]); assert.deepEqual(xs(p, 2), [0, 0, 0, 1000, 2000]);
   change(p, () => reshape(p, r.of, { ...p.twins![r.of], turn: true, count: 4, track: { ...p.twins![r.of].track!, gap: 1500, from: 200 } })); assert.deepEqual(xs(p), [200, 1700, 2000, 2000]); const last = p.items.find((i) => i.twin?.n === 3)!; assert.ok(Math.abs(Math.abs(last.rot[1]) - Math.SQRT1_2) < 1e-3);
   const c = { pts: [[0, 0, 0], [1000, 0, 1000], [2000, 0, 0]] as Vec3[], smooth: true as const }; assert.ok(lengthOf(c) > 2850); assert.ok(along(c, lengthOf(c) / 2).at.distanceTo({ x: 1000, y: 0, z: 1000 }) < 2);
+  // Die lange Seite folgt dem Pfad, egal wie er an der alten Stelle lief
+  const q = plan([0, 0, 0]); multiply(q, ["i0"], { ...t, turn: true, track: { pts: [[0, 0, 0], [0, 0, 3000]] } }); assert.ok(q.items.every((i) => Math.abs(Math.abs(i.rot[1]) - Math.SQRT1_2) < 1e-3));
   assert.throws(() => readPlan(JSON.stringify({ ...p, twins: { [r.of]: { ...t, track: { pts: [[0, 0, 0]] } } } })));
 });
 test("Lampen am Gurt: fluchtende Traversen zählen zusammen, Gurte haben Namen, die Traverse nimmt alles mit", () => {

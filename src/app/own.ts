@@ -1,15 +1,16 @@
 // Eigene 3D-Dateien: einlesen, prüfen, vermessen. Sie liegen als base64 im Dokument (`Plan.files`).
 import { Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { checkGlb, type Make } from "../core/make.ts";
+import { checkGlb, component, type Make } from "../core/make.ts";
 import { guessUnit, type Shell } from "../core/house.ts";
-import type { Vec3 } from "../core/plan.ts";
+import { gdtfPart, readGdtf } from "../core/gdtf.ts";
+import { hashOf, toB64 } from "../core/gdtfs.ts";
+import type { Part, Plan, Vec3 } from "../core/plan.ts";
 
 /** Größer wird die Plandatei unhandlich */
 const MAX = 8;
 export async function parseGlb(b: ArrayBuffer): Promise<Object3D> { checkGlb(b); const g = await new GLTFLoader().parseAsync(b, ""); g.scene.scale.setScalar(1000); return g.scene; }
 export const fromBase64 = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
-function toBase64(b: ArrayBuffer): string { const u = new Uint8Array(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 
 /** Prüft, vermisst und verpackt eine GLB-Datei */
 async function gauge(raw: ArrayBuffer, max = MAX): Promise<{ box: { min: Vec3; max: Vec3 }; file: string; data: string }> {
@@ -19,7 +20,17 @@ async function gauge(raw: ArrayBuffer, max = MAX): Promise<{ box: { min: Vec3; m
   o.updateMatrixWorld(true); const b = new Box3().setFromObject(o); if (b.isEmpty()) throw new Error("Die 3D-Datei enthält keine Flächen.");
   const arr = (v: { toArray(): number[] }) => v.toArray().map((x) => Math.round(x * 10) / 10) as Vec3;
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), file = [...sum.slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join("");
-  return { box: { min: arr(b.min), max: arr(b.max) }, file, data: toBase64(raw) };
+  return { box: { min: arr(b.min), max: arr(b.max) }, file, data: toB64(new Uint8Array(raw)) };
+}
+/** GDTF-Dateien bringen Modelle und Gobos mit und bleiben im Plan unverändert */
+const MAXGDTF = 40;
+/** Gerät aus einer GDTF-Datei als eigene Komponente. Dieselbe Datei ergibt immer dieselbe Komponente */
+export async function readLamp(f: File): Promise<Plan> {
+  if (f.size > MAXGDTF * 1e6) throw new Error(`Die Datei hat ${(f.size / 1e6).toLocaleString("de", { maximumFractionDigits: 1 })} MB, möglich sind ${MAXGDTF} MB.`);
+  const raw = new Uint8Array(await f.arrayBuffer()), g = readGdtf(raw), file = await hashOf(raw); return lampDoc(gdtfPart(g, file).part, g.name, file, toB64(raw));
+}
+export function lampDoc(p: Part, name: string, file: string, data: string): Plan {
+  const part: Part = { ...p, make: { kind: "gdtf", name, file } }; return { ...component(part.name, "sonstiges", part.layer, part.make!), id: part.id.replace(/^eigen_/, ""), items: [{ id: crypto.randomUUID(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }], parts: { [part.id]: part }, files: { [file]: data } };
 }
 export async function readModel(f: File): Promise<{ make: Extract<Make, { kind: "datei" }>; data: string }> {
   const { box, file, data } = await gauge(await f.arrayBuffer());

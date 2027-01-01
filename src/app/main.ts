@@ -17,8 +17,8 @@ import type { Field } from "../core/truss.ts";
 import { hanging, lengthFor, ropes, sag, type Hung } from "../core/safety.ts";
 import { DmxIn } from "./dmxin.ts";
 import { Mirror } from "./link.ts";
-import { isLamp, writeMvr } from "../core/mvr.ts";
-import { openMvr } from "./mvrpanel.ts";
+import { isLamp } from "../core/mvr.ts";
+import { openMvr, type MvrCtx } from "./mvrpanel.ts";
 import { LIFT, loads, stretches, weigh as weighAll, type Load } from "../core/load.ts";
 import { hang, seats } from "../core/sling.ts";
 import { align, leave as split, multiply, settle, twinCount } from "../core/twin.ts";
@@ -52,7 +52,10 @@ import { cableList, renumber, rows as cableRows, wiresOf } from "../core/wiring.
 import { $, h, type Child } from "./dom.ts";
 import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
-import { fromBase64, readModel, readShell } from "./own.ts";
+import { fromBase64, readModel, readShell, readLamp } from "./own.ts";
+import { Gdtfs } from "../core/gdtfs.ts";
+import { gdtfFile, gdtfOf, packMvr } from "./export.ts";
+import { Xchange } from "./xchange.ts";
 import { hosted, StageCraft } from "./stagecraft.ts";
 import { bringRoom } from "../core/location.ts";
 import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
@@ -87,7 +90,20 @@ const scope = () => ({ groups: plan.groups, focus: inGroup });
 /** Was ein Klick auf diese Teile auswählt */
 const grab = (ids: string[]) => { const l = whole(ids, activeItems(plan), scope()); return plan.level ? l : racked(l); };
 
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { const d = plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key]; return d ? fromBase64(d) : cloud?.model(key) ?? null; } };
+/** Eigene Datei aus dem Plan oder aus einer eigenen Komponente */
+const fileOf = (key: string) => plan.files?.[key] ?? docs.find((x) => x.files?.[key])?.files![key], gdtfs = new Gdtfs(fileOf);
+const mvrCtx = (): MvrCtx => ({ plan: () => plan, lamps: () => [...lib.parts.values()].filter(isLamp), modes: (more) => gdtfs.all(lib.modes, [...Object.values(plan.parts), ...more]), edit, say, select: (ids) => { sel = ids; show(); }, show: frame, close: () => dialog.close(), fit: () => viewer.fit() });
+const packed = async () => ({ name: plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan", data: await packMvr(plan, activeItems(plan), modes(), viewer, fileOf) });
+/** MVR mit anderen Programmen im Netz tauschen */
+const net = new Xchange({ dialog: (t, ...k) => frame(t, ...k), say, pack: packed, open: (b, name) => void openMvr(b, mvrCtx(), name) });
+/** Einzelne Lampe als GDTF-Datei sichern, für Lichtpulte und andere Planungsprogramme */
+function gdtfButton(): Child {
+  const ids = new Set(plan.items.filter((i) => sel.includes(i.id)).map((i) => i.part)), p = ids.size === 1 ? plan.parts[[...ids][0]] : null; if (!p || !(isLamp(p) || p.gdtf)) return null;
+  return h("button", { id: "gdtf-out", title: "Gerätedaten mit Modell, Licht und DMX-Modi für Lichtpulte und andere Programme", onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; b.disabled = true; b.textContent = "Wird gepackt …"; try { const d = await gdtfOf(p, plan.items, modes().get(p.id) ?? [], viewer, fileOf); if (!d) throw new Error("Die GDTF-Datei fehlt im Plan."); saveAs(`${gdtfFile(p).replace(/[\\/:*?"<>|]+/g, " ")}.gdtf`, d as Uint8Array<ArrayBuffer>, "application/zip"); } catch (x) { say((x as Error).message); } b.disabled = false; b.textContent = "Als GDTF sichern"; } }, "Als GDTF sichern");
+}
+/** DMX-Modi der Library und der GDTF-Dateien im Plan */
+const modes = () => gdtfs.all(lib.modes, Object.values(plan.parts));
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { if (key.includes("#")) return gdtfs.glb(key)?.buffer ?? null; const d = fileOf(key); return d ? fromBase64(d) : cloud?.model(key) ?? null; }, image: (file: string, name: string) => gdtfs.image(file, name) };
 const viewer = new Viewer($("stage"), source, {
   open(id) { return cabling.on || openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { if (cabling.on) { cabling.clear(); show(); return; } plane = ""; sel = plan.level === "komponente" ? [] : grab(ids); show(); },
@@ -146,7 +162,7 @@ const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, sa
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
 /** Patchliste statt der 3D-Ansicht, nur im Design */
 let patchOn = false;
-const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes: () => lib.modes, say, save: (name, text) => saveAs(name, text, "text/csv"), dialog: (t, ...kids) => frame(t, ...kids) });
+const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, save: (name, text) => saveAs(name, text, "text/csv"), dialog: (t, ...kids) => frame(t, ...kids) });
 function openPatch() { planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */
 const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit(f) { edit(f); bar(); }, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; }, whole: () => isStage() });
@@ -171,10 +187,10 @@ function under(i: Item): (() => string[]) | null {
 }
 
 // ---------- Ändern, Rückgängig, Speichern ----------
-const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, planes: plan.planes, groups: plan.groups, listen: plan.listen, buy: plan.buy, counts: plan.counts, lift: plan.lift });
+const state = () => JSON.stringify({ name: plan.name, room: plan.room, rooms: plan.rooms, items: plan.items, parts: plan.parts, choices: plan.choices, notes: plan.notes, look: plan.look, assemblies: plan.assemblies, kind: plan.kind, twins: plan.twins, planes: plan.planes, groups: plan.groups, listen: plan.listen, buy: plan.buy, counts: plan.counts, lift: plan.lift, mvr: plan.mvr });
 let timer = 0, last = "";
 function edit(f: () => void) {
-  const before = dragged || state(); dragged = ""; f(); settled(before);
+  const before = dragged || state(); dragged = ""; f(); gdtfs.settle(plan); settled(before);
   prune(plan);
   if (state() === before) { show(); return; }
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; touch(); show();
@@ -266,7 +282,7 @@ function drag(f: () => void) { dragged ||= state(); f(); if (plan.twins) { const
 /** Gleicht die übrigen Exemplare einer Vervielfältigung an */
 function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(before) as Plan).items, sel); }
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
-function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
+function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
 function openPlan(p: Plan, inside = false, view?: View) { document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; } inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(); bar(); savedText(); }
 
@@ -347,6 +363,11 @@ const shelfOn = {
   housing: () => void enter(component("Neues Rackgehäuse", "rack", "racks", { kind: "gehaeuse", he: 6, w: 550, d: 600, pad: 30, use: 450, rear: "optional", free: true }), true),
   assembly: () => void enter({ ...emptyPlan("Neue Baugruppe"), level: "baugruppe", kind: filter || "sonstiges" }),
   panel: (alone = false) => { const doc = component("Neue Rackblende", "rack", "racks", { kind: "blende", he: 1, thick: 2, cutouts: [] }); if (alone) openSolo(doc, true); else void enter(doc, true); },
+  async gdtf(files: File[]) {
+    const bad: string[] = []; let doc: Plan | null = null, n = 0;
+    for (const f of files) try { const d = await readLamp(f), old = docs.find((x) => x.id === d.id); doc = old ?? d; if (!old) await store.save(d); n++; } catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
+    await reload(); if (bad.length) frame("GDTF-Datei", ...bad.map((t) => h("p", { className: "note" }, t))); else if (doc && n === 1) await enter(doc); else say(`${n} Geräte eingelesen, sie stehen unter „Eigene Komponenten“`);
+  },
   box: () => void enter(component("Neuer Kasten", filter || "sonstiges", "sonstiges", { kind: "kasten", size: [600, 400, 400] }), true),
   async model(f: File) { try { const { make, data } = await readModel(f), c = component(f.name.replace(/\.glb$/i, ""), filter || "sonstiges", "sonstiges", make); c.files = { [make.file]: data }; await enter(c, true); } catch (e) { fail("3D-Datei", e); } },
 };
@@ -729,7 +750,7 @@ function setView(v: View) {
 const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files: undefined }, sel, hidden: [...viewer.hidden], veiled: [...viewer.veiled], inside: viewer.inside }), files: () => Object.assign({}, ...docs.map((d) => d.files ?? {}), plan.files ?? {}), changed: () => bar(),
   select(ids) { sel = grab(ids); show(); }, aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); } });
 /** Lampen nach Art-Net und sACN */
-const dmx = new DmxIn({ plan: () => plan, modes: () => lib.modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
+const dmx = new DmxIn({ plan: () => plan, modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
 const dmxButton = () => h("button", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", onclick: () => dmx.open() }, dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung");
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 
@@ -913,7 +934,7 @@ function right() {
     if (!plan.level) out.push(...ropeOf(items, hung));
     out.push(...twinPanel(items));
     if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
-    out.push(...effectPanel(ctx, false), ...lampPanel(ctx));
+    out.push(...effectPanel(ctx, false), ...lampPanel(ctx), gdtfButton());
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
   } else out.push(...(plan.level || area === "raum" ? [] : inRoom && inRoom !== NONE ? [h("h2", {}, roomName(inRoom))] : [h("h2", {}, plan.rooms ? "Venue" : "Raum"), roomFields()]),
@@ -1127,7 +1148,7 @@ async function plans(message = "") {
   const choose = async () => { if (!store.canFile) { file.click(); return; } try { const o = await store.open(); await read(o.file, o.handle); } catch (e) { if ((e as Error).name !== "AbortError") await plans((e as Error).message); } };
   const row = (r: Rec) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.dirty && h("span", { className: "tag open" }, "nicht gespeichert"), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
     h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all()).find((x) => !x.example)?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen"));
-  const mvr = h("input", { type: "file", accept: ".mvr", hidden: true, id: "mvr-file", onchange: () => { const f = mvr.files?.[0]; if (f) void openMvr(f, { plan: () => plan, lamps: () => [...lib.parts.values()].filter(isLamp), modes: () => lib.modes, edit, say, select: (ids) => { sel = ids; show(); }, show: frame, close: () => dialog.close() }); } });
+  const mvr = h("input", { type: "file", accept: ".mvr", hidden: true, id: "mvr-file", onchange: () => { const f = mvr.files?.[0]; if (f) void openMvr(f, mvrCtx()); } });
   const own = all.filter((r) => !r.example), drafts = all.filter((r) => r.example);
   frame("Pläne", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     own.length ? h("ul", {}, ...own.map(row)) : h("p", { className: "muted" }, "Noch kein eigener Plan. Ein geändertes Beispiel wird mit „Speichern“ zu einem."),
@@ -1135,7 +1156,7 @@ async function plans(message = "") {
     h("h2", {}, "Beispiele"), h("p", { className: "muted" }, "Öffnen immer im aktuellen Stand, mit den Daten der Library."), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t))),
     h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", id: "plan-new", onclick: chooseNew }, "Neuer Plan"), h("button", { onclick: () => void choose() }, "Datei öffnen"),
       h("button", { title: "Zusätzliche Kopie, zum Beispiel zum Weitergeben", onclick: () => download(slim(plan)) }, "Kopie herunterladen"), file),
-    plan.level ? null : h("p", { className: "muted" }, "MVR tauscht Lampen, Nummern und Adressen mit Lichtpulten und anderen Planungsprogrammen aus."), plan.level ? null : h("div", { className: "row" }, h("button", { id: "mvr-in", onclick: () => mvr.click() }, "MVR einlesen"), h("button", { id: "mvr-out", title: "Offener Plan mit Bühne und Traversen als 3D-Modell, ohne GDTF-Dateien", onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; b.disabled = true; b.textContent = "Wird gepackt …"; try { saveAs(`${plan.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan"}.mvr`, writeMvr(activeItems(plan), plan.parts, await viewer.glbs(isLamp)) as Uint8Array<ArrayBuffer>, "application/zip"); b.textContent = "Als MVR sichern"; } catch (x) { await plans((x as Error).message); } b.disabled = false; } }, "Als MVR sichern"), mvr));
+    plan.level ? null : h("p", { className: "muted" }, "MVR tauscht Lampen samt Gerätedaten, Nummern, Adressen und 3D-Modelle mit Lichtpulten und anderen Planungsprogrammen aus."), plan.level ? null : h("div", { className: "row" }, h("button", { id: "mvr-in", onclick: () => mvr.click() }, "MVR einlesen"), h("button", { id: "mvr-out", title: "Offener Plan mit Bühne und Traversen als 3D-Modell, Lampen mit ihren GDTF-Dateien", onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; b.disabled = true; b.textContent = "Wird gepackt …"; try { const p = await packed(); saveAs(`${p.name}.mvr`, p.data as Uint8Array<ArrayBuffer>, "application/zip"); b.textContent = "Als MVR sichern"; } catch (x) { await plans((x as Error).message); } b.disabled = false; } }, "Als MVR sichern"), h("button", { id: "mvr-xchange", title: "Stände mit Lichtpulten und anderen Programmen im selben Netz tauschen (MVR-xchange)", onclick: () => net.open() }, "MVR im Netzwerk"), mvr));
 }
 
 // ---------- Tasten ----------

@@ -1,5 +1,5 @@
 // Patchliste: füllt die Zeichenfläche statt der 3D-Ansicht. Die Rechnung steht in src/core/patch.ts
-import { autoPatch, fixtures, MAXU, patchCsv, setPatch, SIZE, universes, type Fixture, type Mode, type Patch } from "../core/patch.ts";
+import { autoPatch, bare, fixtures, MAXU, patchCsv, setPatch, SIZE, spans, universes, withMode, type Fixture, type Mode, type Patch } from "../core/patch.ts";
 import { activeItems, type Plan } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 
@@ -27,17 +27,20 @@ export class PatchView {
     const num = (k: "no" | "n" | "u" | "a", label: string, max: number, all?: () => Fixture[]) => h("label", { className: `p-${k}` }, h("small", {}, label), h("input", { type: "number", inputMode: "numeric", min: "1", max: String(max), value: p[k] === undefined ? "" : String(p[k]), "data-key": `${k}:${id}`, "aria-label": `${label} ${f.part.name}`,
       onchange: (e: Event) => { const el = e.target as HTMLInputElement, v = el.valueAsNumber; if (el.value === "" || (Number.isInteger(v) && v >= 1 && v <= max)) set({ [k]: el.value === "" ? undefined : v }, all?.()); else { this.c.say(`${label}: ganze Zahl von 1 bis ${max.toLocaleString("de")}`); this.show(true); } } }));
     const now = modes.findIndex((m) => m.name === p.mode && m.n === p.n), known = modes.length > 0;
-    const mode = h("label", { className: "p-mode" }, h("small", {}, "Modus"), known ? h("select", { "data-key": `mode:${id}`, "aria-label": `Modus ${f.part.name}`, onchange: (e: Event) => { const m = modes[Number((e.target as HTMLSelectElement).value)]; if (m) set({ mode: m.name, n: m.n }, this.alike(f)); } },
-      ...(now < 0 ? [h("option", { value: "", selected: true, disabled: true }, p.mode ?? (p.n ? "eigene Kanalzahl" : "wählen"))] : []), ...modes.map((m, k) => h("option", { value: String(k), selected: k === now }, m.name))) : h("span", { className: "muted" }, "nicht in der Library"));
+    const mode = h("label", { className: "p-mode" }, h("small", {}, "Modus"), known ? h("select", { "data-key": `mode:${id}`, "aria-label": `Modus ${f.part.name}`, onchange: (e: Event) => { const m = modes[Number((e.target as HTMLSelectElement).value)]; if (m) { const all = this.alike(f); this.c.edit(() => { for (const o of all) setPatch(o.item, withMode(o.patch, m)); }); } } },
+      ...(now < 0 ? [h("option", { value: "", selected: true, disabled: true }, p.mode ?? (p.n ? "eigene Kanalzahl" : "wählen"))] : []), ...modes.map((m, k) => h("option", { value: String(k), selected: k === now }, m.name))) : h("span", { className: "muted" }, "ohne Modi"));
     const pick = (e: MouseEvent) => { const sel = this.c.sel(); this.c.select(e.shiftKey || e.ctrlKey || e.metaKey ? (on ? sel.filter((x) => x !== id) : [...sel, id]) : [id]); };
-    return h("div", { className: `patch-row${on ? " on" : ""}${f.state === "bad" ? " bad" : ""}` }, num("no", "Nr.", 99999), h("button", { className: "link p-name", "aria-pressed": on, "data-key": `name:${id}`, title: "Auswählen, Umschalt wählt dazu", onclick: pick }, f.part.name), mode,
-      num("n", "Kanäle", SIZE, () => { const l = this.alike(f); return l; }), num("u", "Universum", MAXU), num("a", "Adresse", SIZE), f.text && f.state !== "open" ? h("p", { className: "p-text" }, f.text) : null);
+    // Weitere Adressbereiche des Modus, zum Beispiel für Pixel
+    const more = (p.more ?? []).map((m, k) => h("div", { className: "p-more" }, h("span", {}, `Bereich ${k + 2}, ${m.n} ${m.n === 1 ? "Kanal" : "Kanäle"}`), ...([["u", "Universum", MAXU], ["a", "Adresse", SIZE]] as const).map(([x, label, max]) => h("label", {}, h("small", {}, label), h("input", { type: "number", inputMode: "numeric", min: "1", max: String(max), value: m[x] ? String(m[x]) : "", "data-key": `${x}${k}:${id}`, "aria-label": `${label} Bereich ${k + 2} ${f.part.name}`,
+      onchange: (e: Event) => { const el = e.target as HTMLInputElement, v = el.value === "" ? 0 : el.valueAsNumber; if (Number.isInteger(v) && v >= 0 && v <= max) set({ more: p.more!.map((o, j) => (j === k ? { ...o, [x]: v } : o)) }); else { this.c.say(`${label}: ganze Zahl von 1 bis ${max.toLocaleString("de")}`); this.show(true); } } })))));
+    return h("div", { className: `patch-row${on ? " on" : ""}${f.state === "bad" ? " bad" : ""}` }, num("no", p.id && p.id !== String(p.no ?? "") ? `Nr. (Pult: ${p.id})` : "Nr.", 99999), h("button", { className: "link p-name", "aria-pressed": on, "data-key": `name:${id}`, title: "Auswählen, Umschalt wählt dazu", onclick: pick }, f.part.name), mode,
+      num("n", "Kanäle", SIZE, () => { const l = this.alike(f); return l; }), num("u", "Universum", MAXU), num("a", "Adresse", SIZE), ...more, f.text && f.state !== "open" ? h("p", { className: "p-text" }, f.text) : null);
   }
   /** Knöpfe unter der Liste */
   bar(): HTMLElement[] {
     const p = this.c.plan(), list = this.list, name = p.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Plan"; if (!list.length) return [];
     return [h("button", { className: "main", id: "patch-auto", title: "Ergänzt, was fehlt. Eingetragenes bleibt", onclick: () => { let open = 0; this.c.edit(() => { open = autoPatch(activeItems(p), p.parts, this.c.modes()); }); this.c.say(open ? `${open === 1 ? "Ein Gerät hat" : `${open} Geräte haben`} keine Kanalzahl. Bitte eintragen und noch einmal patchen` : "Gepatcht. Bitte prüfen, ob die Modi zu den Geräten passen"); } }, "Automatisch patchen"),
-      h("button", { disabled: !list.some((f) => f.patch.a || f.patch.u), onclick: () => this.c.edit(() => { for (const f of list) setPatch(f.item, { u: undefined, a: undefined }); }) }, "Adressen leeren"),
+      h("button", { disabled: !list.some((f) => f.patch.a || f.patch.u || f.patch.more?.some((m) => m.a || m.u)), onclick: () => this.c.edit(() => { for (const f of list) setPatch(f.item, { u: undefined, a: undefined, more: bare(f.patch.more) }); }) }, "Adressen leeren"),
       h("button", { id: "patch-csv", title: "Öffnet sich in Excel", onclick: () => this.c.save(`${name} Patchliste.csv`, patchCsv(this.list)) }, "Als CSV sichern"), h("button", { id: "patch-print", onclick: () => this.print() }, "Drucken")];
   }
   private print() {
@@ -46,4 +49,4 @@ export class PatchView {
       h("tbody", {}, ...list.map(({ part, patch: x, text }) => h("tr", {}, h("td", {}, x.no ?? ""), h("td", {}, part.name), h("td", {}, x.mode ?? ""), h("td", {}, x.n ?? ""), h("td", {}, address(x)), h("td", {}, text))))));
   }
 }
-export const address = (p: Patch) => (p.u && p.a ? `${p.u}.${String(p.a).padStart(3, "0")}` : "");
+export const address = (p: Patch) => spans(p).map((s) => `${s.u}.${String(s.a).padStart(3, "0")}`).join(", ");

@@ -1,5 +1,5 @@
 // Bedienung der Lampen: Auswahlliste, Einstellungen und das Bild der Live-Ansicht.
-import { cut, DEFAULT_COLOR, DOOR, GOBOS, lamps, LOOK, OPEN, optics, PRISMS, settings, SIDES, spread, STATICS, lowest, wheelOf, type Light, type Look } from "../core/light.ts";
+import { cut, DEFAULT_COLOR, DOOR, lamps, LOOK, OPEN, optics, PRISMS, settings, SIDES, spread, lowest, motifs, swing, wheelOf, type Light, type Look } from "../core/light.ts";
 import { activeItems, type Item, type Plan, type Vec3 } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 import { drawGobo } from "./gobos.ts";
@@ -34,7 +34,7 @@ export function lampList(c: Ctx): Child[] {
       return h("section", {}, h("h2", {}, p.name), h("div", { className: "chips" }, h("button", { className: full ? "on" : "", "aria-pressed": full, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...sel, ...ids])] : ids) }, "Alle"),
         ...mine.map((l) => { const on = sel.has(l.item.id), s = settings(l.item, p), b = h("button", { className: on ? "on" : "", "aria-pressed": on, title: `${p.name} ${l.no}, ${s.dim} %. Umschalt wählt dazu`, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? (on ? [...sel].filter((x) => x !== l.item.id) : [...sel, l.item.id]) : [l.item.id]) }, h("i"), l.no);
           const dot = b.firstElementChild as HTMLElement; dot.style.background = s.wheel ? wheelOf(optics(p)!)[s.wheel - 1][1] : optics(p)!.mix ? l.item.color ?? DEFAULT_COLOR : "#fff4e0"; dot.style.opacity = String(0.15 + 0.85 * (s.dim / 100)); return b; }))); }),
-    h("p", { className: "muted" }, "Lampen sind eigene, vereinfachte Modelle. Geplant: Daten der Lampen aus GDTF-Dateien.")];
+    h("p", { className: "muted" }, "Lampen der Library sind eigene, vereinfachte Modelle. Genaue Modelle bringen GDTF-Dateien mit: links unter „Komponenten“ einlesen.")];
 }
 
 /** Alle Einstellungen der ausgewählten Lampen. Bei mehreren gilt eine Änderung für alle, die sie können */
@@ -49,7 +49,7 @@ export function lampPanel(c: Ctx): Child[] {
   const aimed = list.some((l) => l.item.aim), head = c.viewer.head(first.item.id) ?? { pan: s.pan, tilt: s.tilt };
   // Wer Pan oder Tilt anfasst, löst die Lampe vom Zielpunkt. Der andere Winkel bleibt, wie er gerade steht
   const turn = (k: "pan" | "tilt", v: number) => { const now = new Map(list.map((l) => [l.item.id, c.viewer.head(l.item.id)])); each((i) => { const q = now.get(i.id) ?? { pan: 0, tilt: 0 }; i.light = { ...i.light, pan: Math.round(q.pan * 10) / 10, tilt: Math.round(q.tilt * 10) / 10, [k]: v }; delete i.aim; }); };
-  const wheel = (k: "gobo" | "gobo2", label: string, names: string[], who: typeof list) => { if (!who.length) return null; const now = settings(who[0].item, who[0].part)[k]; return h("div", {}, h("p", { className: "muted" }, `${label}: ${now ? names[now - 1] : "offen"}`), h("div", { className: "gobos" }, ...[null, ...names].map((n, i) => h("button", { className: i === now ? "on" : "", title: n ?? "offen", "aria-label": n ?? "offen", "aria-pressed": i === now, onclick: () => c.edit(() => put({ [k]: i }, who)) }, h("img", { src: pic(n), alt: "", width: 34, height: 34 }))))); };
+  const wheel = (k: "gobo" | "gobo2", label: string, who: typeof list) => { if (!who.length) return null; const list = motifs(optics(who[0].part)!, k === "gobo" ? 0 : 1), names = list.map((m) => m[0]), file = who[0].part.gdtf?.file, now = settings(who[0].item, who[0].part)[k]; return h("div", {}, h("p", { className: "muted" }, `${label}: ${now ? names[now - 1] : "offen"}`), h("div", { className: "gobos" }, ...[null, ...names].map((n, i) => h("button", { className: i === now ? "on" : "", title: n ?? "offen", "aria-label": n ?? "offen", "aria-pressed": i === now, onclick: () => c.edit(() => put({ [k]: i }, who)) }, h("img", { src: i && list[i - 1].length > 1 ? c.viewer.goboUrl(file ?? "", list[i - 1][1] ?? "") : pic(n), alt: "", width: 34, height: 34 }))))); };
   const mix = can((x) => x.mix), cw = can((x) => x.wheel), cct = can((x) => x.cct), g = can((x) => x.gobos), pr = can((x) => x.prism), zoom = can((x) => x.zoom[0] < x.zoom[1]), aim: Vec3 = first.item.aim ?? (c.viewer.target(first.item)?.toArray().map(Math.round) as Vec3 | undefined) ?? [0, 0, 0];
   const zr = zoom.length ? optics(zoom[0].part)!.zoom : [0, 0], kr = cct.length ? optics(cct[0].part)!.cct! : [0, 0];
   const doors = can((x) => x.doors), angle = h("p", { className: "muted" });
@@ -63,7 +63,8 @@ export function lampPanel(c: Ctx): Child[] {
     list.length > 1 && h("p", { className: "muted" }, "Änderungen gelten für alle ausgewählten Lampen, die das können."),
     h("h2", {}, "Helligkeit"), val("dim", "Dimmer", "%", [0, 100, 1], 100), val("strobe", "Strobe", "Hz", [0, 10, 0.5], 0, can((x) => x.strobe)),
     h("h2", {}, "Richtung"),
-    slider(c, "Pan", "°", head.pan, [-o.pan, o.pan, 1], 0, (v) => turn("pan", v)), slider(c, "Tilt", "°", head.tilt, [lowest(o), o.tilt, 1], 0, (v) => turn("tilt", v)),
+    slider(c, "Pan", "°", head.pan, [...swing(o), 1], o.rest?.[0] ?? 0, (v) => turn("pan", v)), slider(c, "Tilt", "°", head.tilt, [lowest(o), o.tilt, 1], o.rest?.[1] ?? 0, (v) => turn("tilt", v)),
+    !!first.part.rig?.more?.length && h("p", { className: "muted" }, `Das Gerät hat ${first.part.rig.more.length + 1} Köpfe. Hier bewegen sie sich gemeinsam, über DMX jeder für sich.`),
     h("p", { className: "muted" }, aimed ? "Zeigt auf diesen Punkt, in mm. In der Live-Ansicht den Ring ziehen oder auf eine Stelle doppelklicken." : "Feste Kopfstellung. Ring ziehen oder doppelklicken setzt wieder einen Zielpunkt, hier in mm."),
     h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((t, k) => { const e = h("input", { type: "number", step: "100", value: String(aim[k]), onchange: () => { const v = e.valueAsNumber; if (Number.isFinite(v)) { const to = new Map(list.map((l) => [l.item.id, l.item.aim ?? (c.viewer.target(l.item)?.toArray().map(Math.round) as Vec3)])); c.edit(() => each((i) => { const a = [...to.get(i.id)!] as Vec3; a[k] = v; i.aim = a; })); } } }); return h("label", {}, t, e); })),
     (mix.length || cw.length || cct.length) && h("h2", {}, "Farbe"),
@@ -76,10 +77,10 @@ export function lampPanel(c: Ctx): Child[] {
     ...(doors.length ? [h("h2", {}, "Torblenden"), angle, ...SIDES.map((k) => angled(DOOR[k], `Flügel ${k}`, [0, 180, 1], OPEN, doors)), angled("doorTurn", "Rahmen drehen", [-180, 180, 1], 0, doors),
       h("p", { className: "muted" }, "0° ist zu, 90° steht parallel zum Strahl. Links und rechts in Lichtrichtung gesehen."),
       h("div", { className: "row" }, h("button", { onclick: () => all() }, "Ganz öffnen"), h("button", { title: "Alle Flügel parallel zum Strahl", onclick: () => all(90) }, "Alle auf 90°"), h("button", { onclick: () => all(0) }, "Schließen"))] : []),
-    (g.length > 0 || pr.length > 0) && h("h2", {}, "Gobo und Prisma"), wheel("gobo", "Goborad 1, drehbar", GOBOS, g), g.length && val("goboTurn", "Lage", "°", [0, 360, 1], 0, g), g.length && val("goboSpin", "Drehung", "°/s", [-180, 180, 1], 0, g), wheel("gobo2", "Goborad 2, fest", STATICS, can((x) => x.statics)),
+    (g.length > 0 || pr.length > 0) && h("h2", {}, "Gobo und Prisma"), wheel("gobo", "Goborad 1, drehbar", g), g.length && val("goboTurn", "Lage", "°", [0, 360, 1], 0, g), g.length && val("goboSpin", "Drehung", "°/s", [-180, 180, 1], 0, g), wheel("gobo2", "Goborad 2, fest", can((x) => x.statics)),
     pr.length && h("label", { className: "muted" }, "Prisma", h("select", { onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; c.edit(() => put({ prism: v }, pr)); } }, ...PRISMS.map((n, i) => h("option", { value: String(i), selected: settings(pr[0].item, pr[0].part).prism === i }, n)))),
     ...(pr.length && settings(pr[0].item, pr[0].part).prism ? [val("prismTurn", "Lage Prisma", "°", [0, 360, 1], 0, pr), val("prismSpin", "Drehung Prisma", "°/s", [-180, 180, 1], 0, pr)] : []),
-    h("div", { className: "row" }, h("button", { title: "Dimmer 100 %, offen, ohne Effekte. Farbe und Richtung bleiben", onclick: () => c.edit(() => each((i) => { const l = i.light; if (!l) return; const keep: Light = {}; if (!i.aim) { if (l.pan) keep.pan = l.pan; if (l.tilt) keep.tilt = l.tilt; } if (Object.keys(keep).length) i.light = keep; else delete i.light; })) }, "Effekte zurücksetzen")),
+    h("div", { className: "row" }, h("button", { title: "Dimmer 100 %, offen, ohne Effekte. Farbe und Richtung bleiben", onclick: () => c.edit(() => each((i) => { const l = i.light; if (!l) return; const keep: Light = {}; if (!i.aim) { if (l.pan !== undefined) keep.pan = l.pan; if (l.tilt !== undefined) keep.tilt = l.tilt; } if (Object.keys(keep).length) i.light = keep; else delete i.light; })) }, "Effekte zurücksetzen")),
   ];
 }
 function swatch(color: string, name: string, on: boolean, click: () => void) { const b = h("button", { className: `swatch${on ? " on" : ""}`, title: name, "aria-label": `Farbe ${name}`, "aria-pressed": on, onclick: click }); b.style.background = color; return b; }

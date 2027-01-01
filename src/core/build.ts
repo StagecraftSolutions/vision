@@ -4,7 +4,7 @@
 import { Box3, Quaternion, Vector3 } from "three";
 import { canon, emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
 import { outer, regroup, tidy, type Scope } from "./groups.ts";
-import { setPatch } from "./patch.ts";
+import { bare, setPatch } from "./patch.ts";
 import { moved } from "./snap.ts";
 
 const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
@@ -36,7 +36,7 @@ function carry(items: Item[], r: Quaternion, pivot: Vector3, to: Vector3): Item[
   return items.map((i) => ({ ...structuredClone(i), ...p.get(i.id)!, ...(i.aim ? { aim: v(i.aim).sub(pivot).applyQuaternion(r).add(to).toArray().map(Math.round) as Vec3 } : {}) }));
 }
 const pick = <T>(all: Record<string, T> | undefined, keys: Iterable<string>) => Object.fromEntries([...new Set(keys)].flatMap((k) => (all && Object.hasOwn(all, k) ? [[k, all[k]]] : [])));
-const filesOf = (parts: Parts) => Object.values(parts).flatMap((p) => (p.model && "own" in p.model ? [p.model.own] : []));
+const filesOf = (parts: Parts) => Object.values(parts).flatMap((p) => [...(p.model && "own" in p.model ? [p.model.own.split("#")[0]] : []), ...(p.gdtf ? [p.gdtf.file] : [])]);
 
 /** Schreibt feste Verbindungen und Kabel auf neue Kennungen um. Verbindungen zu Objekten, die nicht dabei sind, entfallen */
 function relink(items: Item[], to: Map<string, string>): void {
@@ -53,7 +53,7 @@ export function prune(plan: Plan): void {
 }
 /** Ohne nicht mehr verwendete 3D-Dateien, für Ablage und Export */
 export function slim(plan: Plan): Plan {
-  const files = pick(plan.files, [...filesOf(plan.parts), ...(plan.rooms ?? []).flatMap((r) => (r.shell ? [r.shell.file] : []))]), out = { ...plan };
+  const files = pick(plan.files, [...filesOf(plan.parts), ...Object.values(plan.mvr?.files ?? {}), ...(plan.rooms ?? []).flatMap((r) => (r.shell ? [r.shell.file] : []))]), out = { ...plan };
   if (Object.keys(files).length) out.files = files; else delete out.files;
   return out;
 }
@@ -136,7 +136,7 @@ export function copies(items: Item[], by: Vec3, plan?: Plan): Item[] {
   const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!, to = plan ? regroup(plan, items, fresh, (n) => `${n} Kopie`) : (id?: string) => id && fresh(id);
   const out = items.map((i) => {
     const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
-    delete c.locked; delete c.twin; if (c.patch) setPatch(c, { no: undefined, u: undefined, a: undefined }); if (c.group) c.group = to(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    delete c.locked; delete c.twin; if (c.patch) setPatch(c, { no: undefined, id: undefined, u: undefined, a: undefined, more: bare(c.patch.more) }); if (c.group) c.group = to(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
     return c;
   });
   relink(out, new Map(items.map((i, k) => [i.id, out[k].id]))); return out;

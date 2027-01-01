@@ -84,7 +84,9 @@ export interface Bay {
 }
 /** Zeichnung der Einbauteile aus der Rack-Manufaktur (public/assets/parts3d.js) */
 export interface Kit { kind: string; he: number; dw?: string; shelf?: string; /** Gekürzte Rackwanne: neue Tiefe */ cutLen?: number }
-export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint> }
+export interface Rig { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; turn?: Joint; doors?: Record<Side, Joint>; /** Weitere Köpfe am selben Gerät */ more?: Head[] }
+/** Ein Kopf. `rest`: Pan und Tilt in der Nulllage des Geräts */
+export interface Head { pan: Joint; tilt: Joint; lens: { origin: Vec3; r: number }; rest: [number, number] }
 
 /** Traglast an Anschlüssen (Library docs/traglasten.md). `kg` null: kein Wert bekannt. `curve`: Last nach Höhe oder Ausladung, zwischen zwei Punkten ist nichts belegt */
 export interface Rated { at: string[]; use: "top" | "hang" | "any"; /** gilt, sobald das Teil selbst an so vielen Punkten hängt */ held?: number; kg: number | null; overPeopleKg?: number; minKg?: number; curve?: { by: "height" | "reach"; origin: Vec3; axis: Vec3; points: [number, number][] } | { by: "joint"; joint: string; points: [number, number][] }; note?: string }
@@ -139,6 +141,8 @@ export interface Part {
   info?: string;
   /** Eigene Komponente: die Angaben, aus denen sie entsteht */
   make?: Make;
+  /** Aus einer GDTF-Datei: Schlüssel in `Plan.files`, Bauform, Name im Austausch und Abstand der Grundplatte vom Ursprung (src/core/gdtf.ts) */
+  gdtf?: { file: string; root: string; spec: string; drop: number };
   source: "library" | "beispiel" | "eigen";
 }
 
@@ -195,9 +199,13 @@ export interface Item {
   locked?: true;
   /** Gehört zur Venue: trägt und rastet, zählt aber nicht als Material (src/core/house.ts) */
   house?: true;
+  /** Aus einer MVR-Datei, für die Rückgabe: Art, Ebene, Name und übergeordnetes Objekt dort, dazu Angaben, die Vision nicht auswertet (XML) */
+  mvr?: { tag?: string; layer?: string; name?: string; at?: Record<string, string>; keep?: string; up?: string };
   /** Artikel in StageCraft, wenn mehrere dasselbe Gerät der Library meinen (src/core/sync.ts) */
   article?: string;
 }
+/** Aus einer eingelesenen MVR-Datei behalten: Klassen, Positionen, Angaben anderer Programme, Ebenen und Dateien dazu (Name im Archiv → Schlüssel in `Plan.files`) */
+export interface Mvr { aux?: string; user?: string; layers?: string[]; files?: Record<string, string> }
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
 
@@ -241,6 +249,7 @@ export interface Plan {
   listen?: { from: number; to: number; ear: number };
   /** Abgleich mit der Materialliste in StageCraft, je Artikel (src/core/sync.ts) */
   stock?: Record<string, Count>;
+  mvr?: Mvr;
   /** Hinweise und Annahmen, immer sichtbar */
   notes?: string[];
 }
@@ -261,6 +270,9 @@ export const emptyPlan = (name = "Neuer Plan"): Plan => ({
   room: { width: 14000, depth: 10000, height: 6000 }, items: [], parts: {},
 });
 
+const strings = (x: unknown, max = 2e6) => x === undefined || (typeof x === "string" && x.length <= max), book = (x: unknown) => x === undefined || (!!x && typeof x === "object" && !Array.isArray(x) && Object.values(x).every((v) => typeof v === "string"));
+const validMeta = (m: NonNullable<Item["mvr"]>) => !!m && typeof m === "object" && [m.tag, m.layer, m.name, m.keep, m.up].every((x) => strings(x)) && book(m.at);
+const validMvr = (m: Mvr) => !!m && typeof m === "object" && [m.aux, m.user].every((x) => strings(x, 2e7)) && (m.layers === undefined || (Array.isArray(m.layers) && m.layers.every((l) => typeof l === "string"))) && book(m.files);
 const validBay = (b: Bay) => !!b && [b.he, b.use].every((x) => Number.isFinite(x) && x > 0) && b.he <= 100 && ["keine", "optional", "serie"].includes(b.rear) && [b.min, b.max].every((x) => x === undefined || Number.isFinite(x));
 const isVec = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x));
 
@@ -289,6 +301,7 @@ export function readPlan(text: string): Plan {
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.safety !== undefined && !validSafety(i.safety)))) throw new Error("Der Plan enthält ein unlesbares Fangseil.");
   if (p.items.some((i) => i.patch !== undefined && !validPatch(i.patch))) throw new Error("Der Plan enthält unlesbare DMX-Adressen.");
+  if ((p.mvr !== undefined && !validMvr(p.mvr)) || p.items.some((i) => i.mvr !== undefined && !validMeta(i.mvr)) || Object.values(p.parts).some((x) => x.gdtf !== undefined && !([x.gdtf?.file, x.gdtf?.root, x.gdtf?.spec].every((t) => typeof t === "string") && Number.isFinite(x.gdtf.drop)))) throw new Error("Der Plan enthält unlesbare Angaben aus MVR oder GDTF.");
   if (p.counts !== undefined && !validCounts(p.counts)) throw new Error("Der Plan enthält unlesbare Mengen.");
   if (p.lift !== undefined && !(Number.isFinite(p.lift) && p.lift >= 1 && p.lift <= 3)) throw new Error("Der Plan enthält einen unlesbaren Zuschlag für Motoren.");
   if (p.stock !== undefined && !validStock(p.stock)) throw new Error("Der Plan enthält einen unlesbaren Abgleich mit StageCraft.");

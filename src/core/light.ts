@@ -1,6 +1,6 @@
 // Lampen: was ein Modell kann (Optics) und wie eine Lampe im Plan eingestellt ist (Light). Ohne Browser nutzbar.
 import { Quaternion, Vector3 } from "three";
-import type { Item, Part, Plan, Vec3 } from "./plan.ts";
+import type { Head, Item, Part, Plan, Vec3 } from "./plan.ts";
 
 /** Fähigkeiten eines Modells. Nur was hier steht, bietet die Oberfläche an. */
 export interface Optics {
@@ -14,6 +14,12 @@ export interface Optics {
   pan: number; tilt: number;
   /** Untere Grenze der Neigung, wenn sie nicht `-tilt` ist */
   low?: number;
+  /** Grenzen von Pan, wenn sie nicht gleich weit in beide Richtungen gehen */
+  turn?: [number, number];
+  /** Pan und Tilt ohne Einstellung, wenn nicht 0 */
+  rest?: [number, number];
+  /** Motive aus der Datei des Geräts je Goborad: Name und Bild (src/app/gobos.ts) */
+  images?: [[string, string][], [string, string][]];
   mix?: boolean; wheel?: boolean; gobos?: boolean; statics?: boolean; prism?: boolean; iris?: boolean; frost?: boolean; strobe?: boolean;
   /** Farbtemperatur in Kelvin */
   cct?: [number, number];
@@ -85,9 +91,19 @@ export function optics(p: Part): Optics | null {
   return p.optics ?? KNOWN[p.id] ?? { lm: 6000, zoom: [p.beam, p.beam], edge: "weich", pan: 180, tilt: 90, mix: true };
 }
 
+const split = new WeakMap<Part, Part[]>();
+/** Jeder Kopf eines Geräts als eigene Lampe: eigene Gelenke und Grenzen, der Lichtstrom verteilt sich. Bei einem Kopf das Teil selbst */
+export function headsOf(p: Part): Part[] {
+  const g = p.rig, o = optics(p); if (!g?.more?.length || !o) return [p]; const old = split.get(p); if (old) return old;
+  const n = g.more.length + 1, lm = (typeof o.lm === "number" ? o.lm / n : o.lm.map((x) => x / n)) as Optics["lm"], out = [p, ...g.more].map((h, k): Part => k ? { ...p, rig: h as Head, optics: { ...o, lm, pan: Math.max(-(h as Head).pan.min, (h as Head).pan.max), turn: [(h as Head).pan.min, (h as Head).pan.max], tilt: 90 - (h as Head).tilt.min, low: 90 - (h as Head).tilt.max, rest: (h as Head).rest } } : { ...p, optics: { ...o, lm } });
+  split.set(p, out); return out;
+}
 /** Plätze im Farbrad ohne „offen“ */
 export const wheelOf = (o: Optics) => o.colors ?? WHEEL;
 export const lowest = (o: Optics) => o.low ?? -o.tilt;
+export const swing = (o: Optics): [number, number] => o.turn ?? [-o.pan, o.pan];
+/** Motive im Goborad ohne „offen“: Name, und das Bild aus der Datei des Geräts, falls es eines gibt */
+export const motifs = (o: Optics, k: 0 | 1): [string, string?][] => o.images?.[k] ?? [GOBOS, STATICS][k].slice(0, o.motifs?.[k]).map((n) => [n]);
 export const DEFAULT_COLOR = "#ffe2a6";
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Einstellung mit allen Werten, auf das Modell begrenzt */
@@ -95,10 +111,10 @@ export function settings(i: Pick<Item, "light">, p: Part): Required<Light> {
   const o = optics(p)!, l = i.light ?? {}, door = (v?: number) => (o.doors ? clamp(v ?? OPEN, 0, 180) : OPEN);
   return {
     dim: clamp(l.dim ?? 100, 0, 100), strobe: o.strobe ? clamp(l.strobe ?? 0, 0, 10) : 0,
-    pan: clamp(l.pan ?? 0, -o.pan, o.pan), tilt: clamp(l.tilt ?? 0, lowest(o), o.tilt), zoom: clamp(l.zoom ?? p.beam!, ...o.zoom),
+    pan: clamp(l.pan ?? o.rest?.[0] ?? 0, ...swing(o)), tilt: clamp(l.tilt ?? o.rest?.[1] ?? 0, lowest(o), o.tilt), zoom: clamp(l.zoom ?? p.beam!, ...o.zoom),
     focus: o.gobos ? clamp(l.focus ?? 100, 0, 100) : 100, iris: o.iris ? clamp(l.iris ?? 100, 5, 100) : 100, frost: o.frost ? clamp(l.frost ?? 0, 0, 100) : 0,
     kelvin: o.cct ? (l.kelvin ? clamp(l.kelvin, ...o.cct) : 0) : 0,
-    wheel: o.wheel ? clamp(l.wheel ?? 0, 0, wheelOf(o).length) : 0, gobo: o.gobos ? clamp(l.gobo ?? 0, 0, o.motifs?.[0] ?? GOBOS.length) : 0, gobo2: o.statics ? clamp(l.gobo2 ?? 0, 0, o.motifs?.[1] ?? STATICS.length) : 0,
+    wheel: o.wheel ? clamp(l.wheel ?? 0, 0, wheelOf(o).length) : 0, gobo: o.gobos ? clamp(l.gobo ?? 0, 0, motifs(o, 0).length) : 0, gobo2: o.statics ? clamp(l.gobo2 ?? 0, 0, motifs(o, 1).length) : 0,
     goboTurn: l.goboTurn ?? 0, goboSpin: clamp(l.goboSpin ?? 0, -180, 180), prism: o.prism ? clamp(l.prism ?? 0, 0, 2) : 0, prismTurn: l.prismTurn ?? 0, prismSpin: clamp(l.prismSpin ?? 0, -180, 180),
     doorUp: door(l.doorUp), doorDown: door(l.doorDown), doorLeft: door(l.doorLeft), doorRight: door(l.doorRight), doorTurn: o.doors ? clamp(l.doorTurn ?? 0, -180, 180) : 0,
   };
@@ -181,7 +197,7 @@ export function panTilt(i: Pick<Item, "aim" | "light" | "rot">, p: Part, head: V
   if (d.lengthSq() < 1) return { pan: 0, tilt: 0 };
   d.normalize().applyQuaternion(new Quaternion(...i.rot).invert());
   const flat = Math.hypot(d.x, d.z) < 1e-4;
-  return { pan: flat ? 0 : clamp((Math.atan2(d.x, d.z) * 180) / Math.PI, -o.pan, o.pan), tilt: clamp((Math.acos(clamp(-d.y, -1, 1)) * 180) / Math.PI, Math.max(0, lowest(o)), o.tilt) };
+  return { pan: flat ? 0 : clamp((Math.atan2(d.x, d.z) * 180) / Math.PI, ...swing(o)), tilt: clamp((Math.acos(clamp(-d.y, -1, 1)) * 180) / Math.PI, Math.max(0, lowest(o)), o.tilt) };
 }
 /** Strahlrichtung im Raum */
 export function direction(pan: number, tilt: number, rot: Item["rot"]): Vector3 {
@@ -195,7 +211,7 @@ export function lamps(items: Item[], parts: Plan["parts"]): { item: Item; part: 
   return items.filter((i) => parts[i.part].beam).map((item) => { const no = (n.get(item.part) ?? 0) + 1; n.set(item.part, no); return { item, part: parts[item.part], no }; });
 }
 
-const WHOLE = { wheel: 32, gobo: GOBOS.length, gobo2: STATICS.length, prism: PRISMS.length - 1 };
+const WHOLE = { wheel: 64, gobo: 64, gobo2: 64, prism: PRISMS.length - 1 };
 const KEYS = new Set(["dim", "strobe", "pan", "tilt", "zoom", "focus", "iris", "frost", "kelvin", "goboTurn", "goboSpin", "prismTurn", "prismSpin", "doorTurn", ...Object.values(DOOR), ...Object.keys(WHOLE)]);
 /** Prüft Angaben aus einer Plandatei */
 export const validLight = (l: unknown): l is Light => !!l && typeof l === "object" && !Array.isArray(l) && Object.entries(l).every(([k, v]) => KEYS.has(k) && Number.isFinite(v) && (!(k in WHOLE) || (Number.isInteger(v) && v >= 0 && v <= WHOLE[k as keyof typeof WHOLE])));

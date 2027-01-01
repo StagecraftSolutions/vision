@@ -28,6 +28,7 @@ Tilt 0 zeigt vom Haken weg, Pan 0 mit Tilt über 0 nach vorn. `gobo`, `gobo2` un
 - Alle anderen Lampen aus der Library: Felder `beam`, `optics` und `motion` des Artikels, Quellen stehen dort (Library `docs/licht.md`). Farbräder zeigen die Farben des Geräts.
 - ARRI L7-C und die Lampen „Modell offen“: vereinfachte Formen mit teils angenommenen Werten, siehe `light.ts`.
 - Gobos (`src/app/gobos.ts`) sind eigene Muster, keine Herstellermotive. Ihre Anzahl je Rad folgt dem Gerät.
+- Geräte aus [GDTF-Dateien](gdtf.md) bringen Modell, Lichtdaten, Farben und Gobos selbst mit.
 
 ## Grenzen
 

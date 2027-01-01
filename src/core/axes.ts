@@ -2,7 +2,7 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { braceOf, controls, hitchOf, limit, partMatrix, setValue, slides, under, valueOf, type Control } from "./joints.ts";
 import { extent, type Item, type Part, type Vec3 } from "./plan.ts";
-import { lowest, optics, panTilt } from "./light.ts";
+import { lowest, optics, panTilt, swing as span } from "./light.ts";
 import { onTray } from "./rack.ts";
 import { mates, PLUG, worldDocks, type Mate, type Pose } from "./snap.ts";
 
@@ -42,7 +42,7 @@ function stance(i: Item, part: Part) { const g = part.rig!; return panTilt(i, pa
 function heads(i: Item, part: Part): Axis[] {
   const g = part.rig; if (!g) return []; const o = optics(part)!, now = stance(i, part), m = matrix(i), auto = powered(part), dir = v(g.pan.axis).transformDirection(m), pan = (a: Vec3) => v(a).applyAxisAngle(v(g.pan.axis), (now.pan * Math.PI) / 180).transformDirection(m);
   return [
-    { key: `${i.id}/pan`, item: i.id, name: auto ? "Kopf drehen (Pan)" : part.docks.some((d) => d.system.startsWith("tv")) ? "Um den Zapfen drehen" : "Um die Schraube drehen", kind: "hinge", at: v(g.pan.origin).setY(g.tilt.origin[1] / 2).applyMatrix4(m), dir, zeroDir: new Vector3(0, 0, 1).transformDirection(m), value: tidy(now.pan), min: -o.pan, max: o.pan, zero: 0, endless: !auto && o.pan >= 180, head: "pan" },
+    { key: `${i.id}/pan`, item: i.id, name: auto ? "Kopf drehen (Pan)" : part.docks.some((d) => d.system.startsWith("tv")) ? "Um den Zapfen drehen" : "Um die Schraube drehen", kind: "hinge", at: v(g.pan.origin).setY(g.tilt.origin[1] / 2).applyMatrix4(m), dir, zeroDir: new Vector3(0, 0, 1).transformDirection(m), value: tidy(now.pan), min: span(o)[0], max: span(o)[1], zero: 0, endless: !auto && o.pan >= 180, head: "pan" },
     { key: `${i.id}/tilt`, item: i.id, name: auto ? "Kopf neigen (Tilt)" : "Im Bügel neigen", kind: "hinge", at: v(g.tilt.origin).applyMatrix4(m), dir: pan(g.tilt.axis).negate(), zeroDir: new Vector3(0, -1, 0).transformDirection(m), value: tidy(now.tilt), min: lowest(o), max: o.tilt, zero: 0, endless: false, head: "tilt" },
   ];
 }

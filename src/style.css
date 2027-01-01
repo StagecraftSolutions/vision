@@ -367,17 +367,20 @@ dialog.broad { width: min(1080px, calc(100vw - 32px)) } .goods { margin: 0 } .go
 .patch-head { position: sticky; top: -12px; z-index: 1; background: var(--sc-panel); font-size: 12px; color: var(--sc-muted) }
 .patch-row.on { background: var(--sc-accent-soft) } .patch-row label small { display: none } .patch-row input, .patch-row select { width: 100%; min-width: 0 } .patch-row .link { padding: 4px 0; border: 0; background: none; text-align: left; justify-content: flex-start }
 .p-text { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--sc-muted) } .patch-row.bad .p-text { color: var(--sc-bad) }
+.p-more { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13px; color: var(--sc-muted) } .p-more span { grid-column: 1 / 4; text-align: right }
 .patch-paper { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px } .patch-paper th, .patch-paper td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--sc-line); text-align: left; vertical-align: top } .patch-paper tr { break-inside: avoid }
 @media (max-width: 900px) {
   /* Listen in 2D bekommen auf dem Handy das ganze Bild statt eines Ausschnitts über den Spalten */
   body.sheet { height: 100dvh; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) } body.sheet #left, body.sheet #right { display: none }
   #patch { padding: 10px 10px 110px } .patch-head { display: none } .patch-row { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 6px } .patch-row label small { display: block; font-size: 12px; color: var(--sc-muted) }
-  .p-no { grid-area: 1 / 1 } .patch-row .p-name { grid-area: 1 / 2 / auto / -1; align-self: end; font-weight: 600 } .p-mode { grid-column: 1 / -1 } .p-n { grid-column: 1 / 2 } .p-u { grid-column: 2 / 4 } .p-text { grid-column: 1 / -1 }
+  .p-no { grid-area: 1 / 1 } .patch-row .p-name { grid-area: 1 / 2 / auto / -1; align-self: end; font-weight: 600 } .p-mode { grid-column: 1 / -1 } .p-n { grid-column: 1 / 2 } .p-u { grid-column: 2 / 4 } .p-text, .p-more { grid-column: 1 / -1 } .p-more { grid-template-columns: 2fr 1fr 1fr; gap: 10px; align-items: end } .p-more span { grid-column: auto; text-align: left }
 }
 .picker.one .c-qty, .picker.one .pk-qty { visibility: hidden }
 input.count { width: 58px; padding: 1px 4px; text-align: right; font-weight: 600 }
 .lift { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px } .lift input { width: 70px }
 #mvr-types li > * { flex: 1 1 50% }
+.mvr-rest { display: grid; gap: 4px; margin-top: 12px }
+.mvr-net { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 10px } .mvr-net label { display: grid; gap: 4px; flex: 1 1 200px } #mvr-net .row input { flex: 1 1 200px }
 /* Live-Bild neben dem Editor, und allein im eigenen Fenster */
 section#mirror { grid-area: 2 / 2; justify-self: end; width: 50%; position: relative; border-left: 1px solid var(--sc-line); background: var(--vis-stage) } section#mirror[hidden] { display: none } section#mirror iframe { width: 100%; height: 100%; border: 0; display: block } #mirror .row { position: absolute; top: 8px; right: 8px; margin: 0 }
 @media (min-width: 901px) { body.split #left { grid-area: 2 / 1 } body.split #stage { grid-area: 2 / 2; margin-right: 50% } body.split #right { grid-area: 2 / 3 } }

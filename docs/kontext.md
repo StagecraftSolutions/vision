@@ -76,8 +76,8 @@ Festgelegt:
   three.js, lädt alle Produktdaten aus der Library.
   Rackgeräte ohne eigenes 3D-Modell stehen als Gehäuse nach Maß mit ihrer Frontansicht im Plan. Den Zeichencode dafür
   (`public/assets/rackview.js` und `.css`, für Gehäuse und Einbauteile `case3d.js` und `parts3d.js`, für Anschlüsse und Bedienteile `rack3d.js`) unverändert aus `public/assets/` der Library kopieren, nicht hier ändern.
-- **GDTF:** Die Anbindung an GDTF-Share entsteht in StageCraft; hier nicht neu bauen. Keine GDTF-Dateien ins Repo,
-  kommerzielle Nutzung der Inhalte braucht eine Lizenz.
+- **GDTF:** Die Anbindung an GDTF-Share entsteht in StageCraft; hier nicht neu bauen. Vision liest Dateien, die jemand öffnet,
+  und schreibt eigene ([gdtf.md](gdtf.md)). Keine fremden GDTF-Dateien ins Repo, kommerzielle Nutzung der Inhalte von GDTF-Share braucht eine Lizenz.
 - **Art-Net:** Ein Browser empfängt kein UDP; ein kleines Programm im selben Netz reicht die Daten weiter.
 
 Keine Kunden-, Bestands- oder Zugangsdaten in dieses öffentliche Repo.

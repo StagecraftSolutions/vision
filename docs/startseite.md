@@ -33,8 +33,8 @@ Jeder Eintrag hat eine Adresse, zum Beispiel für Verweise von außen:
   Ändert sich das Aussehen der Teile, die Bilder neu zeichnen.
 
 ## Vorschau und Geplantes
-`next` in `STARTS` kennzeichnet, was noch nicht fertig ist: die Schallberechnung als Vorschau (GLL geplant, #45) und GDTF für das Licht (#24).
-Beides ist mit den Herstellern der Formate noch nicht geklärt, deshalb steht dort „geplant“ und nichts von einer Partnerschaft.
+`next` in `STARTS` kennzeichnet, was noch nicht fertig ist: die Schallberechnung als Vorschau (GLL geplant, #45).
+GLL ist mit dem Hersteller des Formats noch nicht geklärt, deshalb steht dort „geplant“ und nichts von einer Partnerschaft. GDTF und MVR liest und schreibt Vision, GDTF-Share ist nicht angebunden.
 
 ## Ordner und alte Rack-Projekte
 „Ordner verbinden“ ist dieselbe Ablage wie unter „Pläne“ ([speichern.md](speichern.md)). Mit dem Haken „Projekte der Rack-Manufaktur

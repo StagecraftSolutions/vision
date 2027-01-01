@@ -19,7 +19,7 @@ export const STARTS: Start[] = [
   { key: "rackblende", title: "Rackblende", text: "Stecker und Beschriftung auf der Blende anordnen, dann die Bohrschablone als PDF oder DXF ausgeben.", fresh: "Neue Rackblende", samples: [
     { key: "rackblende-signal", title: "Signalblende, 1 HE" }, { key: "rackblende-strom", title: "Stromblende, 2 HE" }] },
   { key: "venue", title: "Venue", text: "Saal, Foyer und Nebenräume nach Maß anlegen und in jedem Raum einzeln planen.", fresh: "Neue Venue", samples: [{ key: "venue-saal", title: "Saal mit Foyer" }] },
-  { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht.", fresh: "Neues Design", next: { tag: "geplant", text: "Die Live-Ansicht zeigt Licht bisher mit eigenen Lampenmodellen. Künftig sollen die Daten der Lampen aus GDTF-Dateien kommen." }, samples: [
+  { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht. Lampen auch aus eigenen GDTF-Dateien, Austausch mit Lichtpulten über MVR.", fresh: "Neues Design", samples: [
     { key: "buehne_l", title: "Bühne L, 9 × 7 m" }, { key: "buehne_m", title: "Bühne M, 7 × 5 m" }, { key: "beispiel_effekte", title: "Flammen, CO₂ und Nebel" }, { key: "beispiel_gabellift", title: "Traverse auf Gabelliften" }] },
 ];
 /** Name in public/vorlagen/racks.json */

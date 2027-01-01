@@ -1,5 +1,5 @@
 // Zeichenfläche: 3D und drei orthografische Ansichten, Auswählen und Ziehen.
-import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
@@ -13,7 +13,7 @@ import type { Driven } from "../core/dmx.ts";
 import { onTube, points, tubes, type Point } from "../core/points.ts";
 import { feet } from "../core/feet.ts";
 import { hitchBox, hitchOf, partMatrix } from "../core/joints.ts";
-import { connected, findSnap, freeDocks, moved, seated, type Pose } from "../core/snap.ts";
+import { connected, findSnap, freeDocks, moved, mates, seated, type Pose } from "../core/snap.ts";
 import { cargo, number, railOf, slotOf } from "../core/rack.ts";
 import { drawnCase, drawnKit, plainCase } from "./kit.ts";
 import { frontTexture } from "./front.ts";
@@ -21,6 +21,8 @@ import { parseGlb } from "./own.ts";
 import { adjust, axesOf, rigid, type Axis as Motion } from "../core/axes.ts";
 import { AXES, type Axis, Gizmo, type Handle, MOTION, Rings } from "./gizmo.ts";
 import { Live } from "./live.ts";
+import type { Bodies } from "../core/gdtfwrite.ts";
+import type { Tris } from "../core/mesh.ts";
 import { need, read, type Reading, type Way } from "../core/measure.ts";
 import type { Connectors, Face } from "../core/panel.ts";
 import { dressed, dressOf } from "./plugs.ts";
@@ -31,7 +33,7 @@ import { membersOf, type MirrorPlane } from "../core/groups.ts";
 import { LOOK } from "../core/light.ts";
 import { boxOf } from "../core/rooms.ts";
 import { alarmOf, loads, type Alarm } from "../core/load.ts";
-import { aimLamp, blacken, device, FINISH, legs, mountLamp, setJoint, shape } from "./shapes.ts";
+import { aimLamp, blacken, device, FINISH, legs, type Lit, mountLamp, setJoint, shape } from "./shapes.ts";
 
 export type View = "live" | "3d" | "oben" | "vorn" | "seite" | "hinten";
 const DIR: Record<Exclude<View, "3d" | "live">, { look: Vec3; up: Vec3 }> = {
@@ -89,7 +91,7 @@ export interface ViewerEvents {
 }
 
 /** Woher Modelle und Frontansichten kommen */
-export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; forms(): Promise<unknown>; /** Eigene 3D-Datei */ ownData(key: string): ArrayBuffer | null | Promise<ArrayBuffer | null> }
+export interface Source { modelUrl(file: string): string; viewUrl(id: string): string; drawUrl(): string; connectors(): Promise<Connectors>; forms(): Promise<unknown>; /** Eigene 3D-Datei, auch das Modell aus einer GDTF-Datei */ ownData(key: string): ArrayBuffer | null | Promise<ArrayBuffer | null>; /** Gobo aus einer GDTF-Datei */ image?(file: string, name: string): Uint8Array | null }
 
 /** Verlegtes Kabel: Weg im Raum, Durchmesser und das Teil, an dem es beginnt */
 export interface Cable { id: string; item: string; way: Vec3[]; color: number; d: number }
@@ -224,7 +226,7 @@ export class Viewer {
   setView(v: View, fit = true) {
     this.abort(); if (v === "live") this.measure(null); if (v !== "3d") this.endIntro();
     const from = this.view, live = v === "live";
-    if (live && !this.live) this.live = new Live(this.renderer);
+    if (live && !this.live) this.live = new Live(this.renderer, (f, n) => this.src.image?.(f, n) ?? null, () => this.refresh());
     // Jede der beiden räumlichen Ansichten behält ihre Kamera
     if (live !== (from === "live")) { const now = { pos: this.persp.position.clone(), target: this.c3.target.clone() }; if (this.kept) { this.persp.position.copy(this.kept.pos); this.c3.target.copy(this.kept.target); fit = false; } this.kept = now; }
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
@@ -279,6 +281,19 @@ export class Viewer {
     this.draw();
   }
   private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
+  /** Netze einer Lampe für eine GDTF-Datei, getrennt nach Boden, Bügel und Kopf, ohne die Klemme */
+  async bodies(part: Part): Promise<Bodies> {
+    const o = await this.object(part), rig = part.rig && o.getObjectByName(part.rig.tilt.id) ? part.rig : null, pan = o.getObjectByName(rig?.pan.id ?? "pan"), tilt = o.getObjectByName(rig?.tilt.id ?? "tilt"), out: Bodies = { base: [], yoke: [], head: [], down: !rig }; o.updateMatrixWorld(true);
+    // Unter einem Gelenk der Library liegen die Netze so, wie das ganze Gerät in Grundstellung gezeichnet ist
+    const from = (n: Object3D) => new Matrix4().makeScale(1000, 1000, 1000).multiply(n.matrixWorld.clone().invert());
+    const walk = (n: Object3D, list: Tris[], m: Matrix4) => {
+      if (!n.visible || /^(beam|lens|cable|klammer)$/.test(n.name)) return; if (n === pan) { list = out.yoke; if (rig) m = from(n); } else if (n === tilt) { list = out.head; if (rig) m = from(n); }
+      const x = n as Mesh, mat = (Array.isArray(x.material) ? x.material[0] : x.material) as MeshStandardMaterial | undefined;
+      if (x.isMesh && mat?.isMeshStandardMaterial && x.geometry.getAttribute("position")) { const g = x.geometry.index ? x.geometry.toNonIndexed() : x.geometry, p = g.getAttribute("position"), w = m.clone().multiply(x.matrixWorld), v = new Vector3(), pos = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(w).toArray(pos, i * 3); list.push({ pos, color: [mat.color.r, mat.color.g, mat.color.b] }); }
+      for (const c of n.children) walk(c, list, m);
+    };
+    walk(o, out.base, new Matrix4()); const lens = tilt?.getObjectByName("lens"); if (!rig && pan && lens) out.at = { tilt: pan.position.toArray() as Vec3, out: lens.userData.out, r: lens.userData.r }; return out;
+  }
   /** Alles außer Lampen als GLB für den Austausch, gleiche Teile in gleicher Stellung nur einmal */
   async glbs(skip: (p: Part) => boolean): Promise<{ files: Map<string, Uint8Array>; of: Map<string, string> }> {
     const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js"), out = { files: new Map<string, Uint8Array>(), of: new Map<string, string>() }, seen = new Map<string, string>(), plain = new Map<string, MeshStandardMaterial>();
@@ -293,6 +308,11 @@ export class Viewer {
       if (name) out.of.set(i.id, name);
     }
     for (const m of plain.values()) m.dispose(); return out;
+  }
+  private urls = new Map<string, string>();
+  /** Vorschaubild eines Gobos aus einer GDTF-Datei. Fehlt es, bleibt das Feld leer */
+  goboUrl(file: string, name: string): string {
+    const k = `${file}/${name}`; let u = this.urls.get(k); if (u === undefined) { const png = name ? this.src.image?.(file, name) : null; this.urls.set(k, (u = png ? URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" })) : "data:image/gif;base64,R0lGODlhAQABAAAAACw=")); } return u;
   }
   static live(v: Viewer) { return Live.usable(v.renderer); }
   /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
@@ -352,11 +372,15 @@ export class Viewer {
     this.refresh();
   }
   /** Lampen an einer eigenen Klemme: Die eingebaute Klemme des Modells verschwindet */
-  private grips() { const held = seated(this.active(), this.plan.parts); for (const [id, o] of this.objs) if ((o.userData.part as Part).beam) { o.userData.bare = held.has(id); const k = o.getObjectByName("klammer"); if (k) k.visible = !o.userData.bare; } }
+  private grips() {
+    const all = this.active(), P = this.plan.parts, held = seated(all, P), g = all.filter((i) => P[i.part].gdtf && P[i.part].beam), on = new Set(g.length ? mates([...g, ...all.filter((i) => P[i.part].rails.length)], P).filter((m) => m.system.startsWith("tube-")).map((m) => m.a.item) : []);
+    for (const i of g) if (!on.has(i.id)) held.add(i.id);   // steht oder hängt ohne Rohr: GDTF kennt keine Klemme
+    for (const [id, o] of this.objs) if ((o.userData.part as Part).beam) { o.userData.bare = held.has(id); const k = o.getObjectByName("klammer"); if (k) k.visible = !o.userData.bare; }
+  }
   private cables: Cable[] = [];
   /** Lampen nach DMX-Werten, ohne den Plan zu ändern. null: wieder wie im Plan */
   private over = new Map<string, Driven>();
-  private as(i: Item): Item { const d = this.over.get(i.id); if (!d) return i; const { aim: _, ...rest } = i; return { ...rest, light: { ...i.light, ...d.light }, ...(d.color ? { color: d.color } : {}) }; }
+  private as(i: Item): Lit<Item> { const d = this.over.get(i.id); if (!d) return i; const { aim: _, ...rest } = i; return { ...rest, light: { ...i.light, ...d.light }, ...(d.color ? { color: d.color } : {}), ...(d.heads ? { heads: d.heads } : {}) }; }
   drive(on: Map<string, Driven> | null) {
     const was = this.over; this.over = on ?? new Map(); let n = 0;
     for (const i of this.plan.items) { const a = was.get(i.id), b = this.over.get(i.id), o = this.objs.get(i.id); if (!o || (!a && !b) || (a && b && JSON.stringify(a) === JSON.stringify(b))) continue; this.pose(o, this.as(i), this.plan.parts[i.part]); n++; }
@@ -404,7 +428,7 @@ export class Viewer {
     if (!all) { all = []; o.traverse((n) => { if (n.userData.hitch) all!.push([n, n.parent!]); }); if (!all.length) return; o.userData.hitches = all; }
     const on = hitchOf(part, i)!.id; for (const [n, up] of all) if (n.userData.hitch === on) up.add(n); else n.removeFromParent();
   }
-  private pose(o: Group, i: Pose & Pick<Item, "aim" | "color" | "light" | "joints" | "hitch">, part: Part) {
+  private pose(o: Group, i: Lit<Pose & Pick<Item, "aim" | "color" | "light" | "joints" | "hitch">>, part: Part) {
     o.userData.stance = { joints: i.joints, hitch: i.hitch }; this.stance(o);
     o.position.set(...i.pos); o.quaternion.set(...i.rot); o.updateMatrixWorld(true);
     aimLamp(o, part, i, this.beams);

@@ -5,13 +5,14 @@
 //   3b. Flammen, CO2 und Nebelstöße (effects.ts), eigenes Bild mit Durchlässigkeit
 //   4. Bilder aufsummieren (glättet Kanten und Rauschen, solange nichts verändert wird), Überstrahlung, Belichtung
 import {
-  AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DataArrayTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
+  AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, Data3DTexture, DepthTexture, DoubleSide, FloatType, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial,
   NearestFilter, NoBlending, type Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer, type IUniform,
 } from "three";
-import { colour, cut, GOBOS, LOOK, optics, lumens, passed, settings, type Look } from "../core/light.ts";
+import { colour, cut, GOBOS, headsOf, LOOK, motifs, optics, lumens, passed, settings, type Look } from "../core/light.ts";
 import type { Item, Part } from "../core/plan.ts";
 import { Effects, FIRES } from "./effects.ts";
-import { goboTexture } from "./gobos.ts";
+import { GoboSheet } from "./gobos.ts";
+import { lit, type Lit } from "./shapes.ts";
 
 /** Reichweite der Strahlen in mm */
 const LEN = 45000, ATLAS = 4096;
@@ -212,15 +213,16 @@ export class Live {
   private quad: Mesh; private qScene = new Scene(); private qCam = new PerspectiveCamera(); private cone: BufferGeometry;
   private u: U; private base: ShaderMaterial; private add: ShaderMaterial; private down: ShaderMaterial; private upM: ShaderMaterial; private final: ShaderMaterial; private over: ShaderMaterial; private blend: ShaderMaterial;
   readonly effects: Effects;
-  private r: WebGLRenderer;
+  private r: WebGLRenderer; private gobos: GoboSheet; private image: (file: string, name: string) => Uint8Array | null; private again = () => {};
 
   static usable(r: WebGLRenderer) { return !!r.getContext().getExtension("EXT_color_buffer_float") && r.capabilities.maxTextureSize >= ATLAS; }
-  constructor(r: WebGLRenderer) {
-    this.r = r;
+  /** `image`: Motiv aus der GDTF-Datei einer Lampe, `again`: Ein Motiv ist da, bitte neu zeigen */
+  constructor(r: WebGLRenderer, image: (file: string, name: string) => Uint8Array | null = () => null, again = () => {}) {
+    this.r = r; this.image = image; this.again = again;
     this.g.depthBuffer = true; this.g.depthTexture = new DepthTexture(1, 1, FloatType);
     this.atlas.depthTexture = new DepthTexture(ATLAS, ATLAS, FloatType); this.atlas.scissorTest = true;
-    const gobo: DataArrayTexture = goboTexture();
-    this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: gobo }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
+    this.gobos = new GoboSheet(Math.min(512, (r.getContext() as WebGL2RenderingContext).getParameter(0x88ff) as number), (t) => { this.u.tGobo.value = t; this.again(); });   // MAX_ARRAY_TEXTURE_LAYERS
+    this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: this.gobos.texture }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
     this.effects = new Effects(this.u); Object.assign(this.u, this.effects.u);
     const full = (fragmentShader: string, uniforms: U) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending }), v = (value: unknown) => ({ value });
     this.base = full(F_BASE, this.u);
@@ -254,8 +256,8 @@ export class Live {
   }
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
-  show(objs: Iterable<Group>, items: Map<string, Item>) {
-    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [];
+  show(objs: Iterable<Group>, items: Map<string, Lit<Item>>) {
+    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [];
     this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
       if (!o.visible) continue;
@@ -269,7 +271,7 @@ export class Live {
         const lens = m.name === "lens", mat = lens ? this.surface(GLASS) : roof ? this.surface(TARP) : this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + roof;
         let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof, m: [] })); l.m.push(m.matrixWorld);
         const e = m.matrixWorld.elements; hash = (hash * 31 + e[12] * 3 + e[13] * 5 + e[14] * 7 + e[0] * 1100 + e[5] * 1300 + e[9] * 1700) % 1e9;
-        if (lens && part.beam) found.push({ item: items.get(o.userData.id)!, part, lens: m });
+        if (lens && part.beam) { const k = (m.userData.k as number | undefined) ?? 0; found.push({ key: k ? `${o.userData.id}|${k}` : o.userData.id, item: lit(items.get(o.userData.id)!, k), part: headsOf(part)[k] ?? part, lens: m }); }
       });
     }
     for (const [k, i] of this.inst) if (lists.get(k)?.m.length !== i.count) { i.removeFromParent(); i.dispose(); this.inst.delete(k); }
@@ -279,21 +281,25 @@ export class Live {
     }
     const moved = `${hash}|${lists.size}`; if (moved !== this.sum) { this.sum = moved; for (const l of this.lamps.values()) l.dirty = true; }
     this.effects.show(jets, this.fogSize);
-    for (const f of found) { seen.add(f.item.id); this.lamp(f); }
+    for (const f of found) { seen.add(f.key); this.lamp(f); }
     let gone = false; for (const [id, l] of this.lamps) if (!seen.has(id)) { for (const m of [l.surf, l.fog, l.lens]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); } this.lamps.delete(id); gone = true; }
     // Schattenkarten: gleich große Felder in einer Textur
     const side = Math.max(1, Math.ceil(Math.sqrt(this.lamps.size))), px = Math.floor(ATLAS / side); let i = 0;
     for (const l of this.lamps.values()) { const t = l.u.uTile.value as Vector4, x = (i % side) * px, y = Math.floor(i / side) * px; i++; if (t.x !== x / ATLAS || t.y !== y / ATLAS || t.z !== px / ATLAS || gone) { t.set(x / ATLAS, y / ATLAS, px / ATLAS, px); l.dirty = true; } }
     this.reset();
   }
-  private lamp({ item, part, lens }: { item: Item; part: Part; lens: Mesh }) {
-    let l = this.lamps.get(item.id); const s = settings(item, part), op = optics(part)!, d2r = Math.PI / 180;
+  /** Ebene in der Gobotextur für den Platz im Rad */
+  private mask(part: Part, o: ReturnType<typeof optics>, k: 0 | 1, slot: number): number {
+    if (!slot) return 0; const file = o!.images && part.gdtf?.file, name = file && motifs(o!, k)[slot - 1]?.[1]; if (!file) return k ? GOBOS.length + slot : slot; return name ? this.gobos.layer(`${file}/${name}`, () => this.image(file, name)) : 0;
+  }
+  private lamp({ key: id, item, part, lens }: { key: string; item: Item; part: Part; lens: Mesh }) {
+    let l = this.lamps.get(id); const s = settings(item, part), op = optics(part)!, d2r = Math.PI / 180;
     if (!l) {
       const own: U = { uL: { value: new Matrix4() }, uM: { value: new Matrix4() }, uColor: { value: new Vector3() }, uTan: { value: 1 }, uCore: { value: 1 }, uSoft: { value: 0 }, uBlur: { value: 0 }, uNear: { value: 1 }, uShade: { value: 1 }, uReach: { value: 0 }, uDoorUp: { value: new Vector2() }, uDoor: { value: new Vector4() }, uDoorSoft: { value: new Vector4() }, uHard: { value: 1 }, uTile: { value: new Vector4() }, uGobo: { value: new Vector4() }, uPrism: { value: new Vector4() }, uDir: { value: new Vector3() } };
       const cone = (fragmentShader: string, res: Vector2) => { const m = new Mesh(this.cone, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_CONE, fragmentShader, uniforms: { ...this.u, ...own, uRes: { value: res } }, side: BackSide, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending })); m.frustumCulled = false; return m; };
       const glow = new Mesh(lens.geometry, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_LENS, fragmentShader: F_LENS, uniforms: { ...this.u, ...own, uColor: { value: new Vector3() }, uRes: { value: this.size } }, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending, side: DoubleSide })); glow.matrixAutoUpdate = false; glow.frustumCulled = false;
       l = { key: "", dirty: true, cam: new PerspectiveCamera(), u: own, surf: cone(F_SURF, this.size), fog: cone(F_FOG, this.fogSize), lens: glow, base: new Vector3(), strobe: 0, gobo: [0, 0], prism: [0, 0], dir: new Vector3(), hit: new Vector4(), mid: new Vector3(), share: 1 };
-      this.surf.add(l.surf); this.fog.add(l.fog); this.lensScene.add(glow); this.lamps.set(item.id, l);
+      this.surf.add(l.surf); this.fog.add(l.fog); this.lensScene.add(glow); this.lamps.set(id, l);
     }
     const soft = op.edge === "weich", { r, out } = lens.userData as { r: number; out: number }, core = Math.tan((s.zoom / 2) * d2r) * (0.3 + 0.7 * (s.iris / 100)) * (1 + s.frost / 130);
     const edge = soft ? 1.75 : 1 + 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6, tan = Math.min(core * (edge + (s.prism ? 0.8 : 0)), 3.7), near = r / core + 12, door = cut(item, part), shade = door ? door.reach + 6 : near;   // Schatten erst hinter den Torblenden: Ihre weiche Kante wird gerechnet
@@ -314,7 +320,7 @@ export class Live {
     const omega = 2 * Math.PI * (1 - Math.cos(Math.atan(Math.tan((s.zoom / 2) * d2r) * (soft ? 0.8 : 1)))), power = 1.1 * (lumens(op, s.zoom) / omega / 1000) ** 0.72 * (s.dim / 100) ** 1.6 / (1 + s.frost / 90);
     l.base.set(...colour(item, part)).multiplyScalar(power); l.strobe = s.strobe;
     l.u.uTan.value = tan; l.u.uCore.value = core; l.u.uNear.value = near; l.u.uHard.value = soft ? 0 : 1; l.u.uBlur.value = Math.min(1, (1 - s.focus / 100) + s.frost / 100); l.u.uSoft.value = Math.min(0.95, 0.02 + (1 - s.focus / 100) * 0.35 + (s.frost / 100) * 0.6);
-    l.u.uGobo.value.set(s.gobo, s.gobo2 ? GOBOS.length + s.gobo2 : 0, 0, 0); l.u.uPrism.value.set(s.prism, 0, 0, 0); l.gobo = [s.goboTurn * d2r, s.goboSpin * d2r]; l.prism = [s.prismTurn * d2r, s.prismSpin * d2r];
+    l.u.uGobo.value.set(this.mask(part, op, 0, s.gobo), this.mask(part, op, 1, s.gobo2), 0, 0); l.u.uPrism.value.set(s.prism, 0, 0, 0); l.gobo = [s.goboTurn * d2r, s.goboSpin * d2r]; l.prism = [s.prismTurn * d2r, s.prismSpin * d2r];
   }
   private at = new Vector3(); private q = new Vector3();
   /** Licht aller Lampen an einem Punkt in m, ohne Schatten. Für Dampf und Nebelstöße */

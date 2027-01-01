@@ -28,6 +28,8 @@ Der Plan ist eine Zeichnung mit Materialliste und **kein Standsicherheitsnachwei
   Projekte der Rack-Manufaktur lassen sich aus Datei oder Ordner laden, die Originale bleiben unverändert.
   Anschlüsse lassen sich mit Kabeln verbinden, Vision prüft, was passt, und schlägt Kabel und Länge vor ([docs/verkabelung.md](docs/verkabelung.md)). Die Stückliste nennt
   Artikelnummern, Bezugsquellen und Preise und liefert Bestell- und Anfragetexte ([docs/stueckliste.md](docs/stueckliste.md)).
+- **MVR und GDTF:** Lampen kommen auch aus GDTF-Dateien ([docs/gdtf.md](docs/gdtf.md)). Unter „Pläne“ tauscht Vision ganze Designs als MVR
+  mit Lichtpulten und anderen Programmen, als Datei oder direkt im Netz ([docs/mvr.md](docs/mvr.md)).
 - **Speichern** (Strg+S, ⌘S) schreibt den Plan in seine Datei. Bis dahin steht oben „Nicht gespeicherte Änderungen“, sie liegen als
   Entwurf im Browser. **Pläne** wählt den lokalen Ordner (Chrome und Edge, über https oder localhost). Beispiele öffnen immer im
   aktuellen Stand. Regeln: [docs/speichern.md](docs/speichern.md).

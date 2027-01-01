@@ -1,6 +1,6 @@
 // DMX-Eingang: verbindet sich mit dem Vermittler (bridge/) und stellt die Lampen nach den empfangenen Werten. Der Plan ändert sich dabei nicht.
 import { driven, type Driven, type DmxMode } from "../core/dmx.ts";
-import { SIZE } from "../core/patch.ts";
+import { SIZE, spans } from "../core/patch.ts";
 import { activeItems, type Plan } from "../core/plan.ts";
 import { h, type Child } from "./dom.ts";
 
@@ -23,7 +23,7 @@ export class DmxIn {
   update() {
     if (this.state !== "an" || this.queued) return; this.queued = true;
     requestAnimationFrame(() => {
-      this.queued = false; if (this.state !== "an") return; const items = activeItems(this.c.plan()), want = JSON.stringify({ universes: [...new Set(items.flatMap((i) => (i.patch?.u && i.patch.a ? [i.patch.u] : [])))].sort((a, b) => a - b) });
+      this.queued = false; if (this.state !== "an") return; const items = activeItems(this.c.plan()), want = JSON.stringify({ universes: [...new Set(items.flatMap((i) => (i.patch ? spans(i.patch).map((s) => s.u) : [])))].sort((a, b) => a - b) });
       if (want !== this.asked && this.ws?.readyState === 1) { this.asked = want; this.ws.send(want); }   // sACN wird je Universum abonniert
       const r = driven(items, this.c.modes(), this.data); this.blind = r.blind.length; this.lit = r.on.size; this.c.apply(r.on);
     });
@@ -31,14 +31,14 @@ export class DmxIn {
   private text() {
     if (this.state === "aus") return "Nicht verbunden."; if (this.state === "verbindet") return "Verbindet …"; if (this.state === "weg") return "Der Vermittler antwortet nicht. Läuft er auf diesem Rechner? Vision versucht es weiter.";
     if (!this.data.size) return "Verbunden, es kommt noch kein DMX an."; const u = [...this.data.keys()].sort((a, b) => a - b);
-    return `Empfangen: Universum ${u.slice(0, 8).join(", ")}${u.length > 8 ? " …" : ""}, letzte Änderung vor ${Math.round((Date.now() - this.at) / 1000)} s. ${this.lit} Lampen folgen dem Pult.${this.blind ? ` Bei ${this.blind} kennt die Library die Kanäle dieses Modus nicht, sie bleiben wie im Plan.` : ""}`;
+    return `Empfangen: Universum ${u.slice(0, 8).join(", ")}${u.length > 8 ? " …" : ""}, letzte Änderung vor ${Math.round((Date.now() - this.at) / 1000)} s. ${this.lit} Lampen folgen dem Pult.${this.blind ? ` Bei ${this.blind} sind die Kanäle dieses Modus nicht bekannt, sie bleiben wie im Plan.` : ""}`;
   }
   private note() { if (this.info?.isConnected) this.info.textContent = this.text(); else clearInterval(this.tick); }
   open() {
     const url = h("input", { id: "dmx-url", value: this.url(), "aria-label": "Adresse des Vermittlers", spellcheck: false }), go = h("button", { className: "main", id: "dmx-go", onclick: () => { if (this.on) this.stop(); else { const v = url.value.trim() || URL0; try { localStorage.setItem(KEY, v); } catch { /* gilt bis zum Neuladen */ } this.connect(v); } draw(); } });
     const draw = () => { go.textContent = this.on ? "Trennen" : "Verbinden"; url.disabled = this.on; }; draw(); this.info = h("p", { className: "muted", id: "dmx-state", role: "status" }, this.text());
     this.c.dialog("DMX-Eingang", h("p", {}, "Lampen folgen dem Lichtpult über Art-Net oder sACN. Der Plan bleibt dabei unverändert. Der Browser darf selbst kein Art-Net empfangen, deshalb läuft auf diesem Rechner ein kleines Vermittlungsprogramm."), h("div", { className: "row" }, url, go), this.info,
-      h("details", {}, h("summary", {}, "Vermittler starten"), h("p", { className: "muted" }, "Nötig ist Node ab Version 20. Datei laden und im Terminal starten: node bridge.mjs. Art-Net-Universum 0 ist in Vision Universum 1, ändern lässt sich das mit --artnet-start 0."), h("p", {}, h("a", { href: "https://github.com/StagecraftSolutions/vision/tree/main/bridge", target: "_blank", rel: "noreferrer" }, "bridge.mjs auf GitHub"))));
+      h("details", {}, h("summary", {}, "Vermittler starten"), h("p", { className: "muted" }, "Nötig ist Node ab Version 20. Beide Dateien in einen Ordner laden und im Terminal starten: node bridge.mjs. Art-Net-Universum 0 ist in Vision Universum 1, ändern lässt sich das mit --artnet-start 0."), h("p", {}, h("a", { href: "https://github.com/StagecraftSolutions/vision/tree/main/bridge", target: "_blank", rel: "noreferrer" }, "bridge.mjs und xchange.mjs auf GitHub"))));
     clearInterval(this.tick); this.tick = window.setInterval(() => this.note(), 500);
   }
 }

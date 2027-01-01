@@ -21,7 +21,9 @@ export type Make =
   | { kind: "kasten"; size: Vec3 }
   /** Rackgehäuse: Außenbreite und -tiefe, Rand über und unter der Öffnung, nutzbare Tiefe */
   | { kind: "gehaeuse"; he: number; w: number; d: number; pad: number; use: number; rear: Bay["rear"]; free: boolean }
-  | { kind: "datei"; name: string; size: Vec3; box: { min: Vec3; max: Vec3 }; file: string };
+  | { kind: "datei"; name: string; size: Vec3; box: { min: Vec3; max: Vec3 }; file: string }
+  /** Gerät aus einer GDTF-Datei (src/core/gdtf.ts) */
+  | { kind: "gdtf"; name: string; file: string };
 
 /** Alle Löcher eines Ausschnitts, ab seiner Mitte */
 export const holesOf = (c: Cutout): Hole[] => (c.type === "d" ? D_HOLES : c.type === "rund" ? [{ t: "c", d: c.w }] : c.type === "eckig" ? [{ t: "r", w: c.w, h: c.h }] : c.cut ?? []);
@@ -41,6 +43,7 @@ export function validMake(m: Make): boolean {
     && (m.texts === undefined || (Array.isArray(m.texts) && m.texts.length <= 500 && m.texts.every(validText)));
   if (m?.kind === "kasten") return vec(m.size, 1, 50000);
   if (m?.kind === "gehaeuse") return num(m.he, 1, 60) && num(m.w, FRONT, 2000) && num(m.d, 50, 3000) && num(m.pad, 0, 500) && num(m.use, 50, 3000) && ["keine", "optional", "serie"].includes(m.rear) && typeof m.free === "boolean";
+  if (m?.kind === "gdtf") return typeof m.name === "string" && typeof m.file === "string";
   return m?.kind === "datei" && typeof m.name === "string" && typeof m.file === "string" && vec(m.size, 0, 1e6) && vec(m.box?.min, -1e6, 1e6) && vec(m.box?.max, -1e6, 1e6);
 }
 
@@ -52,7 +55,8 @@ export function caseBox(w: number, h: number, d: number, he: number, use: number
 }
 
 /** Baut das Teil aus seinen Angaben. Name, Ebene und Gewicht bleiben, wie sie sind */
-export function build(p: Pick<Part, "id" | "name" | "layer" | "weightKg">, make: Make): Part {
+export function build(p: Pick<Part, "id" | "name" | "layer" | "weightKg"> & Partial<Part>, make: Make): Part {
+  if (make.kind === "gdtf") return { size: [1, 1, 1], docks: [], rails: [], origin: "center", source: "eigen", ...p, make };   // alles andere steht in der Datei
   if (make.kind === "gehaeuse") return { ...build(p, { kind: "kasten", size: [make.w, mm(make.he * HE + 2 * make.pad), make.d] }), make, box: caseBox(make.w, make.he * HE + 2 * make.pad, make.d, make.he, make.use), bay: { he: make.he, use: make.use, rear: make.rear, ...(make.free ? { free: true as const } : {}) } };
   const size: Vec3 = make.kind === "blende" ? [FRONT, Math.round(make.he * HE * 100) / 100, make.thick] : make.size;
   return {

@@ -34,7 +34,7 @@ Unter „Venue“ stehen die Räume, die am Projekt oder Unterprojekt eingetrage
 - Ändert sich der Raum dort, steht er mit „neuer Stand“ in der Liste. Ein Klick holt ihn, die Lage im Plan und alles Geplante bleiben.
 - Hat jemand den Raum inzwischen geändert, wird nichts gespeichert, und der neue Stand steht bereit.
 - Räume speichert Vision im Namen der Person. Dafür verbindet sie Vision einmal in StageCraft unter Einstellungen, Mein Konto, Verbundene Dienste.
-- 3D-Modelle dürfen höchstens 12 MB groß sein. Im Plan steht nur ein Verweis darauf (`src/core/location.ts`).
+- Aus Vision heraus dürfen 3D-Modelle höchstens 8 MB groß sein, an der Location in StageCraft 20 MB. Im Plan steht nur ein Verweis darauf (`src/core/location.ts`).
 
 ## Sets am Artikel
 Am Artikel eines Sets, Cases oder Racks steht der Bereich „Vision“ mit „Aufbau anlegen“ oder „In Vision öffnen“. „Vollbild“ gibt dort mehr Platz.

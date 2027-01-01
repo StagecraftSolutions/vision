@@ -27,9 +27,11 @@ import { movePlane } from "../core/twin.ts";
 import { tree as outline } from "../core/tree.ts";
 import { planePanel } from "./planes.ts";
 import { Tree } from "./tree.ts";
+import { DeckPlan } from "./deckplan.ts";
+import { isDeck } from "../core/decks.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { swap } from "../core/swap.ts";
-import { attach, clashes, mates, moved, type Mate, type Pose } from "../core/snap.ts";
+import { attach, clashes, connected, mates, moved, type Mate, type Pose } from "../core/snap.ts";
 import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
@@ -109,7 +111,7 @@ function berthed(part: Part): Item | null {
   const pose = placeAt(part, c, activeItems(plan), plan.parts, b.at); if (!pose) { say(`An ${b.name} ist kein Platz für „${part.name}“, es sitzt an der nächsten freien Stelle`); return null; }
   const item: Item = { id: newId(), part: part.id, ...pose }, s = slotOf(item, [...activeItems(plan), item], plan.parts); if (s) b.at = { side: b.at.side, u: s.u - 1, he: 1 }; return item;
 }
-function startWiring() { viewer.measure(null); sel = []; flatItem = ""; cabling.on = true; if (viewer.view === "hinten") show(); else setView("hinten"); }
+function startWiring() { planner.close(); viewer.measure(null); sel = []; flatItem = ""; cabling.on = true; if (viewer.view === "hinten") show(); else setView("hinten"); }
 
 // ---------- Rackblenden in 2D ----------
 /** Eigene Blenden öffnen in 2D. `flatItem` ist das Steckerfeld oder der Beschriftungsstreifen, der im Rack gerade in 2D offen ist */
@@ -141,11 +143,19 @@ function openArray(id: string): boolean { if (plan.level === "komponente") retur
 /** Patchliste statt der 3D-Ansicht, nur im Design */
 let patchOn = false;
 const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes: () => lib.modes, say, save: (name, text) => saveAs(name, text, "text/csv"), dialog: (t, ...kids) => frame(t, ...kids) });
-function openPatch() { viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
+function openPatch() { planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
+/** Bühnenplatten in 2D statt der 3D-Ansicht */
+const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; } });
+/** Öffnet den Bühnenplaner. Ein einzelnes Podest bringt alle mit, an denen es hängt */
+export function openDecks(ids?: string[]) {
+  if (plan.level === "komponente") return; viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = false; plane = "";
+  const on = ids?.filter((i) => isDeck(plan.parts[plan.items.find((x) => x.id === i)!.part])), act = activeItems(plan), list = on?.length === 1 ? [...connected(on[0], act.filter((i) => isDeck(plan.parts[i.part])), plan.parts)] : on; sel = []; planner.open(list); tabs(); show(); bar();
+}
+function closeDecks() { if (!planner.on) return; planner.close(); $("hint").textContent = ""; tabs(); show(); bar(); viewer.fit(); }
 /** Loch am Flugrahmen statt Millimeter, wo der Hersteller die Löcher zählt */
 const label = (a: Axis) => (a.step ? a.control?.joints[0].label : undefined), count = (a: Axis, v: number) => Math.round((v - a.min) / a.step!) + 1;
 const flatNow = () => (plan.level === "komponente" ? flatOn && partOf(plan).make?.kind === "blende" : !!flatItem);
-function openFace(id: string) { viewer.measure(null); sel = [id]; flatItem = id; tabs(); show(); bar(); }
+function openFace(id: string) { planner.close(); viewer.measure(null); sel = [id]; flatItem = id; tabs(); show(); bar(); }
 /** Beschriftungen des Steckerfelds, das unter diesem Streifen sitzt */
 function under(i: Item): (() => string[]) | null {
   const act = activeItems(plan), s = slotOf(i, act, plan.parts); if (!s) return null;
@@ -214,7 +224,7 @@ function settled(before: string) { if (plan.twins) settle(plan, (JSON.parse(befo
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { document.body.classList.remove("boot"); if (!behind) home.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; } inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; } inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); tabs(); viewer.start(); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -603,7 +613,7 @@ function menu(x: number, y: number) {
   // Nur was gerade geht, in Blöcken
   const blocks: (HTMLElement | false | "" | null | undefined)[][] = at ? [[entry("Umbenennen", "F2", rename), entry(at.hidden ? "Einblenden" : "Ausblenden", "", () => hidePlane(plane)), entry("Entfernen", "Entf", () => removePlane(plane))]]
     : !items.length ? [[entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), plan.items.some((i) => i.locked) && entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; })), (viewer.veiled.size > 0 || viewer.hidden.size > 0) && entry("Alles einblenden", "", () => { viewer.veiled.clear(); viewer.hidden.clear(); show(); })], [!!inGroup && entry(`„${groupName(plan, inGroup)}“ verlassen`, "Esc", leaveGroup), entry("Spiegelebene anlegen", "", () => newPlane())]]
-    : [[!!array && entry("Line-Array bearbeiten", "", () => openArray(array)), full && mine.includes(full) && entry("Gruppe öffnen", "", () => enterGroup(full)), !plan.level && only(items) && entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of))],
+    : [[!planner.on && items.some((i) => isDeck(plan.parts[i.part])) && entry("Im Bühnenplaner öffnen", "", () => openDecks(items.map((i) => i.id))), !!array && entry("Line-Array bearbeiten", "", () => openArray(array)), full && mine.includes(full) && entry("Gruppe öffnen", "", () => enterGroup(full)), !plan.level && only(items) && entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of))],
       [items.length > 1 && !full && entry("Gruppieren", "G", group), mine.length > 0 && entry("Gruppe auflösen", "Umschalt G", ungroup), full && mine.includes(full) && entry("Umbenennen", "F2", rename), !plan.level && !only(items) && items.length > 1 && entry("Als Baugruppe speichern", "", saveAssembly), entry(kinds === 1 ? "Alle dieser Art auswählen" : "Alle dieser Arten auswählen", "", sameKind)],
       [...(items.some((i) => i.twin) ? [] : [entry("Spiegelsymmetrisch", "", () => copyAs(true)), entry("Vervielfältigen", "", () => copyAs(false))]), !locked && !items.some((i) => i.locked) && entry("Von Punkt zu Punkt verschieben", "P", pointToPoint)],
       [entry("Ausblenden", "", () => { for (const i of items) viewer.veiled.add(i.id); sel = []; show(); }), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Kopieren", "D", duplicate), !locked && kinds === 1 && !mounted() && !only(items) && entry("Ersetzen", "E", exchange), !locked && entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove)]];
@@ -646,13 +656,14 @@ const RACK_VIEWS = [2, 4, 3, 0];
 function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
-    ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
+    ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn && !planner.on ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn && !planner.on, onclick: () => setView(v) }, n)),
+    ...(planner.on ? [h("button", { className: "on", "aria-pressed": true, onclick: () => planner.fit() }, "Bühnenplaner")] : []),
     ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Nummern, Modi und DMX-Adressen aller Lampen", onclick: openPatch }, "Patch")]));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); $("live").textContent = on ? "Live-Ansicht beenden" : "Live-Ansicht";
 }
 let before: View = "3d";
 function setView(v: View) {
-  flatOn = false; flatItem = ""; patchOn = false;
+  flatOn = false; flatItem = ""; patchOn = false; planner.close();
   if (v === "live" && viewer.view !== "live") {
     if (!Viewer.live(viewer)) { frame("Live-Ansicht", h("p", { className: "note" }, "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen. Nötig ist WebGL 2 mit Gleitkomma-Bildern.")); return; }
     before = viewer.view;
@@ -678,6 +689,7 @@ const RACK_AREAS = [["rack", "rack", "Rackteile"], ["audio", "audio", "Audio"], 
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() { const at = $("left").scrollTop; drawLeft(); if ($("left").scrollTop !== at) $("left").scrollTop = at; }
 function drawLeft() {
+  if (planner.on) { fill([h("button", { className: "main wide", onclick: closeDecks }, "Fertig, zurück zu 3D"), ...planner.left()], "left"); return; }
   newParts();   // die Leiste gilt in jeder Ansicht, der Hinweis links nur im Design
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
@@ -720,6 +732,7 @@ function partsList(): HTMLElement[] {
   return [h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
     h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name))),
     ...(updates() ?? []),
+    ...(plan.level === "baugruppe" && plan.kind === "buehne" ? [h("button", { className: "wide", id: "decks-plan", onclick: () => openDecks() }, "Bühnenplaner (2D)")] : []),
     h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Spiegelebene anlegen, an der sich Teile spiegeln lassen", onclick: () => newPlane() }, "+ Ebene")),
     ...(inGroup ? [h("div", { className: "group-open" }, h("span", {}, `In „${groupName(plan, inGroup)}“`), h("button", { id: "group-leave", title: "Escape", onclick: leaveGroup }, "Verlassen"))] : []),
     ...(plan.items.length ? [parts.element] : [h("p", { className: "muted" }, plan.level && plan.kind === "rack" ? "Noch nichts. Fang mit einem Gehäuse an." : "Noch nichts. Fang mit Podesten oder Traversen an.")]),
@@ -790,6 +803,7 @@ function right() {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     const fixed = items.some((i) => i.locked), full = exactly(plan, items), together = !!full && groupsOf(items).includes(full);
     out.push(h("h2", {}, one && !together ? p!.name : together ? `${groupName(plan, full!)}, ${items.length} ${one ? "Teil" : "Teile"}` : `${items.length} Teile ausgewählt`));
+    if (!planner.on && items.some((i) => isDeck(plan.parts[i.part]))) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "decks-open", title: "Podeste von oben in 2D setzen, schieben und belegen", onclick: () => openDecks(items.map((i) => i.id)) }, "Im Bühnenplaner öffnen")));
     if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (one && faced(p!)) {
       if (flatItem) out.unshift(h("div", { className: "row" }, h("button", { className: "main", id: "flat-back", onclick: () => { flatItem = ""; show(); } }, "Zurück zum Rack")), ...picked(flat));
@@ -857,12 +871,13 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
-  mirror.update(); dmx.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); document.body.classList.toggle("sheet", patchOn); left(); right();
+  mirror.update(); dmx.update(); const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right();
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
 let displayOpen = false;
 function bar() {
+  if (planner.on) { $("bar").replaceChildren(...planner.bar().filter((c): c is Node => c instanceof Node)); return; }
   if (patchOn) { $("bar").replaceChildren(...patch.bar(), dmxButton()); return; }
   if (flatNow() && flat.sheet) { $("bar").replaceChildren(...flatBar(flat).filter((c): c is Node => c instanceof Node)); return; }
   if (viewer.view === "live") { $("bar").replaceChildren(...[...fireBar(ctx), ...lookBar(ctx, (t) => { $("hint").textContent = t; }), dmxButton()].filter((c): c is Node => c instanceof Node)); return; }
@@ -980,7 +995,7 @@ async function begin(key: string): Promise<void> {
   if (key === "rackblende") { await shelfOn.panel(); return; }
   await libReady;
   if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(); }
-  else if (key === "buehne") group("buehne", "Neue Bühne", "buehne");
+  else if (key === "buehne") { openSolo({ ...emptyPlan("Neue Bühne"), level: "baugruppe", kind: "buehne" }, true); openDecks(); }
   else if (key === "traversen") group("traversen", "Neues Traversenkonstrukt", "rigging/traversen");
   else if (key === "line-array") await openSample("line-array-6");
 }
@@ -1044,6 +1059,7 @@ addEventListener("keydown", (e) => {
   const typing = (e.target as HTMLElement).matches?.("input:not([type=checkbox],[type=range]),select,textarea");
   if (flatNow() && !typing && flat.key(e)) { e.preventDefault(); return; }
   if (e.key === "Escape" && flatItem && !typing) { e.preventDefault(); flatItem = ""; show(); return; }
+  if (e.key === "Escape" && planner.on) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); planner.key(e); bar(); return; }
   if (e.key === "Escape" && viewer.view !== "live") {   // geht immer, auch aus einem Feld heraus
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.();
     if (cabling.on) { if (!cabling.clear()) cabling.on = false; $("hint").textContent = ""; show(); return; }
@@ -1062,6 +1078,9 @@ addEventListener("keydown", (e) => {
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
   if (viewer.view === "live" && fireKey(ctx, e)) { e.preventDefault(); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
+  if (planner.on && !(mod || e.altKey) && planner.key(e)) { e.preventDefault(); bar(); return; }
+  if (planner.on && (k === "delete" || k === "backspace")) { e.preventDefault(); planner.remove(); bar(); return; }
+  if (planner.on && !VIEWS[+k - 1] && !["g", "s", "l"].includes(k)) return;
   if ((flatNow() || patchOn) && !VIEWS[+k - 1] && k !== "l") return;
   const v = VIEWS[+k - 1], top = viewer.view === "oben" || viewer.view === "3d", side = viewer.view === "seite", from = viewer.view === "hinten" ? -1 : 1;
   const go: Record<string, Vec3> = { arrowleft: side ? [0, 0, s] : [-s * from, 0, 0], arrowright: side ? [0, 0, -s] : [s * from, 0, 0], arrowup: top ? [0, 0, -s] : [0, s, 0], arrowdown: top ? [0, 0, s] : [0, -s, 0], pageup: [0, s, 0], pagedown: [0, -s, 0] };

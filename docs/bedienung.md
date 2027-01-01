@@ -43,6 +43,17 @@
   und Rohren ein, sonst zählt die Stelle auf der Oberfläche oder dem Boden.
 - Die Maße bleiben beim Wechsel der Ansicht stehen, bis „Fertig“ oder Escape. Sie werden nicht im Plan gespeichert.
 
+## Bühnenplaner
+
+Podeste auswählen und rechts oder per Rechtsklick „Im Bühnenplaner öffnen“. Die Draufsicht füllt dann die ganze Zeichenfläche, vorn ist unten. Ein einzelnes Podest bringt alle mit, an denen es hängt. Die übrigen Teile des Plans bleiben blass sichtbar.
+
+- **Setzen** (Taste N): Ein Klick setzt ein Podest, es rastet an den Nachbarn ein. Aufziehen belegt eine Fläche.
+- **Auswählen:** Ziehen verschiebt, Umschalt wählt dazu, R dreht um 90°, Entf löscht.
+- **Ganze Fläche:** Breite und Tiefe eingeben, Vision belegt sie mit dem gewählten Podest und am Rand mit kleineren aus demselben System. Geht das Maß nicht auf, gilt das nächste mögliche. Die bisherigen Podeste dieser Ansicht werden ersetzt.
+- Podeste, die ineinander liegen, sind rot umrandet. Gelbe Punkte sind die Füße.
+
+Neue Podeste kommen in dieselbe Gruppe. Schräg stehende lassen sich nur in 3D bearbeiten. „Fertig“ oder Escape führt zurück. Rechnung: `src/core/decks.ts`, Ansicht: `src/app/deckplan.ts`.
+
 ## Ersetzen
 - „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).
 

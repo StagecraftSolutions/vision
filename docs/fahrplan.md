@@ -33,6 +33,7 @@ Beides braucht noch die Schnittstelle in StageCraft.
 | Erledigt: Auswahl, Escape, Gruppen, Sperren, alle Achsen, von Punkt zu Punkt ([bedienung.md](bedienung.md)) | #37 bis #41 |
 | Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
 | Erledigt: Spiegeln und Vervielfältigen, Exemplare gemeinsam oder einzeln bearbeiten ([bausteine.md](bausteine.md)) | |
+| Erledigt: Messen, Gruppen und Baum, Spiegelebenen, Bühnenplaner von oben ([bedienung.md](bedienung.md)) | |
 | Erledigt: fest verbinden, Drehkreis, Ausfahren, L208 mit Winkel und Flugpunkt ([verbindungen.md](verbindungen.md)) | #42, #48, #49, #50 |
 | Traglasten: Gewichte aufsummieren, Überlast im Plan und am Regler zeigen, fehlende Angaben melden ([lasten.md](lasten.md)), erster Stand da | #52 |
 | Kraftverteilung: zwei Punkte, schräge Stränge und das Array an zwei Motoren gerechnet, später drei und mehr Punkte | #53, #43 |

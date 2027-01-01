@@ -1,5 +1,5 @@
 // Zeichenfläche: 3D und drei orthografische Ansichten, Auswählen und Ziehen.
-import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type Camera, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SpotLight, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, type Camera, type ColorRepresentation, Color, DoubleSide, CurvePath, CylinderGeometry, DirectionalLight, EdgesGeometry, Group, GridHelper, HemisphereLight, LineBasicMaterial, LineCurve3, LineSegments, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, type Object3D, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, QuadraticBezierCurve3, Quaternion, type Ray, Raycaster, Scene, SphereGeometry, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
@@ -304,11 +304,11 @@ export class Viewer {
       const d = DIR[n.side], look = new Vector3(...d.look), { x0, x1, y0, y1 } = n.frame, W = (x1 - x0) / 2, H = (y1 - y0) / 2, u = (x0 + x1) / 2, v = (y0 + y1) / 2, o = new OrthographicCamera(-W, W, H, -H, 10, FAR * 2); o.up.set(...d.up);
       const mid = n.side === "oben" ? new Vector3(u, c.y, -v) : n.side === "seite" ? new Vector3(c.x, v, -u) : n.side === "hinten" ? new Vector3(-u, v, c.z) : new Vector3(u, v, c.z); o.position.copy(mid).addScaledVector(look, -FAR); o.lookAt(mid); cam = o;
     }
-    // Scheinwerferlicht färbt sonst Geländer und Podeste im gedruckten Plan. Nur gedimmt, denn andere Lichtzahlen übersetzen alle Shader neu
-    const beams: [SpotLight, number][] = []; this.scene.traverse((o) => { if (o instanceof SpotLight) { beams.push([o, o.intensity]); o.intensity = 0; } });
+    // Lichtkegel färben sonst Geländer und Podeste im gedruckten Plan
+    for (const o of this.objs.values()) if (o.userData.part.beam) o.traverse((m) => { if (m.name === "beam") { was.set(m, m.visible); m.visible = false; } });
     for (const g of off) { was.set(g, g.visible); g.visible = false; } for (const [id, o] of this.objs) { was.set(o, o.visible); o.visible = on.has(id); }
     try { this.scene.background = new Color(0xffffff); this.renderer.setPixelRatio(1); this.renderer.setSize(w, high, false); this.renderer.render(this.scene, cam); return { data: this.renderer.domElement.toDataURL("image/jpeg", 0.88), w, h: high }; }
-    finally { this.scene.background = back; for (const [o, v] of was) o.visible = v; for (const [l, v] of beams) l.intensity = v; this.renderer.setPixelRatio(ratio); this.resize(); }
+    finally { this.scene.background = back; for (const [o, v] of was) o.visible = v; this.renderer.setPixelRatio(ratio); this.resize(); }
   }
   /** Flächen des Raummodells entlang einer Linie ab `from`, für den Boden im Publikum */
   slice(from: Vector3, ahead: Vector3, us: number[]): { u: number; ys: number[] }[] | null {

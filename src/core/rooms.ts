@@ -1,6 +1,7 @@
 // Räume in der Venue: `Plan.room` ist die Gesamtfläche, `Plan.rooms` sind die Räume darin. Was wo steht, ergibt sich aus der Lage.
 import { Box3, Vector3 } from "three";
 import { bounds } from "./build.ts";
+import { chain } from "./groups.ts";
 import { cargo } from "./rack.ts";
 import { activeItems, newId, type Item, type Plan, type Vec3 } from "./plan.ts";
 
@@ -15,7 +16,7 @@ export const boxOf = (r: Room) => new Box3(new Vector3(r.pos[0] - r.width / 2, r
 /** Raum je Objekt. Baugruppen, Gruppen und der Inhalt von Racks bleiben zusammen, es zählt die Mitte des Ganzen. Bei Überschneidung gilt der kleinere Raum */
 export function placed(plan: Plan, items: Item[] = activeItems(plan)): Map<string, string> {
   const out = new Map<string, string>(), rooms = [...(plan.rooms ?? [])].sort((a, b) => a.width * a.depth * a.height - b.width * b.depth * b.height).map((r) => ({ id: r.id, box: boxOf(r) }));
-  const sets = new Map<string, Item[]>(); for (const i of items) { const k = i.group ? `g${i.group}` : i.asm ? `a${i.asm.id}` : i.id; const s = sets.get(k); if (s) s.push(i); else sets.set(k, [i]); }
+  const sets = new Map<string, Item[]>(); for (const i of items) { const k = i.group ? `g${chain(plan.groups, i.group).at(-1)}` : i.asm ? `a${i.asm.id}` : i.id; const s = sets.get(k); if (s) s.push(i); else sets.set(k, [i]); }
   const inside = new Set<string>();
   for (const set of sets.values()) if (set.length === 1 && plan.parts[set[0].part].bay) for (const c of cargo([set[0].id], items, plan.parts)) { if (!c.group && !c.asm) { set.push(c); inside.add(c.id); } }
   for (const set of sets.values()) {

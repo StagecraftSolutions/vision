@@ -4,6 +4,7 @@
 import { validCounts, type Counts } from "./deckparts.ts";
 import { validEmitter, validShot, type Emitter, type Shot } from "./effects.ts";
 import type { Imported } from "./rackfile.ts";
+import { validGroups, validPlanes, type Groups, type MirrorPlane } from "./groups.ts";
 import { validRooms, type Room } from "./rooms.ts";
 import { validFace, type Face } from "./panel.ts";
 import { validBuy, validExtras, type Extra, type Own } from "./order.ts";
@@ -185,7 +186,7 @@ export interface Item {
   asm?: { id: string; of: string; src: string };
   /** Gehört zu einer Variante und zählt nur, wenn sie gewählt ist */
   option?: { choice: string; value: number };
-  /** Teile mit derselben Kennung bilden eine Gruppe, nur in diesem Plan */
+  /** Innerste Gruppe, zu der das Teil gehört, nur in diesem Plan (`Plan.groups`, src/core/groups.ts) */
   group?: string;
   /** Exemplar einer Vervielfältigung (`Plan.twins`): Nummer und Kennung des Vorbilds */
   twin?: { of: string; n: number; src: string };
@@ -195,8 +196,8 @@ export interface Item {
 /** Umschaltbare Varianten, zum Beispiel zwei Beschallungen */
 export interface Choice { id: string; name: string; options: string[]; active: number }
 
-/** Vervielfältigung: gespiegelt an der Ebene durch `at` mit der Richtung `by`, oder eine Reihe mit dem Abstand `by` */
-export interface Twin { mirror: boolean; at: Vec3; by: Vec3 }
+/** Vervielfältigung: gespiegelt an der Ebene durch `at` mit der Richtung `by`, oder eine Reihe mit dem Abstand `by`. `plane`: gemeinsame Ebene, `at` und `by` folgen ihr */
+export interface Twin { mirror: boolean; at: Vec3; by: Vec3; plane?: string }
 export interface Plan {
   format: "stagecraft-vision";
   version: 1;
@@ -217,6 +218,10 @@ export interface Plan {
   parts: Record<string, Part>;
   choices?: Choice[];
   twins?: Record<string, Twin>;
+  /** Spiegelebenen, auch ohne dass schon etwas daran gespiegelt ist */
+  planes?: Record<string, MirrorPlane>;
+  /** Namen und Verschachtelung der Gruppen */
+  groups?: Groups;
   /** Nebel, Umgebungslicht und Belichtung der Live-Ansicht */
   look?: Look;
   /** Eigene Preise, Artikelnummern und Bezugsquellen je Artikel (src/core/order.ts) */
@@ -291,6 +296,8 @@ export function readPlan(text: string): Plan {
   for (const t of Object.values(p.twins ?? {})) if (typeof t?.mirror !== "boolean" || !isVec(t.at, 3) || !isVec(t.by, 3) || !t.by.some((x) => x)) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.twin !== undefined && !(Object.hasOwn(p.twins ?? {}, i.twin.of) && Number.isInteger(i.twin.n) && typeof i.twin.src === "string"))) throw new Error("Der Plan enthält eine unlesbare Vervielfältigung.");
   if (p.items.some((i) => i.links !== undefined && !(Array.isArray(i.links) && i.links.every((l) => [l?.own, l?.to, l?.at].every((x) => typeof x === "string"))))) throw new Error("Der Plan enthält unlesbare Verbindungen.");
+  if (p.planes !== undefined && !validPlanes(p.planes)) throw new Error("Der Plan enthält eine unlesbare Spiegelebene.");
+  if (p.groups !== undefined && !validGroups(p.groups)) throw new Error("Der Plan enthält unlesbare Gruppen.");
   if (p.choices && !(Array.isArray(p.choices) && p.choices.every((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.options) && c.options.every((o) => typeof o === "string") && Number.isInteger(c.active)))) throw new Error("Der Plan enthält unlesbare Varianten.");
   if (p.imported !== undefined && ![p.imported?.app, p.imported?.id, p.imported?.updated, p.imported?.at].every((x) => typeof x === "string")) throw new Error("Der Plan enthält eine unlesbare Herkunft.");
   if (p.listen !== undefined && !([p.listen?.from, p.listen?.to, p.listen?.ear].every((x) => Number.isFinite(x) && x >= 0) && p.listen.to > p.listen.from)) throw new Error("Der Plan enthält eine unlesbare Publikumsfläche.");

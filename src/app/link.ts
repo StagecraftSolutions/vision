@@ -3,7 +3,7 @@ import type { Layer, Plan, Vec3 } from "../core/plan.ts";
 import type { Driven } from "../core/dmx.ts";
 import { h } from "./dom.ts";
 
-export type ToMirror = { to: "bild"; plan: Plan; sel: string[]; hidden: Layer[]; inside: { room: string; ids: Set<string> } | null; files?: Record<string, string> } | { to: "bild"; bye: true } | { to: "bild"; dmx: Map<string, Driven> | null };
+export type ToMirror = { to: "bild"; plan: Plan; sel: string[]; hidden: Layer[]; veiled?: string[]; inside: { room: string; ids: Set<string> } | null; files?: Record<string, string> } | { to: "bild"; bye: true } | { to: "bild"; dmx: Map<string, Driven> | null };
 export type ToEditor = { to: "editor"; hello: true } | { to: "editor"; sel: string[] } | { to: "editor"; aim: Map<string, Vec3>; done: boolean };
 type State = Omit<Extract<ToMirror, { plan: Plan }>, "to" | "files">;
 export interface MirrorHost { state(): State; files(): Record<string, string>; select(ids: string[]): void; aim(points: Map<string, Vec3>, done: boolean): void; changed(): void }

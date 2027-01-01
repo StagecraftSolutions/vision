@@ -3,6 +3,7 @@
 // Im Design bleiben ihre Teile einzelne Objekte. Materialliste, Einrasten und Licht müssen dafür nichts Neues können.
 import { Box3, Quaternion, Vector3 } from "three";
 import { emptyPlan, extent, newId, type Item, type Kind, type Part, type Plan, type Vec3 } from "./plan.ts";
+import { outer, regroup, tidy, type Scope } from "./groups.ts";
 import { setPatch } from "./patch.ts";
 import { moved } from "./snap.ts";
 
@@ -10,11 +11,11 @@ const v = (a: Vec3) => new Vector3(...a), ZERO = () => new Vector3();
 type Parts = Record<string, Part>;
 
 /** Was gemeinsam ausgewählt, bewegt und kopiert wird: Gruppen und gesetzte Baugruppen */
-const ties = (i: Item) => [...(i.group ? [`g${i.group}`] : []), ...(i.asm ? [`a${i.asm.id}`] : [])];
+const ties = (i: Item, scope: Scope) => [...(outer(i, scope) ? [`g${outer(i, scope)}`] : []), ...(i.asm ? [`a${i.asm.id}`] : [])];
 /** Erweitert eine Auswahl auf alles, was zusammengehört. Eine Gruppe kann Baugruppen enthalten */
-export function whole(ids: Iterable<string>, items: Item[]): string[] {
-  const on = new Set(ids), all = new Set<string>();
-  for (let n = -1; n !== all.size;) { n = all.size; for (const i of items) if (on.has(i.id) || ties(i).some((t) => all.has(t))) { on.add(i.id); for (const t of ties(i)) all.add(t); } }
+export function whole(ids: Iterable<string>, items: Item[], scope: Scope = {}): string[] {
+  const on = new Set(ids), all = new Set<string>(), tied = new Map(items.map((i) => [i, ties(i, scope)]));
+  for (let n = -1; n !== all.size;) { n = all.size; for (const i of items) if (on.has(i.id) || tied.get(i)!.some((t) => all.has(t))) { on.add(i.id); for (const t of tied.get(i)!) all.add(t); } }
   return [...on];
 }
 /** Die eine Baugruppe, zu der alle Teile gehören, sonst null */
@@ -44,6 +45,7 @@ function relink(items: Item[], to: Map<string, string>): void {
 }
 /** Räumt auf, was kein Objekt mehr braucht */
 export function prune(plan: Plan): void {
+  tidy(plan);
   if (plan.items.some((i) => i.links || i.wires)) relink(plan.items, new Map(plan.items.map((i) => [i.id, i.id])));
   plan.parts = pick(plan.parts, [...plan.items, ...Object.values(pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []))).flatMap((a) => a.items)].map((i) => i.part));
   const asm = pick(plan.assemblies, plan.items.flatMap((i) => i.asm?.of ?? []));
@@ -129,12 +131,12 @@ export function restore(plan: Plan, of: string): Plan {
   const a = plan.assemblies![of];
   return slim({ ...emptyPlan(a.name), id: of, updated: a.updated, level: "baugruppe", kind: a.kind, items: structuredClone(a.items), parts: structuredClone(pick(plan.parts, a.items.map((i) => i.part))), files: plan.files, ...(plan.buy ? { buy: structuredClone(plan.buy) } : {}) });
 }
-/** Kopien in neuen Gruppen und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
-export function copies(items: Item[], by: Vec3): Item[] {
-  const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
+/** Kopien in neuen Gruppen (mit `plan` auch ihre Namen) und als eigene Exemplare ihrer Baugruppen, nicht gesperrt */
+export function copies(items: Item[], by: Vec3, plan?: Plan): Item[] {
+  const ids = new Map<string, string>(), fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!, to = plan ? regroup(plan, items, fresh, (n) => `${n} Kopie`) : (id?: string) => id && fresh(id);
   const out = items.map((i) => {
     const c: Item = { ...structuredClone(i), id: newId(), pos: i.pos.map((x, k) => x + by[k]) as Vec3 };
-    delete c.locked; delete c.twin; if (c.patch) setPatch(c, { no: undefined, u: undefined, a: undefined }); if (c.group) c.group = fresh(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
+    delete c.locked; delete c.twin; if (c.patch) setPatch(c, { no: undefined, u: undefined, a: undefined }); if (c.group) c.group = to(c.group); if (c.asm) c.asm.id = fresh(c.asm.id);
     return c;
   });
   relink(out, new Map(items.map((i, k) => [i.id, out[k].id]))); return out;

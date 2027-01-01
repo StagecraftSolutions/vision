@@ -117,7 +117,7 @@ und zurückschreibt.
 - Dazwischen gibt es bewussten Import und Export, keinen laufenden Sync. StageCraft greift nicht auf den Ordner zu.
 
 ## Spiegeln und Vervielfältigen (`src/core/twin.ts`)
-- **Spiegeln** legt ein zweites Exemplar spiegelbildlich an, die Ebene ist zuerst die Raummitte. **Vervielfältigen** legt eine Reihe mit Abstand und Anzahl an.
+- **Spiegelsymmetrisch** legt ein zweites Exemplar an einer Spiegelebene an ([bedienung.md](bedienung.md)). **Vervielfältigen** legt eine Reihe mit Abstand und Anzahl an.
 - Alle Exemplare werden gemeinsam bearbeitet: verschieben, verstellen, ansetzen, löschen, Farbe. Welches man anfasst, ist egal.
 - **Einzeln bearbeiten** löst ein Exemplar heraus, **Verbund lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
 - Bewegt man alle zusammen, wandern Spiegelebene und Reihe mit. Ein Teil gehört höchstens zu einem Verbund.

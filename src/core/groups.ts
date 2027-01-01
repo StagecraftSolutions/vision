@@ -1,0 +1,74 @@
+// Gruppen, auch ineinander, und Spiegelebenen. Ein Teil nennt nur seine innerste Gruppe, `Plan.groups` kennt Namen und die Gruppe darüber.
+// Beschreibung: docs/bedienung.md
+import { newId, type Item, type Plan, type Vec3 } from "./plan.ts";
+
+export interface Group { name?: string; /** liegt in dieser Gruppe */ in?: string }
+/** Unbegrenzte Fläche durch `at` mit der Richtung `by`. Mehrere Gruppen können daran gespiegelt sein */
+export interface MirrorPlane { name: string; at: Vec3; by: Vec3; hidden?: true }
+export type Groups = Record<string, Group>;
+/** `focus`: geöffnete Gruppe, darin lassen sich die Teile einzeln wählen */
+export interface Scope { groups?: Groups; focus?: string }
+
+/** Gruppen eines Teils von innen nach außen */
+export function chain(groups: Groups | undefined, id: string | undefined): string[] { const out: string[] = []; for (let g = id; g && !out.includes(g); g = groups?.[g]?.in) out.push(g); return out; }
+/** Was ein Klick als Ganzes wählt: die äußerste Gruppe, in einer geöffneten die nächste darunter */
+export function outer(i: Item, scope: Scope = {}): string | undefined { const c = chain(scope.groups, i.group), k = scope.focus ? c.indexOf(scope.focus) : -1; return (k < 0 ? c : c.slice(0, k)).at(-1); }
+export const membersOf = (plan: Plan, id: string, items = plan.items) => items.filter((i) => chain(plan.groups, i.group).includes(id));
+/** Engste Gruppe, in der alle liegen */
+export function common(plan: Plan, items: Item[]): string | undefined { const [first, ...rest] = items.map((i) => chain(plan.groups, i.group)); return first?.find((g) => rest.every((c) => c.includes(g))); }
+/** Die Gruppe, die genau aus diesen Teilen besteht */
+export function exactly(plan: Plan, items: Item[]): string | undefined {
+  const c = chain(plan.groups, common(plan, items)); return c.filter((g) => membersOf(plan, g).length === items.length).at(-1);
+}
+const free = (names: (string | undefined)[], word: string) => { let n = 1; while (names.includes(`${word} ${n}`)) n++; return `${word} ${n}`; };
+export const groupName = (plan: Plan, id: string) => plan.groups?.[id]?.name ?? "Gruppe";
+
+/** Fasst Teile zusammen. Ganz enthaltene Gruppen bleiben als Gruppen darin bestehen */
+export function makeGroup(plan: Plan, ids: Iterable<string>, name?: string): string {
+  const on = new Set(ids), items = plan.items.filter((i) => on.has(i.id)), known = exactly(plan, items); if (known) return known;
+  const up = common(plan, items), id = newId(), all = (plan.groups ??= {}); all[id] = { name: name ?? free(Object.values(all).map((g) => g.name), "Gruppe"), ...(up ? { in: up } : {}) };
+  for (const i of items) {
+    const c = chain(plan.groups, i.group), sub = (up ? c.slice(0, c.indexOf(up)) : c).filter((g) => g !== id && membersOf(plan, g).every((x) => on.has(x.id))).at(-1);
+    if (c.includes(id)) continue; if (sub) (all[sub] ??= {}).in = id; else i.group = id;
+  }
+  return id;
+}
+/** Löst eine Gruppe auf. Ihr Inhalt rückt eine Stufe nach oben */
+export function dissolve(plan: Plan, id: string): void {
+  const up = plan.groups?.[id]?.in; for (const i of plan.items) if (i.group === id) { if (up) i.group = up; else delete i.group; }
+  for (const g of Object.values(plan.groups ?? {})) if (g.in === id) { if (up) g.in = up; else delete g.in; }
+  if (plan.groups) { delete plan.groups[id]; if (!Object.keys(plan.groups).length) delete plan.groups; }
+}
+/** Gruppen ohne Inhalt fallen weg */
+export function tidy(plan: Plan): void {
+  if (!plan.groups) return; const used = new Set(plan.items.flatMap((i) => chain(plan.groups, i.group)));
+  for (const id of Object.keys(plan.groups)) if (!used.has(id)) delete plan.groups[id];
+  if (!Object.keys(plan.groups).length) delete plan.groups;
+}
+/** Übersetzt Gruppen für Kopien: Ganz kopierte bekommen eine neue Kennung, sonst bleibt die Kopie in derselben Gruppe */
+export function regroup(plan: Plan, items: Item[], fresh: (id: string) => string, name = (n: string) => n, stays = (id: string) => { const on = new Set(items.map((i) => i.id)); return !membersOf(plan, id).every((i) => on.has(i.id)); }): (id: string | undefined) => string | undefined {
+  const to = new Map<string, string>(), own = new Set(items.flatMap((i) => chain(plan.groups, i.group)));
+  for (const id of own) to.set(id, stays(id) ? id : fresh(id));
+  for (const id of own) { const now = to.get(id)!; if (now === id) continue; const g = plan.groups?.[id], up = g?.in && to.get(g.in), have = plan.groups?.[now]; if (g || have) { const title = have?.name ?? (g?.name && name(g.name)); (plan.groups ??= {})[now] = { ...(title ? { name: title } : {}), ...(up ? { in: up } : {}) }; } }
+  return (id) => id && (to.get(id) ?? id);
+}
+
+// ---------- Spiegelebenen ----------
+export const validGroups = (g: unknown) => !!g && typeof g === "object" && Object.values(g as Groups).every((x) => !!x && typeof x === "object" && [x.name, x.in].every((s) => s === undefined || typeof s === "string"));
+const vec = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
+export const validPlanes = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, MirrorPlane>).every((x) => typeof x?.name === "string" && vec(x.at) && vec(x.by) && x.by.some((k) => k));
+export function addPlane(plan: Plan, at: Vec3, by: Vec3): string {
+  const id = newId(), all = (plan.planes ??= {}); all[id] = { name: free(Object.values(all).map((p) => p.name), "Spiegelebene"), at: [...at], by: [...by] }; return id;
+}
+/** Vervielfältigungen, die an dieser Ebene gespiegelt sind */
+export const mirroredAt = (plan: Plan, id: string) => Object.entries(plan.twins ?? {}).filter(([, t]) => t.plane === id).map(([of]) => of);
+/** Entfernt eine Ebene. Was daran gespiegelt ist, bleibt stehen und ist danach für sich */
+export function dropPlane(plan: Plan, id: string): void {
+  for (const of of mirroredAt(plan, id)) { for (const i of plan.items) if (i.twin?.of === of) delete i.twin; delete plan.twins![of]; }
+  if (plan.twins && !Object.keys(plan.twins).length) delete plan.twins; if (plan.planes) { delete plan.planes[id]; if (!Object.keys(plan.planes).length) delete plan.planes; }
+}
+export const samePlane = (a: { at: Vec3; by: Vec3 }, b: { at: Vec3; by: Vec3 }) => { const la = Math.hypot(...a.by), lb = Math.hypot(...b.by), dot = a.by.reduce((s, x, k) => s + x * b.by[k], 0) / la / lb; return Math.abs(Math.abs(dot) - 1) < 1e-7 && Math.abs(a.by.reduce((s, x, k) => s + (x / la) * (a.at[k] - b.at[k]), 0)) < 0.05; };
+/** Pläne aus früheren Fassungen: Jede Spiegelung bekommt eine Ebene, gleiche teilen sich eine */
+export function ensurePlanes(plan: Plan): void {
+  for (const t of Object.values(plan.twins ?? {})) if (t.mirror && !(t.plane && plan.planes?.[t.plane])) t.plane = Object.entries(plan.planes ?? {}).find(([, p]) => samePlane(p, t))?.[0] ?? addPlane(plan, t.at, t.by);
+}

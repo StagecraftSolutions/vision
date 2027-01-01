@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { service } from "./server.mjs";
+import { service, verifySession } from "./server.mjs";
 
 export const SECRET = "ab".repeat(24);
 export const TOKEN = "sc_probe_0123456789abcdef";
@@ -76,14 +76,15 @@ export function fake() {
     const key = `${req.method} ${req.url.replace(/^\/api\/v1/, "").replace(/\?.*$/, "")}`;
     db.calls.push(key);
     const ok = req.headers.authorization === `Bearer ${TOKEN}`;
-    const [status, body] = !ok ? [401, { error: "unauthorized" }] : Object.hasOwn(routes, key) ? routes[key](parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : {}) : [404, { error: "not_found" }];
+    const person = key === "GET /plugin-api" || (!db.expired && verifySession(SECRET, req.headers["x-stagecraft-session"]));
+    const [status, body] = !ok ? [401, { error: "unauthorized" }] : !person ? [401, { error: "plugin_session_invalid" }] : Object.hasOwn(routes, key) ? routes[key](parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : {}) : [404, { error: "not_found" }];
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   });
   return { db, server };
 }
 export function session(claims = {}, secret = SECRET) {
-  const body = Buffer.from(JSON.stringify({ plugin: "vision", org: "o1", user: "u1", permissions: ["project.read", "project.write"], exp: Date.now() / 1000 + 300, ...claims })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ plugin: "vision", org: "o1", user: "u1", permissions: ["project.read", "project.write", "catalog.read"], exp: Date.now() / 1000 + 300, ...claims })).toString("base64url");
   return `${body}.${createHmac("sha256", secret).update(body).digest("hex")}`;
 }
 

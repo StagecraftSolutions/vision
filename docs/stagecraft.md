@@ -36,11 +36,11 @@ Gebraucht wird `placed - over + aside`. So lassen sich Änderungen auf beiden Se
 
 ## Sicherheit
 Der API-Token bleibt auf dem Server des Plugins. Die Seite weist sich mit der Sitzung aus StageCraft aus, und es gelten deren Rechte: lesen mit
-`project.read`, ändern mit `project.write`, trotz Engpass mit `project.confirm_with_shortage`. `*` und `project.*` schließen diese ein. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
+`project.read`, ändern mit `project.write`, trotz Engpass mit `project.confirm_with_shortage`. `*` und `project.*` schließen diese ein. Das Plugin
+schickt die Sitzung bei jeder Anfrage als `X-Stagecraft-Session` mit, damit auch StageCraft nur zulässt, was Plugin und Person beide dürfen. An den Browser gehen nur Namen, Mengen, Maße und freier Bestand, keine Preise und keine Kundendaten.
 
 ## Offen
 - Sets am Artikel bearbeiten (#47) und der Raum der Location (#22): dafür fehlen Aufrufe in StageCraft.
-- Einzeln verbotene Rechte stehen nicht in der Sitzung aus StageCraft. Vision wertet `denied` schon aus, sobald StageCraft es mitschickt.
+- StageCraft wertet den Kopf mit der Sitzung noch nicht aus. Bis dahin gelten einzeln verbotene Rechte in Vision nicht, und gespeichert hat „Plugin: Vision“.
 - Fällt eine Position ganz weg, zeigt nur StageCraft den offenen Preis, in `vision-material` fehlt sie.
-- Wer zuletzt gespeichert hat, heißt in StageCraft „Plugin: Vision“, nicht wie die Person. Vision schreibt dann „Jemand“.
 - Pläne über 2 MB, meist durch eigene 3D-Dateien, nimmt StageCraft nicht an.

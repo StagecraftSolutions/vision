@@ -89,6 +89,12 @@ test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Pr
   assert.deepEqual([plan.data, plan.syncMode], [{ a: 1 }, "auto"]);
   assert.equal((await call("save", { baseRev: 1, data: "x".repeat(2_200_000) }))[0], 413);
 
+  // Läuft die Sitzung unterwegs ab, holt sich die Seite eine neue
+  p.db.expired = true;
+  const [gone, reason] = await call("plan");
+  assert.deepEqual([gone, reason.code], [401, "session"]);
+  p.db.expired = false;
+  assert.deepEqual((await call("material", {}, { permissions: ["project.read"] }))[1].known, []); // ohne Einblick in den Katalog
   const [, { material, known }] = await call("material");
   assert.equal(material.lines.length, 4);
   assert.deepEqual(Object.keys(known[0]), ["id", "name", "libraryId"]); // keine Preise an den Browser

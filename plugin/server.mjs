@@ -96,20 +96,24 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
     return data;
   }
 
-  /** Aufruf der StageCraft-API mit dem Token des Plugins */
-  async function api(method, path, body) {
+  /**
+   * Aufruf der StageCraft-API mit dem Token des Plugins und der Sitzung der Person. Mit dem zweiten Kopf lässt
+   * StageCraft nur zu, was beide dürfen, und merkt sich die Person statt des Plugins.
+   */
+  async function request(session, method, path, body) {
     let res;
     try {
-      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
+      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, "x-stagecraft-session": session, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
     } catch {
       throw new Refused(502, { error: "StageCraft ist nicht erreichbar." });
     }
     const data = await res.json().catch(() => null);
     if (res.ok) return data;
     const code = typeof data?.error === "string" ? data.error : "";
+    if (res.status === 401 && code === "plugin_session_invalid") throw new Refused(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
     const text = {
       401: "StageCraft lehnt den API-Token ab. Die Verwaltung muss ihn unter /einrichten neu eintragen.",
-      403: code === "module_disabled" ? "Das Modul „Vision“ ist in StageCraft abgeschaltet." : "Dem Plugin fehlt in StageCraft ein Recht. Bitte unter Einstellungen, Plugins „Aktualisieren“.",
+      403: code === "module_disabled" ? "Das Modul „Vision“ ist in StageCraft abgeschaltet." : "Dir oder dem Plugin fehlt in StageCraft ein Recht dafür. Die Verwaltung prüft Rollen und Plugins in den Einstellungen.",
       404: "Das gibt es in StageCraft nicht, oder StageCraft ist noch zu alt für Vision.",
       409: "In StageCraft hat sich inzwischen etwas geändert.",
       413: "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien.",
@@ -119,7 +123,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
 
   /** Artikel mit Verknüpfung zur Library, damit ein neues Teil im Plan seinen Artikel findet */
   let known = { at: 0, list: null };
-  async function articles() {
+  async function articles(api) {
     if (known.list && Date.now() - known.at < 5 * 60_000) return known.list;
     const list = [];
     for (let offset = 0, total = 1, n = 0; offset < total && n < 200; n++) {
@@ -136,17 +140,17 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
 
   /** Was die Seite darf. Es gelten die Rechte aus der Sitzung, der Token des Plugins allein reicht nicht */
   const actions = {
-    project: { right: "project.read", id: "project", run: async (id, _, claims) => {
+    project: { right: "project.read", id: "project", run: async (id, _, claims, api) => {
       const p = await api("GET", `/projects/${id}`);
       return { name: p.name ?? "", write: can(claims, "project.write"), subprojects: (p.subprojects ?? []).map((s) => ({ id: s.id, name: s.name })) };
     } },
-    plan: { right: "project.read", id: "subproject", run: (id) => api("GET", `/subprojects/${id}/vision-plan`) },
-    save: { right: "project.write", id: "subproject", run: (id, b) => api("PUT", `/subprojects/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data, ...(["warn", "auto"].includes(b.syncMode) ? { syncMode: b.syncMode } : {}) }) },
-    material: { right: "project.read", id: "subproject", run: async (id) => {
-      const [material, list] = await Promise.all([api("GET", `/subprojects/${id}/vision-material`), articles().catch(() => [])]);
+    plan: { right: "project.read", id: "subproject", run: (id, _, claims, api) => api("GET", `/subprojects/${id}/vision-plan`) },
+    save: { right: "project.write", id: "subproject", run: (id, b, claims, api) => api("PUT", `/subprojects/${id}/vision-plan`, { baseRev: b.baseRev, data: b.data, ...(["warn", "auto"].includes(b.syncMode) ? { syncMode: b.syncMode } : {}) }) },
+    material: { right: "project.read", id: "subproject", run: async (id, _, claims, api) => {
+      const [material, list] = await Promise.all([api("GET", `/subprojects/${id}/vision-material`), can(claims, "catalog.read") ? articles(api).catch(() => []) : []]);
       return { material, known: list };
     } },
-    apply: { right: "project.write", id: "subproject", run: async (id, b, claims) => {
+    apply: { right: "project.write", id: "subproject", run: async (id, b, claims, api) => {
       // Der Token des Plugins darf Engpässe in Kauf nehmen, die Person davor vielleicht nicht
       const may = can(claims, "project.confirm_with_shortage");
       try {
@@ -156,7 +160,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         throw e;
       }
     } },
-    prices: { right: "project.write", id: "subproject", run: (id) => api("POST", `/subprojects/${id}/accept-prices`, {}) },
+    prices: { right: "project.write", id: "subproject", run: (id, _, claims, api) => api("POST", `/subprojects/${id}/accept-prices`, {}) },
   };
 
   async function check() {
@@ -254,7 +258,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
           if (claims.org !== state.context?.organization?.id) return send(403, { error: "Dieses Vision ist mit einer anderen Organisation verbunden." });
           if (!can(claims, action.right)) return send(403, { error: action.right === "project.write" ? "Dir fehlt in StageCraft das Recht, Projekte zu ändern." : "Dir fehlt in StageCraft das Recht, Projekte zu sehen." });
           if (!ID.test(body[action.id] ?? "")) return send(400, { error: "Anfrage ungültig" });
-          return send(200, await action.run(body[action.id], body, claims));
+          return send(200, await action.run(body[action.id], body, claims, (...a) => request(body.session, ...a)));
         }
         if (path === "/ui/api/status") {
           const claims = verifySession(access?.secret, (await json()).session);

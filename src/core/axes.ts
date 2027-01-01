@@ -1,15 +1,20 @@
 // Bewegungsachsen im Plan: was sich an einem Teil verstellen lässt und was dabei mitgeht. Beschreibung: docs/verbindungen.md
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { controls, limit, partMatrix, setValue, under, valueOf, type Control } from "./joints.ts";
+import { braceOf, controls, hitchOf, limit, partMatrix, setValue, slides, under, valueOf, type Control } from "./joints.ts";
 import { extent, type Item, type Part, type Vec3 } from "./plan.ts";
+import { lowest, optics, panTilt } from "./light.ts";
 import { onTray } from "./rack.ts";
-import { mates, worldDocks, type Mate, type Pose } from "./snap.ts";
+import { mates, PLUG, worldDocks, type Mate, type Pose } from "./snap.ts";
 
 type Parts = Record<string, Part>;
 /** Achse im Raum. `turn`: Drehung um eine runde Verbindung zweier Teile, sonst eine eingebaute Bewegung von `item` */
 export interface Axis {
   key: string; item: string; name: string; kind: "slide" | "hinge" | "turn"; at: Vector3; dir: Vector3; zeroDir: Vector3;
   value: number; min: number; max: number; step?: number; zero: number; endless: boolean; control?: Control; mate?: Mate;
+  /** Kopf oder Bügel einer Lampe, Werte wie in `light` (Neigung 0° = nach unten) */
+  head?: "pan" | "tilt";
+  /** Drehung um das Rohr, auf dem die Klemme sitzt: diese Teile gehen mit */
+  ring?: Set<string>;
 }
 const v = (a: Vec3) => new Vector3(...a);
 const matrix = (i: Pose) => new Matrix4().compose(v(i.pos), new Quaternion(...i.rot), new Vector3(1, 1, 1));
@@ -21,9 +26,52 @@ export function axesOf(id: string, items: Item[], parts: Parts, all = mates(item
   const joined = all.filter((m) => firm.has(m.a.item) && firm.has(m.b.item) && linked(items, m));
   for (let step = [id], n = 0; n < 2; n++) {
     step = joined.flatMap((m) => (step.includes(m.a.item) ? [m.b.item] : step.includes(m.b.item) ? [m.a.item] : [])).filter((x) => !seen.has(x) && !!seen.add(x));
-    for (const x of step) for (const a of near(x, items, parts, all)) if (!out.some((b) => b.key === a.key || (a.kind === "turn" && b.kind !== "slide" && Math.abs(b.dir.dot(a.dir)) > 0.999 && b.at.clone().sub(a.at).cross(a.dir).length() < 2))) out.push(a);
+    for (const x of step) for (const a of near(x, items, parts, all)) if (!out.some((b) => b.key === a.key || (a.kind === "turn" && !a.ring && b.kind !== "slide" && !motor(b, items, parts) && Math.abs(b.dir.dot(a.dir)) > 0.999 && b.at.clone().sub(a.at).cross(a.dir).length() < 2))) out.push(a);
   }
-  return out.length > 5 ? own : out;
+  const list = out.filter((a) => !(a.kind === "turn" && !a.ring && out.some((b) => b.head === "pan" && !motor(b, items, parts) && coaxial(a, b))));
+  return list.length > 5 ? own : list;
+}
+const coaxial = (a: Axis, b: { at: Vector3; dir: Vector3 }) => Math.abs(b.dir.dot(a.dir)) > 0.999 && b.at.clone().sub(a.at).cross(a.dir).length() < 2;
+/** Köpfe mit Motor haben einen begrenzten Weg über eine halbe Drehung hinaus. Alles andere dreht sich von Hand um seine Schraube */
+export const powered = (p: Part) => !!p.beam && optics(p)!.pan > 180;
+const motor = (a: Axis, items: Item[], parts: Parts) => a.head === "pan" && powered(parts[items.find((i) => i.id === a.item)!.part]);
+const tidy = (x: number) => Math.round(x * 10) / 10 + 0;
+/** Kopfstellung einer Lampe, auch wenn sie auf einen Zielpunkt zeigt */
+function stance(i: Item, part: Part) { const g = part.rig!; return panTilt(i, part, v(g.tilt.origin).applyMatrix4(matrix(i))); }
+/** Schwenken und Neigen einer Lampe */
+function heads(i: Item, part: Part): Axis[] {
+  const g = part.rig; if (!g) return []; const o = optics(part)!, now = stance(i, part), m = matrix(i), auto = powered(part), dir = v(g.pan.axis).transformDirection(m), pan = (a: Vec3) => v(a).applyAxisAngle(v(g.pan.axis), (now.pan * Math.PI) / 180).transformDirection(m);
+  return [
+    { key: `${i.id}/pan`, item: i.id, name: auto ? "Kopf drehen (Pan)" : part.docks.some((d) => d.system.startsWith("tv")) ? "Um den Zapfen drehen" : "Um die Schraube drehen", kind: "hinge", at: v(g.pan.origin).setY(g.tilt.origin[1] / 2).applyMatrix4(m), dir, zeroDir: new Vector3(0, 0, 1).transformDirection(m), value: tidy(now.pan), min: -o.pan, max: o.pan, zero: 0, endless: !auto && o.pan >= 180, head: "pan" },
+    { key: `${i.id}/tilt`, item: i.id, name: auto ? "Kopf neigen (Tilt)" : "Im Bügel neigen", kind: "hinge", at: v(g.tilt.origin).applyMatrix4(m), dir: pan(g.tilt.axis).negate(), zeroDir: new Vector3(0, -1, 0).transformDirection(m), value: tidy(now.tilt), min: lowest(o), max: o.tilt, zero: 0, endless: false, head: "tilt" },
+  ];
+}
+/** Was über Verbindungen ab `start` erreichbar ist, ohne `cut` zu überqueren */
+function flood(start: string, all: Mate[], cut: (m: Mate) => boolean): Set<string> {
+  const seen = new Set([start]), todo = [start];
+  for (let x; (x = todo.pop());) for (const m of all) { const o = m.a.item === x ? m.b.item : m.b.item === x ? m.a.item : null; if (o && !seen.has(o) && !cut(m)) { seen.add(o); todo.push(o); } }
+  return seen;
+}
+const isTube = (m: Mate) => m.system.startsWith("tube-");
+/** Drehung um das Gurtrohr: Jede Klemme lässt sich vor dem Festziehen um ihr Rohr schwenken, mit allem, was daran hängt */
+function ring(id: string, byId: Map<string, Item>, parts: Parts, all: Mate[]): Axis | null {
+  const chain = flood(id, all, (m) => !PLUG.test(m.system));
+  for (const grip of all) {
+    if (!isTube(grip) || !chain.has(grip.a.item)) continue;
+    const c = byId.get(grip.a.item)!, p = parts[c.part]; if (p.layer === "traversen" && p.rails.length || hitchOf(p, c) || braceOf(p, c) || slides(p, grip.a.part)) continue;
+    const same = (m: Mate) => isTube(m) && Math.abs(m.axis.dot(grip.axis)) > 0.999 && m.at.clone().sub(grip.at).cross(grip.axis).length() < 5, set = flood(c.id, all, same);
+    if (set.has(grip.b.item) || !set.has(id) || all.some((m) => isTube(m) && !same(m) && set.has(m.a.item) !== set.has(m.b.item)) || [...set].some((x) => byId.get(x)!.house || parts[byId.get(x)!.part].rails.length)) continue;
+    const dir = grip.axis.clone(), big = [dir.x, dir.y, dir.z].reduce((a, b) => (Math.abs(b) > Math.abs(a) + 1e-3 ? b : a)); if (big < 0) dir.negate();
+    const upright = Math.abs(dir.y) > 0.9, zero = (upright ? new Vector3(0, 0, 1) : new Vector3(0, -1, 0)).addScaledVector(dir, upright ? -dir.z : dir.y).normalize(), now = new Vector3(0, -1, 0).applyQuaternion(new Quaternion(...c.rot)); now.addScaledVector(dir, -now.dot(dir));
+    if (now.lengthSq() < 0.01) continue;
+    return { key: `${c.id}/rohr`, item: c.id, name: "Um das Rohr drehen", kind: "turn", at: grip.at.clone(), dir, zeroDir: zero, value: tidy((Math.atan2(zero.clone().cross(now).dot(dir), zero.dot(now)) * 180) / Math.PI), min: -180, max: 180, zero: 0, endless: true, mate: grip, ring: set };
+  }
+  return null;
+}
+/** Eine Seite einer Schraube oder eines Zapfens, die nicht an einem Rohr klemmt, dreht sich. null, wenn beide Seiten noch anders verbunden sind */
+function loose(m: Mate, all: Mate[]): { a: Set<string>; b: Set<string>; grip: "a" | "b" | null } | null {
+  const a = flood(m.a.item, all, (x) => x === m), b = flood(m.b.item, all, (x) => x === m); if (a.has(m.b.item)) return null;
+  const grip = (s: Set<string>) => all.some((x) => isTube(x) && s.has(x.a.item)), ga = grip(a), gb = grip(b); return { a, b, grip: ga === gb ? null : ga ? "a" : "b" };
 }
 /** Achsen am Teil selbst und dort, wo es sitzt */
 function near(id: string, items: Item[], parts: Parts, all = mates(items, parts)): Axis[] {
@@ -37,15 +85,16 @@ function near(id: string, items: Item[], parts: Parts, all = mates(items, parts)
       if (!out.some((x) => x.key === `${i.id}/${c.id}`)) out.push({ key: `${i.id}/${c.id}`, item: i.id, name: c.name, kind: c.type, at, dir, zeroDir: side(dir), value, min: c.min, max: c.max, step: c.step, zero: c.zero, endless: c.endless, control: c });
     }
   };
-  built(me);
+  built(me); out.push(...heads(me, parts[me.part])); const tube = ring(id, byId, parts, all); if (tube) out.push(tube);
   for (const m of all) {
     const mine = m.a.item === id ? m.a : m.b.item === id ? m.b : null; if (!mine) continue;
     const other = mine === m.a ? m.b : m.a, there = byId.get(other.item)!;
     if (other.part) built(there, other.part);   // sitzt das Teil auf einem beweglichen, zum Beispiel die Box im Bügel
-    if (!m.round || out.some((x) => x.kind !== "slide" && Math.abs(x.dir.dot(m.axis)) > 0.999 && x.at.clone().sub(m.at).cross(m.axis).length() < 2)) continue;
+    const sides = m.round && PLUG.test(m.system) ? loose(m, all) : undefined; if (sides === null) continue;   // an zwei Schrauben gehalten
+    if (!m.round || out.some((x) => x.kind !== "slide" && !x.ring && !motor(x, items, parts) && Math.abs(x.dir.dot(m.axis)) > 0.999 && x.at.clone().sub(m.at).cross(m.axis).length() < 2)) continue;
     const up = (e: typeof mine) => worldDocks([byId.get(e.item)!], parts).find((d) => d.dock.id === e.id)!.up, dir = m.system === "hang" ? new Vector3(0, 1, 0) : m.axis.y < -0.5 ? m.axis.clone().negate() : m.axis.clone(), a = up(other), b = up(mine);
     const value = Math.round((Math.atan2(a.clone().cross(b).dot(dir), a.dot(b)) * 180) / Math.PI * 10) / 10 + 0;
-    out.push({ key: `${id}/${mine.id}/${other.item}`, item: id, name: `Drehen an ${parts[there.part].name}`, kind: "turn", at: m.at.clone(), dir, zeroDir: side(dir), value, min: -180, max: 180, zero: 0, endless: true, mate: m });
+    out.push({ key: `${id}/${mine.id}/${other.item}`, item: id, name: sides?.grip ? (m.system.startsWith("thread-") ? "Um die Schraube drehen" : "Um den Zapfen drehen") : `Drehen an ${parts[there.part].name}`, kind: "turn", at: m.at.clone(), dir, zeroDir: side(dir), value, min: -180, max: 180, zero: 0, endless: true, mate: m });
   }
   return out;
 }
@@ -65,12 +114,20 @@ export function setAxis(axis: Axis, value: number, items: Item[], parts: Parts, 
   /** Alles, was ab den Verbindungen `start` erreichbar ist, ohne über `me` zu gehen */
   const reach = (start: { other: Mate["a"] }[], stop?: (e: Mate["a"]) => boolean) => { const seen = new Set<string>(), todo = start.map((s) => s.other); for (let e; (e = todo.pop());) { if (e.item === me.id || seen.has(e.item) || stop?.(e)) continue; seen.add(e.item); for (const n of next.get(e.item) ?? []) todo.push(n.other); } return seen; };
   const mine = next.get(me.id) ?? [];
+  if (axis.head) { const part = parts[me.part], now = stance(me, part); out.set(me.id, { pos: me.pos, rot: me.rot, light: { ...me.light, pan: tidy(now.pan), tilt: tidy(now.tilt), [axis.head]: tidy(to) }, aim: undefined }); return out; }
+  const turned = (ids: Iterable<string>, by: number) => {
+    const d = new Matrix4().makeTranslation(axis.at).multiply(new Matrix4().makeRotationAxis(axis.dir, (by * Math.PI) / 180)).multiply(new Matrix4().makeTranslation(axis.at.clone().negate()));
+    // Eine Lampe ohne Motor zeigt danach woanders hin, ein Moving Head bleibt auf seinem Ziel
+    for (const id of ids) { const i = byId.get(id)!, p = parts[i.part], pose = shifted(i, d); if (i.aim && p.rig && !powered(p)) { const s = stance(i, p); pose.light = { ...i.light, pan: tidy(s.pan), tilt: tidy(s.tilt) }; pose.aim = undefined; } out.set(id, pose); }
+    return out;
+  };
+  if (axis.ring) return turned(axis.ring, to - axis.value);
   if (axis.kind === "turn") {
+    const split = PLUG.test(axis.mate!.system) ? loose(axis.mate!, all) : null;
+    if (split?.grip) { const mineIsA = axis.mate!.a.item === me.id, moves = split.grip === "a" ? "b" : "a"; return turned(split[moves], (to - axis.value) * ((moves === "a") === mineIsA ? 1 : -1)); }
     const other = axis.mate!.a.item === me.id ? axis.mate!.b : axis.mate!.a, far = reach([{ other }]), near = reach(mine.filter((n) => n.other.item !== other.item)), loop = [...near].some((x) => far.has(x));
     const here = loop ? new Set([me.id]) : near.add(me.id), flip = !loop && anchored(here, byId, parts) && !anchored(far, byId, parts);
-    const d = new Matrix4().makeTranslation(axis.at).multiply(new Matrix4().makeRotationAxis(axis.dir, ((to - axis.value) * Math.PI) / 180 * (flip ? -1 : 1))).multiply(new Matrix4().makeTranslation(axis.at.clone().negate()));
-    for (const id of flip ? far : here) out.set(id, shifted(byId.get(id)!, d));
-    return out;
+    return turned(flip ? far : here, (to - axis.value) * (flip ? -1 : 1));
   }
   const c = axis.control!, part = parts[me.part], ids = new Set(c.joints.map((j) => j.id)), joints = setValue(c, me, to), last = c.joints.at(-1)!.id, m = matrix(me);
   const delta = m.clone().multiply(partMatrix(part, { joints }, last)).multiply(partMatrix(part, me, last).invert()).multiply(m.clone().invert());
@@ -130,7 +187,7 @@ export function swing(id: string, items: Item[], parts: Parts, all?: Mate[]): Ma
 }
 /** Wie `setAxis`, danach pendelt ein aufgehängtes Array aus */
 export function adjust(axis: Axis, value: number, items: Item[], parts: Parts): Map<string, Pose> {
-  const out = setAxis(axis, value, items, parts); if (axis.kind === "turn") return out;
+  const out = setAxis(axis, value, items, parts); if (axis.kind === "turn" || axis.head) return out;
   // Was in einer Schublade liegt, fährt mit ihr aus
   const box = items.find((i) => i.id === axis.item), to = out.get(axis.item)?.joints; if (box && to && parts[box.part].rack?.role === "schublade") { const id = parts[box.part].motion![0].id, by = axis.dir.clone().normalize().multiplyScalar((to[id] ?? 0) - (box.joints?.[id] ?? 0)); for (const i of items) if (onTray(i, box, parts)) out.set(i.id, { pos: v(i.pos).add(by).toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3, rot: i.rot }); }
   const after = items.map((i) => ({ ...i, ...out.get(i.id) })); for (const [id, p] of swing(axis.item, after, parts)) out.set(id, { ...out.get(id), ...p });

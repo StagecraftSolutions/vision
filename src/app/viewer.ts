@@ -13,7 +13,7 @@ import type { Driven } from "../core/dmx.ts";
 import { onTube, points, tubes, type Point } from "../core/points.ts";
 import { feet } from "../core/feet.ts";
 import { hitchBox, hitchOf, partMatrix } from "../core/joints.ts";
-import { connected, findSnap, freeDocks, moved, type Pose } from "../core/snap.ts";
+import { connected, findSnap, freeDocks, moved, seated, type Pose } from "../core/snap.ts";
 import { cargo, number, railOf, slotOf } from "../core/rack.ts";
 import { drawnCase, drawnKit, plainCase } from "./kit.ts";
 import { frontTexture } from "./front.ts";
@@ -283,7 +283,7 @@ export class Viewer {
   async glbs(skip: (p: Part) => boolean): Promise<{ files: Map<string, Uint8Array>; of: Map<string, string> }> {
     const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js"), out = { files: new Map<string, Uint8Array>(), of: new Map<string, string>() }, seen = new Map<string, string>(), plain = new Map<string, MeshStandardMaterial>();
     for (const i of this.active()) {
-      const o = this.objs.get(i.id), part = this.plan.parts[i.part]; if (!o || skip(part)) continue; const key = JSON.stringify([i.part, i.finish, i.joints, i.hitch, i.face, i.rail, o.userData.legs]);
+      const o = this.objs.get(i.id), part = this.plan.parts[i.part]; if (!o || skip(part)) continue; const key = JSON.stringify([i.part, i.finish, i.joints, i.hitch, i.face, i.rail, o.userData.legs, o.userData.bare]);
       let name = seen.get(key); if (name === undefined) {
         const g = new Group(), back = o.matrixWorld.clone().invert(); g.scale.setScalar(0.001);
         o.traverseVisible((n) => { const m = n as Mesh; if (!m.isMesh || !m.geometry.getAttribute("position") || /^(beam|lens|cable)$/.test(m.name)) return; const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial; if (!mat.isMeshStandardMaterial) return; const c = `#${mat.color.getHexString()}`, t = new Mesh(m.geometry, plain.get(c) ?? plain.set(c, new MeshStandardMaterial({ color: mat.color, roughness: 0.6 })).get(c)!); t.applyMatrix4(back.clone().multiply(m.matrixWorld)); g.add(t); });
@@ -346,11 +346,13 @@ export class Viewer {
       if (!o) { o = this.build(part, i.finish, rail, glass, i.face, i); o.userData = { id: i.id, part, key: text, ...(glass ? { glass } : {}) }; this.objs.set(i.id, o); this.scene.add(o); }
       this.pose(o, this.as(i), part); o.visible = on.has(i.id) && this.seen(i);
     }
-    if (this.tape) this.tape.list = [];
+    this.grips(); if (this.tape) this.tape.list = [];
     this.feet(); this.wire(); this.sound();
     if (this.lane) { const h = this.reach(); this.way.low = h.min.y - 60; this.way.high = h.max.y + 60; this.keepLane(); }
     this.refresh();
   }
+  /** Lampen an einer eigenen Klemme: Die eingebaute Klemme des Modells verschwindet */
+  private grips() { const held = seated(this.active(), this.plan.parts); for (const [id, o] of this.objs) if ((o.userData.part as Part).beam) { o.userData.bare = held.has(id); const k = o.getObjectByName("klammer"); if (k) k.visible = !o.userData.bare; } }
   private cables: Cable[] = [];
   /** Lampen nach DMX-Werten, ohne den Plan zu ändern. null: wieder wie im Plan */
   private over = new Map<string, Driven>();
@@ -410,7 +412,7 @@ export class Viewer {
   private build(part: Part, finish?: string, rail: number | null = null, glass = false, face?: Face, more: Pick<Item, "lids" | "drawer"> = {}): Group {
     const o = new Group(), body = part.bay ? plainCase(part, rail, glass) : shape(part, face); o.add(body); const only = part.layer === "buehne" ? FINISH.buehne : FINISH.traversen; if (finish) blacken(body, only);
     const m = part.model && "own" in part.model ? { file: part.model.own, own: true } : part.model;
-    if (m && "file" in m) this.awaits(o, this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.arrived(o); } }));   // bis dahin und ohne Netz: Kasten nach Maß
+    if (m && "file" in m) this.awaits(o, this.model(m.file, "own" in m).then((x) => { if (x) { body.clear(); body.add(x.clone()); if (finish) blacken(body, only); if (part.layer === "buehne") blacken(body, /^black$/); if (part.layer === "ton") { blacken(body, /^black$/, 0x2a2e35); blacken(body, /^hole$/, 0x0f1114); } if (part.hitches) blacken(body, /^black$/); this.stance(o); if (part.rig) { mountLamp(body, part); const k = body.getObjectByName("klammer"); if (k) k.visible = !o.userData.bare; const i = this.plan?.items.find((k) => k.id === o.userData.id); if (i) this.pose(o, i, part); } this.arrived(o); } }));   // bis dahin und ohne Netz: Kasten nach Maß
     if (m && "view" in m) this.awaits(o, Promise.all([frontTexture(this.src.viewUrl(m.view), part), frontTexture(this.src.viewUrl(m.view), part, "r").catch(() => null), deviceForm(this.src.viewUrl(m.view), part, () => this.src.forms()).catch(() => null)]).then(([t, back, form]) => { if (t) { body.clear(); body.add(device(part, t, back, form)); this.arrived(o); } }));
     const drawn = m && "kit" in m ? drawnKit(part, m.kit, this.src.drawUrl(), more.drawer) : part.bay?.body ? drawnCase(part, rail, glass, more.lids) : null;
     const dress = dressOf(part, face); if (dress) { const own = !!part.make, z = part.size[2] / 2; this.awaits(o, dressed(dress, z, z - (own ? part.size[2] : 2), () => this.src.connectors(), () => this.src.forms()).then((x) => { o.add(x); this.arrived(o); })); }

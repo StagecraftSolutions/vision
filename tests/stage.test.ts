@@ -50,8 +50,8 @@ for (const [s, decks, legs, w, d, line, tops, subs] of [["m", 12, 20, 6000, 4000
         if (x.i.id >= y.i.id || [x, y].every((k) => /dbtechnologies_(vio_l|drk_)208/.test(k.i.part)) || ["hofkon", "nivtec_gelaender_"].some((k) => x.i.part.startsWith(k) && y.i.part.startsWith(k))) continue;
         if ([x, y].some((k) => /vb_2x6|sa_viox205/.test(k.i.part)) && Math.hypot(x.i.pos[0] - y.i.pos[0], x.i.pos[2] - y.i.pos[2]) < 90) continue;   // Topteil sitzt im eigenen Bügel
         const lamp = (i: Item) => p.parts[i.part].clamp, hang = (lamp(x.i) && y.i.part.startsWith("hofkon")) || (lamp(y.i) && x.i.part.startsWith("hofkon"));
-        // Hängendes ragt oben bis zum Rohr in die Traverse, die Haken der Treppe greifen unter die Bühnenkante
-        assert.ok([0, 1, 2].some((k) => Math.min(x.max[k], y.max[k]) - Math.max(x.min[k], y.min[k]) < (k === 1 && hang ? 62 : x.i.part.includes("treppe") || y.i.part.includes("treppe") ? 10 : 1)), `${x.i.part} ${x.i.pos} in ${y.i.part} ${y.i.pos}`);
+        // Hängendes ragt mit der Klemme um das Untergurtrohr in die Traverse, die Haken der Treppe greifen unter die Bühnenkante
+        assert.ok([0, 1, 2].some((k) => Math.min(x.max[k], y.max[k]) - Math.max(x.min[k], y.min[k]) < (k === 1 && hang ? 82 : x.i.part.includes("treppe") || y.i.part.includes("treppe") ? 10 : 1)), `${x.i.part} ${x.i.pos} in ${y.i.part} ${y.i.pos}`);
       }
       assert.ok(b.every((x) => x.min[1] > -1));
     }

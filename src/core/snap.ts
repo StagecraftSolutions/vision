@@ -2,9 +2,11 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { bracePose, braceOf, clampsOf, docksOf, hitchOf, slides } from "./joints.ts";
 import { cases, holder, onTray, places, railOf, reversed, slotIn, slotOf, trayPlace, units } from "./rack.ts";
+import type { Light } from "./light.ts";
 import type { Dock, Item, Part, Rail, Vec3 } from "./plan.ts";
 
-export interface Pose { pos: Vec3; rot: [number, number, number, number]; joints?: Record<string, number> }
+/** `light`: neue Kopfstellung einer Lampe, `aim: undefined` löst sie von ihrem Zielpunkt */
+export interface Pose { pos: Vec3; rot: [number, number, number, number]; joints?: Record<string, number>; light?: Light; aim?: Vec3 }
 export interface Snap { poses: Map<string, Pose>; at: Vec3; to: string }
 export interface SnapOptions {
   /** Fangweite in mm */
@@ -25,7 +27,7 @@ const v = (a: Vec3) => new Vector3(...a);
 const q = (i: Pose) => new Quaternion(...i.rot);
 const arr = (a: Vector3): Vec3 => a.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3;
 
-interface World { item: string; dock: Dock; at: Vector3; axis: Vector3; up: Vector3; along?: Vector3 }
+export interface World { item: string; dock: Dock; at: Vector3; axis: Vector3; up: Vector3; along?: Vector3 }
 export function worldDocks(items: Item[], parts: Parts): World[] {
   return items.flatMap((i) => {
     const r = q(i), p = v(i.pos);
@@ -35,9 +37,15 @@ export function worldDocks(items: Item[], parts: Parts): World[] {
 
 /** Gleiches System, aber nicht Stecker auf Stecker */
 /** Rohre, Zapfen und Gewinde gehen nur ineinander, Traversenhülsen auch mit Konusverbinder aneinander */
-const PLUG = /^(stand|tv|thread-)/;
-const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender && a.gender === b.gender && (a.gender === "m" || PLUG.test(a.system)));
+export const PLUG = /^(stand|tv|thread-)/;
+export const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender && a.gender === b.gender && (a.gender === "m" || PLUG.test(a.system)));
 const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < (a.dock.system === "hang" ? -0.5 : -0.99);   // ein hängender Flugrahmen neigt sich nach seinem Schwerpunkt
+
+/** Lampen, die an einer eigenen Klemme oder einem Zapfen sitzen. Ihre eingebaute Klemme gibt es dann nicht */
+export function seated(items: Item[], parts: Parts, docks = worldDocks(items, parts)): Set<string> {
+  const lamps = new Set(items.filter((i) => parts[i.part]?.beam && parts[i.part].docks.length).map((i) => i.id)), mine = docks.filter((d) => lamps.has(d.item)), out = new Set<string>(); if (!mine.length) return out;
+  const plugs = docks.filter((d) => PLUG.test(d.dock.system)); for (const a of mine) if (!out.has(a.item) && plugs.some((b) => b.item !== a.item && near(a, b))) out.add(a.item); return out;
+}
 
 /** Verbindungspunkte, an denen noch nichts sitzt */
 export function freeDocks(items: Item[], parts: Parts): World[] {
@@ -50,7 +58,7 @@ export function freeDocks(items: Item[], parts: Parts): World[] {
 /** Liegen Bügel und Bolzen gleich, greifen zwei starre Kettenglieder nicht ineinander */
 export const clash = (a: World, b: World) => !!a.along && !!b.along && Math.abs(a.along.dot(b.along)) > 0.7;
 /** Drehung, die Punkt `m` passend vor Punkt `t` bringt; bei mehreren Drehlagen die mit dem kleinsten Winkel. Kettenglieder kommen quer zueinander */
-function turnTo(m: World, t: World): Quaternion {
+export function turnTo(m: World, t: World): Quaternion {
   const basis = (x: Vector3, up: Vector3) => new Matrix4().makeBasis(x, up, x.clone().cross(up));
   const from = new Quaternion().setFromRotationMatrix(basis(m.axis, m.up)).invert(), x = t.axis.clone().negate();
   const n = Math.max(1, Math.min(m.dock.turns, t.dock.turns));
@@ -70,6 +78,15 @@ export function moved(items: Item[], r: Quaternion, pivot: Vector3, to: Vector3)
     pos: arr(v(i.pos).sub(pivot).applyQuaternion(r).add(to)),
     rot: r.clone().multiply(q(i)).normalize().toArray().map((x) => Math.round(x * 1e6) / 1e6 + 0) as Pose["rot"],
   }]));
+}
+
+/** Dreht sich eine Lampe samt Klemme um ihre Hochachse, dreht sie um die Schraube zurück und leuchtet weiter in dieselbe Richtung */
+export function steady(items: Item[], poses: Map<string, Pose>, parts: Parts): Map<string, Pose> {
+  for (const i of items) {
+    const p = poses.get(i.id)!, part = parts[i.part]; if (!part.beam || i.aim) continue; const r = q(i).invert().multiply(new Quaternion(...p.rot)); if (Math.hypot(r.x, r.z) > 0.01 || Math.abs(r.y) < 1e-4) continue;
+    const pan = (((i.light?.pan ?? 0) - (2 * Math.atan2(r.y, r.w) * 180) / Math.PI + 540) % 360 + 360) % 360 - 180; p.light = { ...i.light, pan: Math.round(pan * 10) / 10 + 0 };
+  }
+  return poses;
 }
 
 interface Line { item: string; rail: Rail; a: Vector3; b: Vector3; dir: Vector3; length: number }
@@ -188,7 +205,7 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
   /** Liegen in der Ansicht mehrere Punkte hintereinander, gewinnt der mit der kleinsten Änderung in der Tiefe */
   const depth = (a: Vector3, b: Vector3) => { const w = look(a); return w ? Math.abs(b.clone().sub(a).dot(w)) * (eye ? 0.05 : 1e-3) : 0; };
   const maxTurn = (moving.length > 1 && !o.whole) || o.only ? 0.02 : 1.6;
-  const targets = freeDocks(fixed, parts), found: Found[] = [];
+  const targets = freeDocks(fixed, parts), found: Found[] = [], held = seated(moving, parts);
 
   for (const m of freeDocks(moving, parts)) for (const t of targets) {
     if (!fit(m.dock, t.dock) || (view && Math.abs(t.axis.dot(view)) > 0.9 && !t.dock.system.startsWith("oeffnung-"))) continue;   // Geländer stehen immer auf dem Podest, auch in der Draufsicht
@@ -198,15 +215,15 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
     if (a > maxTurn) continue;
     found.push({ score: d + a * o.reach + depth(m.at, t.at), snap: { poses: moved(moving, r, m.at, t.at), at: arr(t.at), to: t.item } });
   }
-  // Klammern sitzen frei auf einem Rohr. Die Lampe behält ihre Drehung und hängt nach unten.
+  // Eine Klemme dreht sich zum Rohr. Was daran hängt, geht mit, eine Lampe zeigt danach weiter in dieselbe Richtung
   const one = moving.length === 1 ? parts[moving[0].part] : undefined;
   const carries = one && one.clamps?.every((c) => slides(one, c.part));   // Gabellift: steht am Boden, die Traverse kommt zu ihm
   if (carries) { /* keine eigene Klammer */ }
   else if (one?.clamps || (one && hitchOf(one, moving[0])?.clamps.length)) found.push(...(braceOf(one, moving[0]) ? snapBrace : snapFixed)(moving[0], one, lines(fixed, parts), o, gap, look));
-  // Einzelne Klammer, auch an einer Baugruppe oder an fest Verbundenem (Box im Bügel): Alles behält seine Drehung
+  // Einzelne Klammer, auch an einer Baugruppe oder an fest Verbundenem (Box im Bügel)
   else for (const m of one || o.whole ? moving : []) {
-    const part = parts[m.part], c = clampsOf(part, m)[0]; if (!part.clamp || part.hitches || !c || (!one && (part.clamps?.length ?? 1) > 1)) continue;
-    const at = v(c.origin).applyQuaternion(q(m)).add(v(m.pos)), sys = part.clamp;
+    const part = parts[m.part], c = clampsOf(part, m)[0]; if (held.has(m.id) || !part.clamp || part.hitches || !c || (!one && (part.clamps?.length ?? 1) > 1)) continue;
+    const at = v(c.origin).applyQuaternion(q(m)).add(v(m.pos)), sys = part.clamp, along = v(c.along).applyQuaternion(q(m)), down = new Vector3(0, -1, 0).applyQuaternion(q(m));
     for (const f of fixed) for (const rail of parts[f.part]?.rails ?? []) {
       if (rail.system !== sys) continue;
       const a = v(rail.from).applyQuaternion(q(f)).add(v(f.pos)), ab = v(rail.to).applyQuaternion(q(f)).add(v(f.pos)).sub(a);
@@ -215,7 +232,11 @@ export function findSnap(moving: Item[], fixed: Item[], parts: Parts, o: SnapOpt
       const on = o.grid ? Math.round(t / o.grid) * o.grid : t;
       const p = a.clone().addScaledVector(ab, Math.max(0, Math.min(1, on / total))), d = gap(at, p);
       // Bei gleichem Abstand das untere Rohr
-      if (d <= o.reach) found.push({ score: d + p.y * 1e-4 + depth(at, p), snap: { poses: moved(moving, new Quaternion(), at, p), at: arr(p), to: f.id } });
+      if (d > o.reach) continue;
+      const out = p.clone().sub(v(f.pos)), l = ab.clone().divideScalar(total), score = d + p.y * 1e-4 + depth(at, p); if (maxTurn < 1) { found.push({ score, snap: { poses: moved(moving, new Quaternion(), at, p), at: arr(p), to: f.id } }); continue; }
+      // Die Klemme liegt längs am Rohr. Bei gleichem Drehwinkel zeigt die Last vom Teil weg, zum Beispiel außen an einem Steher
+      const turns = [1, -1].map((s) => new Quaternion().setFromUnitVectors(along, l.clone().multiplyScalar(s))).map((r) => ({ r, w: angle(r) * 100 - Math.sign(Math.round(down.clone().applyQuaternion(r).dot(out))) })).sort((x, y) => x.w - y.w), r = angle(turns[0].r) < 0.002 ? new Quaternion() : turns[0].r;
+      found.push({ score, snap: { poses: steady(moving, moved(moving, r, at, p), parts), at: arr(p), to: f.id } });
     }
   }
   found.push(...snapRack(moving, fixed, parts, o, gap, look));
@@ -257,8 +278,8 @@ export function mates(items: Item[], parts: Parts): Mate[] {
   for (const d of docks) { const k = key(c(d.at.x), c(d.at.y), c(d.at.z)); (cell.get(k) ?? cell.set(k, []).get(k)!).push(d); }
   for (const a of docks) for (let x = c(a.at.x - 2); x <= c(a.at.x + 2); x++) for (let y = c(a.at.y - 2); y <= c(a.at.y + 2); y++) for (let z = c(a.at.z - 2); z <= c(a.at.z + 2); z++)
     for (const b of cell.get(key(x, y, z)) ?? []) if (a.item < b.item && near(a, b)) out.push({ a: { item: a.item, id: a.dock.id, part: a.dock.part }, b: { item: b.item, id: b.dock.id, part: b.dock.part }, at: a.at, axis: a.axis, system: a.dock.system, round: Math.min(a.dock.turns, b.dock.turns) >= 24 });
-  const all = lines(items, parts);
-  for (const l of items) for (const k of parts[l.part] ? clampsOf(parts[l.part], l) : []) {
+  const all = lines(items, parts), lamps = new Set(items.filter((i) => parts[i.part]?.beam).map((i) => i.id)), held = new Set(out.filter((m) => PLUG.test(m.system)).flatMap((m) => [m.a.item, m.b.item]).filter((id) => lamps.has(id)));   // Lampe an eigener Klemme: nur diese greift das Rohr
+  for (const l of items) for (const k of parts[l.part] && !held.has(l.id) ? clampsOf(parts[l.part], l) : []) {
     const p = v(k.origin).applyQuaternion(q(l)).add(v(l.pos));
     for (const f of all) if (f.item !== l.id && f.rail.system === k.system && onLine(f, p)) out.push({ a: { item: l.id, id: k.id, part: k.part }, b: { item: f.item, id: f.rail.id }, at: p, axis: f.dir, system: k.system, round: false });
   }

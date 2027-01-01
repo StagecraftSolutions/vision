@@ -248,7 +248,7 @@ export class Live {
     const n = m.name.toLowerCase(), c = m.color ?? new Color(0.5, 0.5, 0.5), rough = m.roughness ?? 0.7;
     if (/^(film|brown|belag)/.test(n)) return this.material(c.clone().addScalar(0.02), 0, 0.62, 1);   // benutzter Belag ist heller als neuer
     if (/^(birch|beech)/.test(n)) return this.material(c.clone().multiplyScalar(0.45), 0, 0.85, 1);   // Holz am Boden ist gebraucht und nicht frisch gehobelt
-    if (/^(alu|steel|zinc)/.test(n)) return this.material(c, 0.85, 0.42, 0);
+    if (/^(alu|steel|stahl|zinc)/.test(n)) return this.material(c, 0.85, 0.42, 0);
     if (/^(silber|chrom|messing)/.test(n)) return this.material(c, 0.85, rough, 0, m);
     return this.material(c, 0, n === "plane" ? 0.8 : rough !== 0.7 ? rough : 0.58, 0, m);
   }
@@ -263,8 +263,9 @@ export class Live {
       if (roof) { this.roofY = Math.max(this.roofY, o.position.y); this.roofLow = Math.min(this.roofLow, o.position.y); }
       if (part.origin === "top") this.decks.push({ y: o.position.y, w: part.size[0] / 2 + 2, d: part.size[2] / 2 + 2, inv: o.matrixWorld.clone().invert(), to: new Vector3() });
       if (part.effect) jets.push({ item: items.get(o.userData.id)!, part, o });
+      const bare = o.userData.bare ? o.getObjectByName("klammer") : null;   // hängt an einer eigenen Klemme
       o.traverse((x: Object3D) => {
-        const m = x as Mesh; if (!m.isMesh || m.name === "beam" || Array.isArray(m.material)) return;
+        const m = x as Mesh; if (!m.isMesh || (bare && (m === bare || m.parent === bare)) || m.name === "beam" || Array.isArray(m.material)) return;
         const lens = m.name === "lens", mat = lens ? this.surface(GLASS) : roof ? this.surface(TARP) : this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + roof;
         let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof, m: [] })); l.m.push(m.matrixWorld);
         const e = m.matrixWorld.elements; hash = (hash * 31 + e[12] * 3 + e[13] * 5 + e[14] * 7 + e[0] * 1100 + e[5] * 1300 + e[9] * 1700) % 1e9;

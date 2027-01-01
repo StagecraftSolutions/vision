@@ -29,6 +29,7 @@ import { planePanel } from "./planes.ts";
 import { Tree } from "./tree.ts";
 import { DeckPlan, type Face as StageFace } from "./deckplan.ts";
 import { isDeck } from "../core/decks.ts";
+import { couple, couplerOf, couplers, type Coupler } from "../core/coupler.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { swap } from "../core/swap.ts";
 import { attach, clashes, connected, mates, moved, type Mate, type Pose } from "../core/snap.ts";
@@ -558,7 +559,9 @@ function stance(one: Item, part: Part): Child[] {
       ...(spots.length > 1 ? [h("label", {}, "Sitzt an", h("select", { id: "seat", onchange: (e: Event) => { const s = spots[Number((e.target as HTMLSelectElement).value)]; edit(() => { if (!hang(one, { pos: s.pos }, plan.items, activeItems(plan), plan.parts)) say("Daran hängt ein gesperrtes Teil, es bleibt alles stehen"); }); } }, ...(spots.some((s) => s.on) ? [] : [h("option", { value: "", selected: true, disabled: true }, "bitte wählen")]), ...spots.map((s, k) => h("option", { value: String(k), selected: s.on }, s.name))))] : [])),
       h("p", { className: "muted" }, `${load ? `Last ${(-load.origin[1]).toLocaleString("de")} mm unter ${hitch.clamps.length ? "der Rohrmitte" : "dem Haken"}` : ""}${hitch.loadKg ? `, Traglast laut Hersteller ${hitch.loadKg.toLocaleString("de")} kg` : ""}. Angehängtes geht beim Wechsel mit.`));
   }
-  const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts);
+  const all = activeItems(plan), axes = axesOf(one.id, all, plan.parts), grip = part.beam ? couplerOf(one, all, plan.parts) : null, offers = grip ? couplers(part, lib.parts.values()) : [];
+  if (grip && (offers.length || grip.clamp)) out.push(h("div", { className: "choice" }, h("label", {}, "Klemme", h("select", { id: "coupler", disabled: !!one.asm || !!one.twin, title: one.asm || one.twin ? "Gehört zu einer Baugruppe oder Vervielfältigung" : "", onchange: (e: Event) => { const to = offers.find((c) => c.clamp.id === (e.target as HTMLSelectElement).value) ?? null; reclamp(one, to); } },
+    h("option", { value: "", selected: !grip.clamp }, "eingebaut"), ...(grip.clamp && !offers.some((c) => c.clamp.id === grip.clamp) ? [h("option", { value: grip.clamp, selected: true }, plan.parts[grip.clamp].name)] : []), ...offers.map((c) => h("option", { value: c.clamp.id, selected: c.clamp.id === grip.clamp }, `${c.clamp.name}${c.adapter ? ", mit Zapfen" : ""}`))))));
   if (axes.length) out.push(h("h2", {}, "Bewegen"));
   for (const a of axes) {
     const l = label(a), name = a.item === one.id || a.kind === "turn" ? a.name : `${a.name}, ${nameOf(a.item)}`, row = l ? slider(ctx, name, `${l}, 1 ist vorn`, count(a, a.value), [1, count(a, a.max), 1], count(a, 0), (v) => { drive(one.id, a.key, a.min + (v - 1) * a.step!); viewer.repose(); reweigh(one); }) : slider(ctx, name, a.kind === "slide" ? "mm" : "°", a.value + a.zero, [a.min + a.zero, a.max + a.zero, a.step ?? 1], a.kind === "turn" ? 0 : a.zero, (v) => { drive(one.id, a.key, v - a.zero); viewer.repose(); reweigh(one); });
@@ -571,6 +574,12 @@ function stance(one: Item, part: Part): Child[] {
     out.push(h("p", { className: over ? "note" : "note info", id: "hung" }, `${n} ${n === 1 ? "Element" : "Elemente"}, ${hung.kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${hung.open ? ` ohne ${hung.open} Teil${hung.open > 1 ? "e" : ""} ohne Gewichtsangabe` : ""}. Der Flugrahmen neigt sich ${Math.abs(hung.tilt).toLocaleString("de")}° nach ${hung.tilt < 0 ? "oben" : "unten"}.${limit !== undefined ? ` ${over ? "Zu schwer: " : ""}${side ? `In Loch ${side.frame.hole} von ${holes(array!, plan.parts).count}` : "Er"} trägt ${side ? "er" : ""} laut Hersteller bis ${limit} kg.`.replace("trägt  ", "trägt ") : ""} Gerechnet mit dem Schwerpunkt in der Gehäusemitte, das ersetzt nicht den dBTechnologies Composer.`));
   }
   return out;
+}
+/** Wechselt die Klemme einer Lampe. Der Platz am Rohr und die Lichtrichtung bleiben */
+function reclamp(one: Item, to: Coupler | null) {
+  let ok = false;
+  edit(() => { for (const p of to ? [to.clamp, ...(to.adapter ? [to.adapter] : [])] : []) if (!plan.parts[p.id]) { plan.parts[p.id] = structuredClone(p); bring(p); } ok = couple(plan.items, activeItems(plan), plan.parts, one.id, to, newId); });
+  say(ok ? to ? `Hängt jetzt an „${to.clamp.name}“${to.adapter ? ` mit „${to.adapter.name}“` : ""}` : "Hängt wieder an der eingebauten Klemme" : "Die Klemme lässt sich hier nicht wechseln, ein Teil ist gesperrt");
 }
 function remove() {
   const items = chosen(), kept = items.filter((i) => i.locked), gone = new Set(items.filter((i) => !i.locked).map((i) => i.id));

@@ -27,6 +27,28 @@ Grundregel: Eine feste Verbindung hält zwei Punkte zusammen. Die eingebauten Be
 - Kettenglieder: Schäkel, Lastbügel und O-Ring greifen nur quer ineinander (`Dock.along`). Beim Ansetzen dreht Vision das neue Glied passend. Liegen zwei gleich,
   steht am Teil ein Hinweis mit „Um 90° drehen“. Das Array hängt an Steelflex, Schäkel und dem Lastbügel, der zum Flugrahmen DRK-208 gehört.
 
+## Lampen an ihrer Klemme
+
+Jede Lampe hängt über eine Klemme am Rohr. Daraus ergeben sich drei Drehungen, jede mit Regler und Ring:
+
+| Drehung | Was sich bewegt |
+|---|---|
+| Um das Rohr | Klemme, Adapter und Lampe gemeinsam |
+| Um die Schraube oder den Zapfen | nur die Lampe, die Klemme bleibt stehen |
+| Im Bügel | nur das Gehäuse. Moving Heads haben stattdessen Kopf drehen und neigen |
+
+- Unter **Klemme** lässt sich die eingebaute Klemme gegen ein Teil aus der Library tauschen, zum Beispiel einen Super Clamp 035. Passt die Lampe
+  nicht direkt, setzt Vision den passenden Zapfen dazwischen. Platz am Rohr und Lichtrichtung bleiben, das neue Teil zählt in der Stückliste.
+- Moving Heads mit zwei Anschlüssen bekommen zwei Klemmen. Sie drehen sich dann nicht um eine Schraube.
+- Hat die Lampe einen Zielpunkt, bleibt ein Moving Head darauf gerichtet. Eine Lampe ohne Motor löst sich davon, sobald man sie dreht.
+- Auch andere Teile mit einer Klemme lassen sich um ihr Rohr drehen, solange sie nur an diesem Rohr hängen.
+- In Baugruppen und Vervielfältigungen lässt sich die Klemme nicht wechseln.
+
+![Lampe am Super Clamp mit den drei Drehachsen](bilder/klemmen.png)
+![Ausgangslage, um den Zapfen gedreht, danach um das Rohr gedreht](bilder/klemmen-drehachsen.png)
+
+Code: `src/core/axes.ts` (Achsen), `src/core/coupler.ts` (Klemme wechseln). Die Modelle beschreibt die Library in `docs/klemmen.md`, viele ihrer Maße sind angenommen.
+
 ## Line-Array
 - L208: vorn zwei Bolzen, hinten der Winkel in ganzen Grad. DRK-208: Flugpunkt im Lochraster von 22 mm, Regler zählt die Löcher von vorn. Eigene Ansicht: [line-array.md](line-array.md).
 - Hängt ein Flugrahmen mit wählbarem Loch an genau einem Punkt, pendelt das Array aus, bis der Schwerpunkt unter dem Haken liegt.

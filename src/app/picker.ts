@@ -26,6 +26,14 @@ const ICON: Record<string, string> = {
   suche: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   pfeil: '<path d="m9 6 6 6-6 6"/>',
   zu: '<path d="M6 6l12 12M18 6 6 18"/>',
+  auge: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
+  augezu: '<path d="M4 4l16 16M9.5 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.6A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9"/>',
+  ebene: '<path d="M7 7l10-4v14L7 21z"/>',
+  spiegel: '<path d="M12 3v18M9 7 3 17h6zM15 7l6 10h-6z"/>',
+  gruppe: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+  baugruppe: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  teile: '<rect x="4" y="8" width="12" height="12" rx="1.5"/><path d="M8 4h10.5A1.5 1.5 0 0 1 20 5.5V16"/>',
+  teil: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export function icon(k: string, size = 17, stroke = 1.8): Element {

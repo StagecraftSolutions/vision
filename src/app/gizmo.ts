@@ -17,6 +17,8 @@ const FROM_Y = UNIT.map((a) => new Quaternion().setFromUnitVectors(UNIT[1], a)),
 export class Gizmo extends Group {
   private grips: { h: Handle; show: Mesh[]; hit: Mesh; mat: MeshBasicMaterial }[] = [];
   private hot: Handle | null = null;
+  /** Nur diese Griffe zeigen */
+  only: ((h: Handle) => boolean) | null = null;
   constructor() {
     super(); this.visible = false;
     const shaft = new CylinderGeometry(0.014, 0.014, 0.75, 8).translate(0, 0.55, 0), tip = new ConeGeometry(0.055, 0.2, 14).translate(0, 1, 0), grab = new BoxGeometry(0.16, 0.85, 0.16).translate(0, 0.68, 0);
@@ -35,7 +37,7 @@ export class Gizmo extends Group {
   /** Blendet aus, was in dieser Blickrichtung nicht zu greifen ist. `turnOnly`: nur um diese Achse drehen */
   face(look: Vector3, turnOnly?: Axis) {
     for (const g of this.grips) {
-      const k = Math.abs(this.dir(g.h.axis).dot(look)), on = g.h.kind === "move" ? k < 0.97 : k > 0.2 && !(g.h.kind === "turn" && turnOnly !== undefined && g.h.axis !== turnOnly);
+      const k = Math.abs(this.dir(g.h.axis).dot(look)), on = (g.h.kind === "move" ? k < 0.97 : k > 0.2) && !(g.h.kind === "turn" && turnOnly !== undefined && g.h.axis !== turnOnly) && (!this.only || this.only(g.h));
       g.hit.userData.on = on; for (const m of g.show) m.visible = on;
     }
   }

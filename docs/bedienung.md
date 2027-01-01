@@ -3,10 +3,28 @@
 ## Auswählen
 - Ausgewähltes ist blau eingefärbt und kräftig umrandet, Gesperrtes orange. Escape hebt die Auswahl auf, auch aus einem Feld heraus.
 - Umschalt wählt dazu, Doppelklick wählt alles Verbundene, Strg A alles. Ein Rechtsklick öffnet das Menü.
-- **Gruppe** (G, auflösen mit Umschalt G): Teile mit derselben `item.group` werden zusammen ausgewählt, bewegt und kopiert.
-  Sie gilt nur in diesem Plan. Wiederverwendet wird die Baugruppe ([bausteine.md](bausteine.md)).
+- **Gruppe** (G, auflösen mit Umschalt G): Teile werden zusammen ausgewählt, bewegt und kopiert. Gruppen können in Gruppen liegen:
+  `item.group` nennt die innerste, `plan.groups` Namen und die Gruppe darüber. Sie gelten nur in diesem Plan.
+  Wiederverwendet wird die Baugruppe ([bausteine.md](bausteine.md)).
+- **Gruppe öffnen** (Doppelklick, im Bild oder im Baum): Ihre Teile sind einzeln greifbar, alles andere liegt blass dahinter.
+  Escape oder ein Doppelklick daneben verlässt sie, bei verschachtelten eine Stufe.
 - **Sperren** (S): `item.locked` schützt vor Verschieben, Drehen, Verstellen und Löschen. Ist ein Teil der Auswahl gesperrt,
   bleibt die ganze Auswahl stehen. Beim Löschen bleibt nur das Gesperrte.
+
+## Baum
+- Links unter „Aufbau“ steht, woraus der Plan besteht: Spiegelebenen, Gruppen, Baugruppen und lose Teile nach Ebene und Art
+  (`src/core/tree.ts`). Klick wählt die ganze Zeile, Umschalt oder Strg wählt dazu, Doppelklick öffnet, F2 benennt um.
+- Rechtsklick oder „…“ öffnet dasselbe Menü wie im Bild. Es zeigt nur, was gerade geht, zum Beispiel „Alle dieser Art auswählen“.
+- Das Auge blendet aus, nur für diese Sitzung. Bei Spiegelebenen merkt sich das der Plan.
+- Ein Klick auf ein Teil in einer geschlossenen Gruppe öffnet diese.
+
+## Spiegelsymmetrisch
+- Legt zur Auswahl ein Gegenstück an einer **Spiegelebene** an. Beide Seiten werden gemeinsam bearbeitet ([bausteine.md](bausteine.md)).
+  Ist etwas davon ausgewählt, sind beide Seiten und die Ebene zu sehen.
+- Ebenen liegen in `plan.planes`, mehrere Gruppen können dieselbe nutzen. Neue Spiegelungen nehmen die zuletzt genutzte Ebene,
+  die nicht durch die Auswahl läuft, sonst entsteht eine. „+ Ebene“ legt eine ohne Spiegelung an.
+- Anklicken lässt sich eine Ebene am Rand, am Schild oder im Baum. Pfeil verschiebt, Bogen dreht, rechts stehen Lage und Winkel.
+  Alles daran Gespiegelte folgt. Werden alle Seiten zusammen verschoben, wandert die Ebene mit.
 
 ## Bewegen
 - Griffe an der Auswahl: Pfeil = eine Achse, Fläche = eine Ebene, Bogen = drehen (15°, mit Umschalt 1°). Rot links/rechts,

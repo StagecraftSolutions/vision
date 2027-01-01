@@ -689,7 +689,7 @@ const RACK_AREAS = [["rack", "rack", "Rackteile"], ["audio", "audio", "Audio"], 
 const AREAS = [["buehne", "buehne", "Bühne"], ["rigging/traversen", "rigging", "Traversen"], ["licht", "licht", "Licht"], ["audio", "audio", "Ton"]] as const;
 function left() { const at = $("left").scrollTop; drawLeft(); if ($("left").scrollTop !== at) $("left").scrollTop = at; }
 function drawLeft() {
-  if (planner.on) { fill([h("button", { className: "main wide", onclick: closeDecks }, "Fertig, zurück zu 3D"), ...planner.left()], "left"); return; }
+  if (planner.on) { fill([h("button", { className: "main wide", onclick: closeDecks }, "Fertig"), ...planner.left()], "left"); return; }
   newParts();   // die Leiste gilt in jeder Ansicht, der Hinweis links nur im Design
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
   if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }

@@ -52,7 +52,7 @@ Podeste auswählen und rechts oder per Rechtsklick „Im Bühnenplaner öffnen�
 - **Ganze Fläche:** Breite und Tiefe eingeben, Vision belegt sie mit dem gewählten Podest und am Rand mit kleineren aus demselben System. Geht das Maß nicht auf, gilt das nächste mögliche. Die bisherigen Podeste dieser Ansicht werden ersetzt.
 - Podeste, die ineinander liegen, sind rot umrandet. Gelbe Punkte sind die Füße.
 
-Neue Podeste kommen in dieselbe Gruppe. Schräg stehende lassen sich nur in 3D bearbeiten. „Fertig“ oder Escape führt zurück. Rechnung: `src/core/decks.ts`, Ansicht: `src/app/deckplan.ts`.
+„Bühne“ auf der Startseite beginnt gleich hier. Neue Podeste kommen in dieselbe Gruppe. Schräg stehende lassen sich nur in 3D bearbeiten. „Fertig“ oder Escape führt zurück. Rechnung: `src/core/decks.ts`, Ansicht: `src/app/deckplan.ts`.
 
 ## Ersetzen
 - „Ersetzen“ (E) tauscht die Auswahl gegen ein anderes Teil an derselben Stelle, wahlweise alle gleichen im Plan (`src/core/swap.ts`).

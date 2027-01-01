@@ -30,7 +30,7 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 |---|---|
 | Erledigt: Auswahl, Escape, Gruppen, Sperren, alle Achsen, von Punkt zu Punkt ([bedienung.md](bedienung.md)) | #37 bis #41 |
 | Baugruppen und eigene Komponenten ([bausteine.md](bausteine.md)) | #34, #35 |
-| Erledigt: Spiegeln und Vervielfältigen, Exemplare gemeinsam oder einzeln bearbeiten ([bausteine.md](bausteine.md)) | |
+| Erledigt: Anordnen (spiegeln, Symmetrie, Reihe, Gurt, Pfad, Kreis), Exemplare gemeinsam oder einzeln bearbeiten ([bausteine.md](bausteine.md)) | |
 | Erledigt: Messen, Gruppen und Baum, Spiegelebenen, Bühne mit eigenen Ansichten in 2D ([bedienung.md](bedienung.md)) | |
 | Erledigt: fest verbinden, Drehkreis, Ausfahren, L208 mit Winkel und Flugpunkt ([verbindungen.md](verbindungen.md)) | #42, #48, #49, #50 |
 | Traglasten: Gewichte aufsummieren, Überlast im Plan und am Regler zeigen, fehlende Angaben melden ([lasten.md](lasten.md)), erster Stand da | #52 |

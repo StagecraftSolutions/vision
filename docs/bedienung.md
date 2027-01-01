@@ -37,12 +37,27 @@
 - Das Auge blendet aus, nur für diese Sitzung. Bei Spiegelebenen merkt sich das der Plan.
 - Ein Klick auf ein Teil in einer geschlossenen Gruppe öffnet diese.
 
+## Anordnen
+- „Anordnen“ steht rechts an der Auswahl, im Menü der rechten Maustaste, in der Bühne und am Handy in der Leiste. Alle Arten gehen in 3D und
+  in allen 2D-Ansichten (`src/app/arrange.ts`), die Exemplare werden gemeinsam bearbeitet ([bausteine.md](bausteine.md)).
+- **An einer Ebene spiegeln** legt das Gegenstück an, siehe unten. **Symmetrisch machen** erscheint, wenn die Auswahl aus zwei gleichen
+  Seiten besteht, etwa zwei Boxen oder zwei gleichen Gruppen: Die zweite Seite rückt spiegelbildlich zur zuerst gewählten.
+- **In einer Reihe**: fester Abstand in jede Richtung.
+- **Entlang Gurt oder Rohr**: Im Bild den Gurt antippen. Fluchtende Gurte verbundener Traversen zählen als einer. Klemmen setzen sich auf das
+  Rohr. Rechts lässt sich zwischen vorderem und hinterem, oberem und unterem Gurt wechseln. Bewegt sich die Traverse, geht alles daran mit.
+- **Entlang eines Pfads**: Punkt für Punkt zeichnen, gerade oder rund, offen oder geschlossen. Enter oder „Fertig“ beendet, der erste Punkt
+  schließt, Escape nimmt einen Punkt weg. Von oben bleibt die Höhe der Auswahl, von vorn und der Seite ihre Tiefe.
+- **Auf einem Kreis oder Bogen**: beginnt mit fünf auf dem vollen Kreis. Anzahl, Winkel, Radius, Lage (waagerecht oder stehend) und Mitte
+  sind einstellbar, die Mitte auch im Bild.
+- Linien verteilen gleichmäßig zwischen zwei Rändern oder mit festem Abstand. Steht dabei etwas über das Ende hinaus, steht das rechts.
+
 ## Spiegelsymmetrisch
-- Legt zur Auswahl ein Gegenstück an einer **Spiegelebene** an. Beide Seiten werden gemeinsam bearbeitet ([bausteine.md](bausteine.md)).
+- „An einer Ebene spiegeln“ legt zur Auswahl ein Gegenstück an einer **Spiegelebene** an. Beide Seiten werden gemeinsam bearbeitet ([bausteine.md](bausteine.md)).
   Ist etwas davon ausgewählt, sind beide Seiten und die Ebene zu sehen.
 - Ebenen liegen in `plan.planes`, mehrere Gruppen können dieselbe nutzen. Neue Spiegelungen nehmen die zuletzt genutzte Ebene,
   die nicht durch die Auswahl läuft, sonst entsteht eine. „+ Ebene“ legt eine ohne Spiegelung an.
 - Anklicken lässt sich eine Ebene am Rand, am Schild oder im Baum. Pfeil verschiebt, Bogen dreht, rechts stehen Lage und Winkel.
+  In den 2D-Ansichten einer Bühne ist sie eine gestrichelte Linie zum Ziehen.
   Alles daran Gespiegelte folgt. Werden alle Seiten zusammen verschoben, wandert die Ebene mit.
 
 ## Bewegen

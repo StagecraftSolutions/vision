@@ -125,10 +125,10 @@ Bereich am Artikel, „Vollbild“ öffnet ihn groß.
 - Ohne StageCraft (allgemeine Vision-Seite): Vision arbeitet mit dem lokalen Ordner.
 - Dazwischen gibt es bewussten Import und Export, keinen laufenden Sync. StageCraft greift nicht auf den Ordner zu.
 
-## Spiegeln und Vervielfältigen (`src/core/twin.ts`)
-- **Spiegelsymmetrisch** legt ein zweites Exemplar an einer Spiegelebene an ([bedienung.md](bedienung.md)). **Vervielfältigen** legt eine Reihe mit Abstand und Anzahl an.
+## Anordnen (`src/core/arrange.ts`, `src/core/twin.ts`)
+- Spiegelsymmetrisch, Reihe, Linie (Gurt, Rohr, Pfad) und Kreis, Bedienung in [bedienung.md](bedienung.md). `arrange.ts` rechnet die Plätze, `twin.ts` hält die Exemplare gleich.
 - Alle Exemplare werden gemeinsam bearbeitet: verschieben, verstellen, ansetzen, löschen, Farbe. Welches man anfasst, ist egal.
-- **Einzeln bearbeiten** löst ein Exemplar heraus, **Verbund lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
-- Bewegt man alle zusammen, wandern Spiegelebene und Reihe mit. Ein Teil gehört höchstens zu einem Verbund.
+- **Einzeln bearbeiten** löst ein Exemplar heraus, **Anordnung lösen** alle. Die Teile bleiben stehen. Ein Exemplar ganz löschen entfernt nur dieses.
+- Bewegt man alle zusammen, wandern Spiegelebene, Linie und Kreis mit. Ein Teil gehört höchstens zu einer Anordnung.
 - Echte Teile lassen sich nicht umstülpen. Vision dreht sie so, dass ihre Anschlüsse spiegelbildlich liegen, ein Knebel kann auf der anderen Seite sitzen.
-- Im Plan: `Plan.twins` (Ebene oder Abstand) und `Item.twin` (Verbund, Nummer, Vorbild). `edit()` in `main.ts` ruft nach jeder Änderung `settle` auf.
+- Im Plan: `Plan.twins` (Ebene, Abstand, `track` für Linien oder `arc` für Kreise) und `Item.twin` (Verbund, Nummer, Vorbild). `edit()` in `main.ts` ruft nach jeder Änderung `settle` auf.

@@ -738,11 +738,11 @@ export class Viewer {
   private overTrace(ray: Raycaster, hit: { id: string; at: Vector3 } | null, x: number, y: number, finger: boolean) {
     const t = this.seek!, W = this.host.clientWidth, H = this.host.clientHeight, see: Shown = (p) => { const s = p.clone().project(this.cam); return Math.abs(s.z) > 1 ? null : { x: ((s.x + 1) / 2) * W, y: ((1 - s.y) / 2) * H, z: s.z }; };
     t.move(see, x, y, t.kind === "rail" ? (finger ? 36 : 22) : finger ? 28 : 16, () => {
-      // Von vorn und von der Seite liegt alles in der Tiefe der Auswahl, von oben auf der Höhe des ersten Punkts
+      // Von vorn und von der Seite liegt alles in der Tiefe der Auswahl, von oben auf der Höhe, auf der sie steht
       const k = this.view === "seite" ? 0 : this.view === "oben" ? 1 : this.deep ? -1 : 2, flat = new Plane(new Vector3(...(k === 0 ? [1, 0, 0] : k === 2 ? [0, 0, 1] : [0, 1, 0]) as Vec3), k === 0 ? -t.base.x : k === 2 ? -t.base.z : 0);
       const point = this.nearest(this.seekList, ray, hit?.id ?? null, false, true, x, y, finger ? 28 : 16), free = (k < 0 || k === 1 ? hit?.at.clone() : null) ?? ray.ray.intersectPlane(flat, new Vector3()); if (!point && (!free || free.length() > 100000)) return null;
       const at = (point?.at ?? free!).clone(); if (!point) { if (this.grid) for (const j of [0, 1, 2]) { if (j === 1 && hit) continue; at.setComponent(j, Math.round(at.getComponent(j) / this.grid) * this.grid); } at.round(); }
-      if (k === 0) at.x = t.base.x; else if (k === 2) at.z = t.base.z; else if (k === 1) at.y = t.kind === "point" ? t.base.y : t.pts[0]?.y ?? at.y; return { at, name: point?.name ?? (hit && k < 2 && k !== 0 ? "Stelle auf der Oberfläche" : k === 0 || k === 2 ? "Freie Stelle" : "Stelle auf dem Boden") };
+      if (k === 0) at.x = t.base.x; else if (k === 2) at.z = t.base.z; else if (k === 1) at.y = t.base.y; return { at, name: point?.name ?? (hit && k < 2 && k !== 0 ? "Stelle auf der Oberfläche" : k === 0 || k === 2 ? "Freie Stelle" : "Stelle auf dem Boden") };
     });
     this.showTrace(); this.draw();
   }

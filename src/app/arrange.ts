@@ -1,6 +1,6 @@
 // „Anordnen“: ein Punkt für alle Arten, Teile gemeinsam zu stellen. Spiegeln, Symmetrie herstellen, Reihe, entlang einer Linie und auf einem Kreis. Rechnung: src/core/arrange.ts und twin.ts
 import { Matrix4, Vector3 } from "three";
-import { AXES, beside, carry, circle, drawn, halves, lengthOf, type Line, lines, most, radius, shapeOf, stepOf } from "../core/arrange.ts";
+import { AXES, beside, carry, circle, drawn, halves, lengthOf, type Line, lines, most, radius, seat, shapeOf, stepOf } from "../core/arrange.ts";
 import { bounds } from "../core/build.ts";
 import { addPlane } from "../core/groups.ts";
 import { activeItems, type Item, type Plan, type Track, type Twin, type Vec3 } from "../core/plan.ts";
@@ -42,7 +42,7 @@ export class Arrange {
 
   /** Gespiegelt wird an der zuletzt genutzten Ebene, sonst an einer neuen in der Raummitte oder neben der Auswahl */
   mirror() { this.start((items) => {
-    const plan = this.c.plan(), b = bounds(items, plan.parts), side = b.min.x > 0 || b.max.x < 0, known = [this.c.plane(), ...Object.keys(plan.planes ?? {})].find((p) => plan.planes?.[p] && !this.c.cuts(p, items));
+    const plan = this.c.plan(), b = bounds(items, plan.parts), side = b.min.x > -1 || b.max.x < 1, known = [this.c.plane(), ...Object.keys(plan.planes ?? {})].find((p) => plan.planes?.[p] && !this.c.cuts(p, items));
     this.make(items, (p) => { const id = known || addPlane(p, [side ? 0 : Math.ceil((b.max.x + 500) / 100) * 100, 0, 0], [1, 0, 0]), e = p.planes![id]; this.c.plane(id); return { mirror: true, at: [...e.at], by: [...e.by], plane: id }; }, "Spiegelsymmetrisch. Beide Seiten werden gemeinsam bearbeitet");
   }); }
   /** Zwei vorhandene Seiten werden spiegelbildlich. Liegt schon eine Ebene dazwischen, zählt diese */
@@ -52,8 +52,9 @@ export class Arrange {
       r = pair(p, half.a.map((i) => i.id), half.b.map((i) => i.id), { mirror: true, at: [...e.at], by: [...e.by], plane: id }); if ("of" in r) { this.c.plane(id); this.first(r.of); }
     }); this.c.say(!r ? "" : "why" in r ? r.why : "Symmetrisch. Beide Seiten werden ab jetzt gemeinsam bearbeitet");
   }); }
-  row() { this.start((items) => { const size = bounds(items, this.c.plan().parts).getSize(new Vector3()); this.make(items, () => ({ mirror: false, at: [0, 0, 0], by: [Math.max(500, Math.ceil((size.x + 200) / 100) * 100), 0, 0] }), "In einer Reihe. Abstand und Anzahl stehen im Feld „Anordnung“"); }); }
-  private middle(items: Item[]) { return bounds(items, this.c.plan().parts).getCenter(new Vector3()).round(); }
+  row() { this.start((items) => { const size = bounds(items, this.c.plan().parts).getSize(new Vector3()); this.make(items, () => ({ mirror: false, at: [0, 0, 0], by: [Math.max(500, Math.ceil((size.x + 200) / 100) * 100), 0, 0] }), "In einer Reihe. Abstand und Anzahl stehen unter „Anordnung“"); }); }
+  /** Mitte der Auswahl, auf der Höhe, auf der sie steht. Von oben gezeichnete Pfade behalten diese Höhe */
+  private middle(items: Item[]) { const p = this.c.plan().parts, m = bounds(items, p).getCenter(new Vector3()).round(); m.y = Math.round(seat(items, p).at.y * 100) / 100; return m; }
   /** Gurte und Rohre, die nicht selbst zur Auswahl gehören */
   private rails(items: Item[]) { const p = this.c.plan(), on = new Set(items.map((i) => i.id)); return lines(activeItems(p).filter((i) => !on.has(i.id)), p.parts); }
   private along(items: Item[], track: Track): Twin {
@@ -62,12 +63,12 @@ export class Arrange {
   }
   rail(of = "") { const run = (items: Item[]) => {
     const all = this.rails(of ? this.c.plan().items.filter((i) => i.twin?.of === of) : items); if (!all.length) { this.c.say("Im Plan ist noch keine Traverse und kein Rohr"); return; }
-    this.c.trace("rail", this.middle(items), all, (f) => { if (!("line" in f)) return; const track: Track = { pts: f.line.pts, rail: f.line.item }; if (of) this.change(of, (t) => { const { from, to, gap } = t.track ?? {}; t.track = { ...track, from, to, gap }; }); else this.make(items, () => this.along(items, track), `Aufgereiht an: ${f.line.name}. Anzahl und Abstand stehen im Feld „Anordnung“`); });
+    this.c.trace("rail", this.middle(items), all, (f) => { if (!("line" in f)) return; const track: Track = { pts: f.line.pts, rail: f.line.item }; if (of) this.change(of, (t) => { const { from, to, gap } = t.track ?? {}; t.track = { ...track, from, to, gap }; }); else this.make(items, () => this.along(items, track), `Aufgereiht an: ${f.line.name}. Anzahl und Abstand stehen unter „Anordnung“`); });
   }; if (of) run(this.c.movers()); else this.start(run); }
   path(of = "") { const run = (items: Item[]) => this.c.trace("path", this.middle(items), [], (f) => {
-    if (!("pts" in f)) return; const track: Track = { pts: f.pts, ...(f.smooth ? { smooth: true } : {}), ...(f.closed ? { closed: true } : {}) }; if (of) this.change(of, (t) => { const { from, to, gap } = t.track ?? {}; t.track = { ...track, ...(f.closed ? {} : { from, to }), gap }; }); else this.make(items, () => this.along(items, track), "Am Pfad aufgereiht. Anzahl und Abstand stehen im Feld „Anordnung“");
+    if (!("pts" in f)) return; const track: Track = { pts: f.pts, ...(f.smooth ? { smooth: true } : {}), ...(f.closed ? { closed: true } : {}) }; if (of) this.change(of, (t) => { const { from, to, gap } = t.track ?? {}; t.track = { ...track, ...(f.closed ? {} : { from, to }), gap }; }); else this.make(items, () => this.along(items, track), "Am Pfad aufgereiht. Anzahl und Abstand stehen unter „Anordnung“");
   }); if (of) run(this.c.movers()); else this.start(run); }
-  circle() { this.start((items) => { const s = bounds(items, this.c.plan().parts).getSize(new Vector3()); this.make(items, () => circle(items, Math.max(s.x, s.z)), "Fünf im Kreis. Anzahl, Winkel und Größe stehen im Feld „Anordnung“"); }); }
+  circle() { this.start((items) => { const s = bounds(items, this.c.plan().parts).getSize(new Vector3()); this.make(items, () => circle(items, Math.max(s.x, s.z)), "Fünf im Kreis. Anzahl, Winkel und Größe stehen unter „Anordnung“"); }); }
 
   /** Ändert Form oder Anzahl einer Linie oder eines Kreises */
   private change(of: string, f: (t: Twin) => void) { if (this.c.held(this.c.plan().items.filter((i) => i.twin?.of === of))) return; this.c.edit(() => { const p = this.c.plan(), t = structuredClone(p.twins![of]); f(t); if (t.track) for (const k of ["from", "to", "gap"] as const) if (t.track[k] === undefined) delete t.track[k]; reshape(p, of, t); const have = new Set(p.items.map((i) => i.id)); this.c.select(this.c.sel().filter((s) => have.has(s))); }); }
@@ -80,7 +81,7 @@ export class Arrange {
   panel(items: Item[]): Child[] {
     const of = this.of(items); if (!of) return []; const plan = this.c.plan(), t = plan.twins![of], n = items[0].twin!.n, one = items.every((i) => i.twin!.n === n), count = twinCount(plan, of), all = plan.items.filter((i) => i.twin?.of === of), shape = shapeOf(t), num = this.c.num.bind(this.c);
     const body = shape === "spiegel" ? this.mirrorPanel(of, t, n) : shape === "reihe" ? this.rowPanel(of, t, n, count, all) : shape === "linie" ? this.linePanel(of, t, count, num) : this.circlePanel(of, t, count, all, num);
-    return [h("section", { id: "twin" }, h("h2", {}, icon(shape === "spiegel" ? "spiegel" : shape === "reihe" ? "reihe" : shape === "kreis" ? "kreis" : t.track!.rail ? "gurt" : "pfad", 16), shape === "spiegel" ? "Spiegelsymmetrisch" : `${count} ${shape === "reihe" ? "in einer Reihe" : shape === "kreis" ? (Math.abs(t.arc!) >= 360 ? "auf einem Kreis" : "auf einem Bogen") : t.track!.rail ? "an einem Rohr" : "an einem Pfad"}`), h("p", { className: "muted" }, "Werden gemeinsam bearbeitet. Was du an einem änderst, ansetzt oder löschst, gilt für alle."), ...body,
+    return [h("section", { id: "twin" }, h("h2", { title: "Anordnung" }, icon(shape === "spiegel" ? "spiegel" : shape === "reihe" ? "reihe" : shape === "kreis" ? "kreis" : t.track!.rail ? "gurt" : "pfad", 16), shape === "spiegel" ? "Spiegelsymmetrisch" : `${count} ${shape === "reihe" ? "in einer Reihe" : shape === "kreis" ? (Math.abs(t.arc!) >= 360 ? "auf einem Kreis" : "auf einem Bogen") : t.track!.rail ? "an einem Rohr" : "an einem Pfad"}`), h("p", { className: "muted" }, "Werden gemeinsam bearbeitet. Was du an einem änderst, ansetzt oder löschst, gilt für alle."), ...body,
       h("div", { className: "row" }, h("button", { onclick: () => this.c.select(all.map((i) => i.id)) }, "Alle auswählen"), one && h("button", { id: "twin-one", title: "Löst dieses Exemplar heraus, die übrigen bleiben verbunden", onclick: () => { this.c.edit(() => leave(plan, of, n)); this.c.say("Dieses Exemplar ist jetzt für sich"); } }, "Einzeln bearbeiten"), h("button", { title: "Alle Teile bleiben stehen, jedes Exemplar ist danach für sich", onclick: () => this.c.edit(() => leave(plan, of)) }, "Anordnung lösen")))];
   }
   private realign(of: string, n: number, f: () => void, ns?: number[]) { this.c.edit(() => { const p = this.c.plan(); f(); align(p, of, n, ns); const have = new Set(p.items.map((i) => i.id)); this.c.select(this.c.sel().filter((s) => have.has(s))); }); }
@@ -99,7 +100,7 @@ export class Arrange {
     return [near.length > 1 && h("div", { className: "choice" }, h("label", {}, "Gurt", h("select", { id: "rail-at", onchange: (e: Event) => { const l = near[+(e.target as HTMLSelectElement).value]; if (l) this.change(of, (x) => { x.track = { ...x.track!, pts: l.pts, rail: l.item }; }); } }, at < 0 && h("option", { value: "-1", selected: true }, "Eigene Lage"), ...near.map((l, j) => h("option", { value: String(j), selected: j === at }, l.name))))),
       h("div", { className: "grid3" }, this.many(of, count, num), num("Abstand mm", stepOf(t), (x) => { if (x >= 1) this.change(of, (y) => { y.track!.gap = x; }); else this.c.show(); }), !shut && num("Rand Anfang", k.from ?? 0, (x) => this.change(of, (y) => { y.track!.from = Math.max(0, x); })), !shut && !k.gap && num("Rand Ende", k.to ?? 0, (x) => this.change(of, (y) => { y.track!.to = Math.max(0, x); }))),
       need > 1 && h("p", { className: "note", id: "line-over" }, `Die letzten stehen ${Math.round(need).toLocaleString("de")} mm über das Ende hinaus.`),
-      h("div", { className: "checks" }, check("Gleichmäßig verteilen", !k.gap, (on) => this.change(of, (x) => { if (on) delete x.track!.gap; else x.track!.gap = Math.round(stepOf(x)); }), "line-even", "Über die ganze Länge zwischen den Rändern"), check("Mit der Linie drehen", !!t.turn, (on) => this.change(of, (x) => { if (on) x.turn = true; else delete x.turn; }), "line-turn"),
+      h("div", { className: "row checks" }, check("Gleichmäßig verteilen", !k.gap, (on) => this.change(of, (x) => { if (on) delete x.track!.gap; else x.track!.gap = Math.round(stepOf(x)); }), "line-even", "Über die ganze Länge zwischen den Rändern"), check("Mit der Linie drehen", !!t.turn, (on) => this.change(of, (x) => { if (on) x.turn = true; else delete x.turn; }), "line-turn"),
         !k.rail && k.pts.length > 2 && check("Runde Ecken", !!k.smooth, (on) => this.change(of, (x) => { if (on) x.track!.smooth = true; else delete x.track!.smooth; }), "line-smooth"), !k.rail && k.pts.length > 2 && check("Geschlossen", shut, (on) => this.change(of, (x) => { if (on) { x.track!.closed = true; delete x.track!.from; delete x.track!.to; } else delete x.track!.closed; }), "line-shut")),
       h("div", { className: "row" }, k.rail ? h("button", { id: "line-again", onclick: () => this.rail(of) }, "Anderen Gurt wählen") : h("button", { id: "line-again", onclick: () => this.path(of) }, "Pfad neu zeichnen"))];
   }
@@ -107,10 +108,10 @@ export class Arrange {
     const first = Math.min(...all.map((i) => i.twin!.n)), lead = all.filter((i) => i.twin!.n === first), r = radius(t, lead), axis = AXES.findIndex(([a]) => Math.abs(v(a).dot(v(t.by).normalize())) > 0.999);
     /** Weg von der Mitte zum ersten Exemplar in der Kreisebene */
     const out = (x: Twin, l: Item[], n = v(x.by).normalize()) => { const d = l.reduce((s, i) => s.add(v(i.pos)), new Vector3()).divideScalar(l.length).sub(v(x.at)); return d.addScaledVector(n, -d.dot(n)); }, slide = (d: Vector3) => new Matrix4().setPosition(d);
-    return [h("div", { className: "grid3" }, this.many(of, count, num), num("Winkel °", t.arc!, (x) => { const a = Math.max(-360, Math.min(360, x)); if (Math.abs(a) >= 1) this.change(of, (y) => { y.arc = a; }); else this.c.show(); }, 15), num("Halbmesser mm", r, (x) => { if (x >= 50) this.moveFirst(of, (y, l) => { const d = out(y, l), q = d.length(); return slide(q < 1 ? new Vector3(0, 0, x) : d.multiplyScalar((x - q) / q)); }); else this.c.show(); }, 100)),
+    return [h("div", { className: "grid3" }, this.many(of, count, num), num("Winkel °", t.arc!, (x) => { const a = Math.max(-360, Math.min(360, x)); if (Math.abs(a) >= 1) this.change(of, (y) => { y.arc = a; }); else this.c.show(); }, 15), num("Radius mm", r, (x) => { if (x >= 50) this.moveFirst(of, (y, l) => { const d = out(y, l), q = d.length(); return slide(q < 1 ? new Vector3(0, 0, x) : d.multiplyScalar((x - q) / q)); }); else this.c.show(); }, 100)),
       h("div", { className: "choice" }, h("label", {}, "Lage", h("select", { id: "circle-axis", onchange: (e: Event) => { const a = AXES[+(e.target as HTMLSelectElement).value]?.[0]; if (!a) return; this.moveFirst(of, (y, l) => { const d = out(y, l), q = d.length(), full = l.reduce((s, i) => s.add(v(i.pos)), new Vector3()).divideScalar(l.length).sub(v(y.at)), to = a[1] ? new Vector3(0, 0, q) : new Vector3(0, q, 0); return slide(to.sub(full)); }, (y) => { y.by = [...a]; }); } }, axis < 0 && h("option", { value: "-1", selected: true }, "Schräg"), ...AXES.map(([, name], k) => h("option", { value: String(k), selected: k === axis }, name))))),
       h("p", { className: "muted" }, "Mitte in mm"), h("div", { className: "grid3" }, ...WAY.map((l, k) => num(l, t.at[k], (x) => this.change(of, (y) => { y.at = y.at.map((o, j) => (j === k ? x : o)) as Vec3; })))),
-      h("div", { className: "checks" }, check("Mit dem Kreis drehen", !!t.turn, (on) => this.change(of, (x) => { if (on) x.turn = true; else delete x.turn; }), "circle-turn", "Jedes Exemplar schaut gleich zur Mitte. Ohne Haken schauen alle in dieselbe Richtung")),
+      h("div", { className: "row checks" }, check("Mit dem Kreis drehen", !!t.turn, (on) => this.change(of, (x) => { if (on) x.turn = true; else delete x.turn; }), "circle-turn", "Jedes Exemplar schaut gleich zur Mitte. Ohne Haken schauen alle in dieselbe Richtung")),
       h("div", { className: "row" }, h("button", { id: "circle-at", title: "Das erste Exemplar bleibt stehen, der Kreis geht durch es hindurch", onclick: () => this.c.trace("point", v(t.at), [], (f) => { if ("at" in f) this.change(of, (x) => { x.at = clean(v(f.at)); }); }) }, "Mitte im Bild wählen"))];
   }
 }

@@ -171,7 +171,7 @@ const patch = new PatchView($("stage"), { plan: () => plan, sel: () => sel, sele
 function openPatch() { endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */
 const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit(f) { edit(f); bar(); }, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; }, whole: () => isStage(),
-  marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub }), pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: () => { const c = chosen(), of = arranging.of(c); return of ? phone() && panel("arranged", [icon("anordnen"), h("span", { className: "t" }, "Anordnung")], "Anordnung", arranging.panel(c)) : arranging.can(c) && tool("anordnen", "Anordnen", { id: "deck-arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: () => $("deck-arrange") && arrangeMenu($("deck-arrange").getBoundingClientRect().left, $("deck-arrange").getBoundingClientRect().top - 250) }); } });
+  marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub }), pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: arrangeSign });
 /** Eine Bühne hat eigene Ansichten in 2D für Oben, Vorn, Seite und Hinten. 3D dient zum Überprüfen */
 const isStage = () => plan.level === "baugruppe" && plan.kind === "buehne";
 const faceOf = (v: View): StageFace | null => (v === "3d" || v === "live" ? null : v);
@@ -687,16 +687,22 @@ const nameOfTwin = (of: string) => { const first = plan.items.filter((i) => i.tw
 /** Anordnen: spiegeln, Reihe, Linie und Kreis (arrange.ts) */
 const arranging = new Arrange({ plan: () => plan, movers, sel: () => sel, select(ids) { plane = ""; sel = ids; show(); }, grab, edit(f) { edit(f); if (planner.on) bar(); }, say, held, refused, plane(id) { if (id) lastPlane = id; return lastPlane; }, pickPlane, cuts, num, show: () => show(),
   trace(kind, base, lines, done) { startTrace(new Trace(kind, lines, base, { hint(t) { $("hint").textContent = t; }, changed() { planner.trace(trace); viewer.trace(trace); bar(); }, done(f) { endTrace(); done(f); } })); } });
+/** Zu welcher Auswahl die Leiste am Handy gerade passt */
+let barFor = "";
 /** Gerade wird im Bild ein Gurt, ein Pfad oder ein Mittelpunkt gezeigt */
 let trace: Trace | null = null;
-function startTrace(t: Trace) { closeMenu(); if (flatItem || patchOn || rig.open || viewer.view === "live") setView("3d"); viewer.measure(null); trace = t; viewer.trace(t); planner.trace(t); clearTimeout(said); $("hint").textContent = t.text(); bar(); }
+function startTrace(t: Trace) { closeMenu(); arranged.hidden = true; if (flatItem || patchOn || rig.open || viewer.view === "live") setView("3d"); viewer.measure(null); trace = t; viewer.trace(t); planner.trace(t); clearTimeout(said); $("hint").textContent = t.text(); bar(); }
 function endTrace() { if (!trace) return; trace = null; viewer.trace(null); planner.trace(null); $("hint").textContent = ""; bar(); }
 /** Liste der Anordnungen, aus dem Menü, der rechten Spalte und der Leiste */
 function arrangeMenu(x: number, y: number) {
   if (refused()) return; const items = movers(); if (!items.length) { say("Erst etwas auswählen"); return; } if (held(items)) return; if (!arranging.can(items)) { say("Davon gehört schon etwas zu einer Anordnung, bitte erst lösen"); return; }
   openMenu(x, y, arranging.ways(items).map((l) => l.map((w) => h("button", { role: "menuitem", className: "way", id: `arrange-${w.id}`, title: w.title, onclick: () => { closeMenu(); w.run(); } }, icon(w.icon), h("span", {}, w.name)))));
 }
-const arrangeTool = (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); arrangeMenu(r.left, planner.on && phone() ? r.top - 260 : r.top); };
+/** Am Handy liegt das Feld zur Anordnung auf Wunsch über dem Bild, die rechte Spalte ist dort weit weg */
+const arranged = h("div", { id: "arranged", hidden: true }); $("stage").append(arranged);
+/** „Anordnen“ in der Leiste. Gehört die Auswahl schon zu einer Anordnung, öffnet sich am Handy deren Feld, sonst steht es rechts */
+function arrangeSign(): Child { const c = chosen(), of = arranging.of(c); return of ? phone() && tool("anordnen", "Anordnung", { id: "arranged-open", title: "Anzahl, Abstand und Form der Anordnung", on: !arranged.hidden, onclick: () => { arranged.hidden = !arranged.hidden; show(); bar(); } }) : arranging.can(c) && tool("anordnen", "Anordnen", { id: "bar-arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: () => { const r = $("bar-arrange").getBoundingClientRect(); arrangeMenu(r.left, r.top - 250); } }); }
+const arrangeTool = (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); arrangeMenu(r.left, r.top); };
 /** Sperrt die Auswahl, oder gibt sie frei, wenn alles davon gesperrt ist */
 function lock() {
   const items = chosen(), ids = new Set(items.map((i) => i.id)), on = !items.every((i) => i.locked); if (!items.length) return;
@@ -964,6 +970,7 @@ function right() {
     else if (one) out.push(h("p", { className: "muted" }, "Lage in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", decks ? "Bühnenhöhe" : "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, one.pos[k], (v) => { if (k === 1 && decks) deckHeight = v; const d: Vec3 = [0, 0, 0]; d[k] = v - one.pos[k]; shift(d); }))));
     else if (decks) out.push(h("div", { className: "grid3" }, num("Bühnenhöhe mm", items[0].pos[1], (v) => { deckHeight = v; apply(new Map(items.map((i) => [i.id, { pos: [i.pos[0], v, i.pos[2]], rot: i.rot }]))); }))); 
     if (!one && !fixed) out.push(h("p", { className: "muted" }, "Verschieben um, in mm"), h("div", { className: "grid3" }, ...(["Links/rechts", "Höhe", "Vorn/hinten"] as const).map((l, k) => num(l, 0, (v) => { const d: Vec3 = [0, 0, 0]; d[k] = v; shift(d); }))));
+    out.push(...arranging.panel(items));
     if (one && isPoint(p!) && !fixed) out.push(h("div", { className: "grid3" }, num("Traglast kg", p!.loadKg ?? 0, (v) => edit(() => ratePoint(plan, one, v > 0 ? v : undefined)), 50)));
     if (one) out.push(...loadOf(one, weigh), ...groundOf(one, low));
     if (one && !fixed) out.push(...stance(one, p!));
@@ -977,7 +984,6 @@ function right() {
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), together && h("button", { id: "group-enter", title: "Auch per Doppelklick", onclick: () => enterGroup(full!) }, "Gruppe öffnen"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), groupsOf(items).length > 0 && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), arranging.can(items) && h("button", { id: "arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: arrangeTool }, "Anordnen"), inCloud() && cloud!.canShelve(items) && h("button", { id: "shelve", title: "Nimmt es aus dem Plan, in der Materialliste bleibt es", onclick: () => { const ids = items.map((i) => i.id); edit(() => { cloud!.shelve(ids); sel = []; }); } }, "Zurücklegen"), !items.every((i) => i.locked) && h("button", { title: inCloud() ? "Entf: senkt auch die Menge in der Materialliste" : "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
-    out.push(...arranging.panel(items));
     if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: openPatch }, "Patch")));
     out.push(...effectPanel(ctx, false), ...lampPanel(ctx), gdtfButton());
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
@@ -1021,6 +1027,8 @@ function show() {
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
   mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); patch.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#patch :is(input, select)")) e.disabled = true;
+  { const l = !arranged.hidden && !trace ? arranging.panel(chosen()) : []; if (!l.length) arranged.hidden = true; arranged.replaceChildren(...l.filter((x): x is Node => x instanceof Node)); arranged.style.bottom = `${$("bar").offsetHeight + 16}px`; }
+  { const now = phone() && !planner.on ? `${arranging.can(chosen())}|${JSON.stringify(plan.twins?.[arranging.of(chosen())] ?? "")}` : ""; if (now !== barFor) { barFor = now; bar(); } }
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
   $<HTMLButtonElement>("undo").disabled = !undo.length; $<HTMLButtonElement>("redo").disabled = !redo.length;
 }
@@ -1058,7 +1066,7 @@ function bar() {
       !rack && check("Abstrahlwinkel", viewer.coverage, (on) => { viewer.coverage = on; show(); }, { id: "coverage" }, "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden"),
       plan.level !== "komponente" && check("Live-Bild", mirror.beside, () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } }, { id: "mirror-on", desk: true }, "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster"),
       h("label", {}, "Licht", light)]),
-    fitTool()]);
+    fitTool(), phone() && !guarded && arrangeSign()]);
 }
 
 // ---------- Fenster ----------

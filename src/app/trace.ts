@@ -6,15 +6,17 @@ import type { Vec3 } from "../core/plan.ts";
 /** Stelle im Bild, `z` ordnet nach der Tiefe, kleiner liegt weiter vorn. null: nicht im Bild */
 export type Shown = (p: Vector3) => { x: number; y: number; z: number } | null;
 export type Found = { line: Line } | { pts: Vec3[]; smooth: boolean; closed: boolean } | { at: Vec3 };
+/** Am Handy gibt es kein Escape und kein Enter, dort stehen die Knöpfe in der Leiste */
+const keys = matchMedia("(pointer: coarse)").matches ? ["", "Der erste Punkt schließt den Pfad"] : [". Escape bricht ab", "Enter beendet den Pfad, der erste Punkt schließt ihn"];
 const ask = { rail: "Gurt oder Rohr antippen", point: "Mitte des Kreises antippen" };
 const plain = (v: Vector3) => v.toArray().map((x) => Math.round(x * 100) / 100 + 0) as Vec3;
 
 export class Trace {
   pts: Vector3[] = []; /** Punkt unter dem Zeiger */ at: Vector3 | null = null; over: Line | null = null; /** Der nächste Punkt schließt den Pfad */ shut = false; smooth = false;
-  readonly kind: "rail" | "path" | "point"; readonly lines: Line[]; /** Mitte der Auswahl, gibt von vorn und von der Seite die Tiefe vor */ readonly base: Vector3;
+  readonly kind: "rail" | "path" | "point"; readonly lines: Line[]; /** Mitte der Auswahl. Was die Ansicht nicht zeigt, kommt von hier: von vorn die Tiefe, von oben die Höhe */ readonly base: Vector3;
   private on: { hint(t: string): void; changed(): void; done(f: Found): void };
   constructor(kind: Trace["kind"], lines: Line[], base: Vector3, on: Trace["on"]) { this.kind = kind; this.lines = lines; this.base = base; this.on = on; }
-  text(): string { return this.kind !== "path" ? `${ask[this.kind]}. Escape bricht ab` : this.pts.length < 2 ? `${this.pts.length ? "Nächsten" : "Ersten"} Punkt des Pfads antippen` : "Nächsten Punkt antippen. Enter beendet den Pfad, der erste Punkt schließt ihn"; }
+  text(): string { return this.kind !== "path" ? `${ask[this.kind]}${keys[0]}` : this.pts.length < 2 ? `${this.pts.length ? "Nächsten" : "Ersten"} Punkt des Pfads antippen` : `Nächsten Punkt antippen. ${keys[1]}`; }
   /** Zeiger an der Stelle x, y im Bild. `free` liefert die Stelle im Raum */
   move(see: Shown, x: number, y: number, reach: number, free: () => { at: Vector3; name: string } | null) {
     if (this.kind === "rail") { this.over = this.find(see, x, y, reach); this.on.hint(this.over ? `${this.over.name}, ${metres(new Vector3(...this.over.pts[0]).distanceTo(new Vector3(...this.over.pts[1])))}` : this.text()); return; }

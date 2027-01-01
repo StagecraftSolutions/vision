@@ -98,8 +98,8 @@ export function toStart(items: Item[], parts: Record<string, Part>, t: Twin): vo
 }
 /** Kreis, auf dem die Auswahl schon liegt: Mitte in Richtung Raummitte, so groß, dass sich `count` Exemplare nicht berühren */
 export function circle(items: Item[], wide: number, count = 5): Twin {
-  const at = middle(items), r = Math.max(1000, Math.ceil((wide * 1.25 * count) / (2 * Math.PI) / 100) * 100), to = new Vector3(-at.x, 0, -at.z); if (to.length() < 100) to.set(0, 0, -1);
-  return { mirror: false, at: round(at.addScaledVector(to.normalize(), r)), by: [0, 1, 0], arc: 360, turn: true, count };
+  const at = middle(items), r = Math.max(1000, Math.ceil((wide * 1.25 * count) / (2 * Math.PI) / 100) * 100), to = Math.abs(at.x) > Math.abs(at.z) ? new Vector3(-Math.sign(at.x), 0, 0) : new Vector3(0, 0, at.z < 0 ? 1 : -1);
+  return { mirror: false, at: round(at.addScaledVector(to, r)), by: [0, 1, 0], arc: 360, turn: true, count };
 }
 /** Halbmesser des Kreises, gemessen an den Teilen eines Exemplars */
 export const radius = (t: Twin, items: Item[]) => { const n = v(t.by).normalize(), d = middle(items).sub(v(t.at)); return d.addScaledVector(n, -d.dot(n)).length(); };

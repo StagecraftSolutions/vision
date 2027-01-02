@@ -35,6 +35,7 @@ import { deviceForm } from "./forms.ts";
 import { Intro } from "./intro.ts";
 import { AGAIN, START } from "../core/intro.ts";
 import { soundCones } from "./soundcone.ts";
+import { arrayOf, chainOf } from "../core/array.ts";
 import { guide, guides, membersOf, type MirrorPlane } from "../core/groups.ts";
 import { outline } from "../core/arrange.ts";
 import type { Grip, Marks, Reading as Size } from "../core/grips.ts";
@@ -419,7 +420,7 @@ export class Viewer {
       this.pose(o, this.as(i), part); o.visible = on.has(i.id) && this.seen(i);
     }
     this.grips(); if (this.tape) this.tape.list = [];
-    this.feet(); this.wire(); this.sound();
+    this.feet(); this.chains(); this.wire(); this.sound();
     if (this.lane) { const h = this.reach(); this.way.low = h.min.y - 60; this.way.high = h.max.y + 60; this.keepLane(); }
     this.refresh();
   }
@@ -503,6 +504,16 @@ export class Viewer {
       if (o.userData.part.origin !== "top" || o.userData.legs === key) continue;
       o.userData.legs = key; const old = o.getObjectByName("legs") as Mesh | undefined; old?.removeFromParent(); old?.geometry.dispose();
       const l = f && legs(o.userData.part, f.at, f.height); if (l) { l.name = "legs"; l.raycast = () => {}; o.add(l); }
+    }
+  }
+  /** Kompressionsketten hinten am Line-Array. Sie hängen am Kompressionsrahmen und wandern mit ihm */
+  private chains() {
+    const items = this.active(), all = items.some((i) => this.plan.parts[i.part].press) ? mates(items, this.plan.parts) : [];
+    for (const i of items) {
+      const o = this.objs.get(i.id); if (!o || !this.plan.parts[i.part].press) continue; const a = arrayOf(i.id, items, this.plan.parts, all); let m = o.getObjectByName("kette") as Mesh | undefined; if (!a) { m?.removeFromParent(); continue; }
+      if (!m) { m = new Mesh(CHAIN, STEEL); m.name = "kette"; m.raycast = () => {}; o.add(m); }
+      const back = new Quaternion(...i.rot).invert(), [p, q] = chainOf(a.frame, i, this.plan.parts).map((x) => x.sub(new Vector3(...i.pos)).applyQuaternion(back)), d = q.clone().sub(p), l = d.length(); if (l < 1) continue;
+      m.scale.set(11, l, 11); m.position.copy(p).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.divideScalar(l));
     }
   }
   /** Stellt bewegliche Teile und die Anschlagart im Modell ein. Nicht gewählte Anschlagarten werden ausgehängt */

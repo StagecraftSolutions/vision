@@ -124,6 +124,8 @@ export interface Part {
   loadNote?: string;
   /** Flugrahmen: Programm des Herstellers, mit dem der Aufbau zu prüfen ist */
   planner?: string;
+  /** Kompressionsrahmen unter dem untersten Element: höchste Kompressionskraft in kg */
+  press?: number;
   /** Traglast je Anschluss, geht vor `loadKg` */
   loads?: Rated[];
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */

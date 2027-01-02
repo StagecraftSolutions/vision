@@ -38,7 +38,7 @@ import { walls } from "../core/screen.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { swap } from "../core/swap.ts";
 import { attach, clashes, connected, mates, moved, type Mate, type Pose } from "../core/snap.ts";
-import { arrayOf, holes, plannerOf, setupOf, sideOf } from "../core/array.ts";
+import { arrayOf, holes, itemsOf, plannerOf, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
@@ -173,7 +173,7 @@ function sheetNow(): Sheet | null {
 let onPlate = "";
 function setFace(id: string, face: Face) { edit(() => { const i = plan.items.find((x) => x.id === id)!; if (face.strip || face.plugs?.some(Boolean) || face.rows?.some((r) => r.length)) i.face = face; else delete i.face; }); }
 /** Eigene Ansicht für ein Line-Array. Sie liegt über dem Raum, darunter bleibt alles stehen, wie es war */
-const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, safe: () => guarded, unlock: () => setGuard(false), dialog: (t, ...kids) => frame(t, ...kids), scan: (from, ahead, us) => viewer.slice(from, ahead, us), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
+const rig = new ArrayView($("array"), { plan: () => plan, library: () => lib.parts.values(), edit, drag, commit, say, safe: () => guarded, unlock: () => setGuard(false), dialog: (t, ...kids) => frame(t, ...kids), scan: (from, ahead, us) => viewer.slice(from, ahead, us), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); endTrace(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
 /** Öffnet die LED-Wand, zu der das Teil gehört, und wählt sie ganz */
 function openWall(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); if (!plan.parts[plan.items.find((i) => i.id === id)?.part ?? ""]?.screen) return false; endTrace(); return led.show(id) && (show(), true); }
@@ -647,7 +647,7 @@ function stance(one: Item, part: Part): Child[] {
   const hung = hungBy(one.id, all, plan.parts), array = arrayOf(one.id, all, plan.parts);
   if (array) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "array-open", title: "Auch per Doppelklick", onclick: () => openArray(one.id) }, "Line-Array bearbeiten")));
   if (hung) {
-    const side = array && sideOf([array.frame, ...array.modules], plan.parts, setupOf(array, plan.parts)), frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], limit = side ? side.limit : frame.loadKg, over = limit !== undefined && hung.kg > limit, n = hung.ids.size - 1;
+    const side = array && sideOf(itemsOf(array), plan.parts, setupOf(array, plan.parts)), frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], limit = side ? side.limit : frame.loadKg, over = limit !== undefined && hung.kg > limit, n = hung.ids.size - 1 - (array?.press ? 1 : 0);
     out.push(h("p", { className: over ? "note" : "note info", id: "hung" }, `${n} ${n === 1 ? "Element" : "Elemente"}, ${hung.kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${hung.open ? ` ohne ${hung.open} Teil${hung.open > 1 ? "e" : ""} ohne Gewichtsangabe` : ""}. Der Flugrahmen neigt sich ${Math.abs(hung.tilt).toLocaleString("de")}° nach ${hung.tilt < 0 ? "oben" : "unten"}.${limit !== undefined ? ` ${over ? "Zu schwer: " : ""}${side ? `In Loch ${side.frame.hole} von ${holes(array!, plan.parts).count}` : "Er"} trägt ${side ? "er" : ""} laut Hersteller bis ${limit} kg.`.replace("trägt  ", "trägt ") : ""} Gerechnet mit dem Schwerpunkt in der Gehäusemitte, das ersetzt nicht das Prüfprogramm des Herstellers (${plannerOf(frame)}).`));
   }
   return out;
@@ -944,7 +944,7 @@ function updates(): HTMLElement[] | null {
     ...rest.map((x) => h("div", {}, h("b", {}, x.now.name), `: ${describe(x)}`, rest.length > 1 && h("div", {}, h("button", { onclick: () => take([x.now]) }, "Nur dieses")))),
     h("button", { className: "main", onclick: () => take(rest.map((x) => x.now)) }, rest.length > 1 ? "Alle übernehmen" : "Übernehmen"))];
 }
-async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (patchOn || cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
+async function refresh() { lib.state = "laden"; left(); await lib.load(); cabling.forget(); if (rig.open) rig.update(); if (patchOn || cabling.on || wiresOf(plan.items).length) show(); else left(); picker.refresh(); renewExample(); }
 /** Ein Beispiel ohne eigene Änderungen folgt der Library von selbst */
 function renewExample() {
   const f = store.filed(plan.id); if (!f.example || f.dirty || dragged || undo.length || redo.length) return;

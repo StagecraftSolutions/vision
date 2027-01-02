@@ -46,3 +46,12 @@ Sie entsteht aus der Einstellung: Teile, Loch, Winkel, Schalterstellungen, Zeich
 Die Ansicht hängt nicht am Produkt. Nötig sind in der Library: Flugrahmen mit gerasterter Schiene (`motion` mit `step` und `label`) und einem `hang` daran, Elemente mit Verbindung `rig-…` und gerastertem Winkel, dazu `sound`. Ohne `sound` fehlt nur die Abstrahlung.
 
 Vorhanden sind dBTechnologies VIO L208 mit DRK-208 und d&b KSL8/KSL12 mit Z5721. Beim KSL sind alle Winkel nur bis 10 Tops frei, darüber muss ArrayCalc prüfen. Vision prüft diese Grenze nicht, es vergleicht nur das Gewicht mit 1440 kg.
+
+## Zug oder Kompression
+
+Gibt es in der Library zum System einen Kompressionsrahmen (`specs.pressKg`, bisher d&b Z5724 für KSL), lässt sich unter „Aufbau“ zwischen Zug und Kompression umschalten.
+
+- Kompression setzt den Rahmen unter das unterste Element und zeichnet die Kette von der Lochschiene zu seinem Schäkel, in 3D, in der Seitenansicht und im Dokument. „Element dazu“ und „Unterstes weg“ nehmen ihn mit.
+- Das Set zählt mit 41 kg zu Gewicht und Neigung, gerechnet in der Mitte des Rahmens. Kette und Hebelzug hängen in Wirklichkeit weiter hinten.
+- Die Winkel bleiben dieselben. Die Aufbauanleitung wechselt: gerade zusammenbauen, spannen, sichern, beim Abbau zuerst entspannen.
+- Nicht gerechnet: nötige Kompressionskraft, Lage des Kettenglieds und welche Elemente vorher auf Zug gesteckt werden müssen. Das sagt ArrayCalc. Die Grenze von 1000 kg steht nur als Hinweis da.

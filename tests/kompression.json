@@ -1,0 +1,79 @@
+{
+ "id": "dbaudio_z5724",
+ "name": "d&b audiotechnik Z5724 KSL-Kompressionsset",
+ "shortName": "KSL-Kompressionsset Z5724",
+ "category": "rigging/halterungen",
+ "kind": "speaker_mount",
+ "manufacturer": "d&b audiotechnik",
+ "partNumber": "Z5724",
+ "description": "Kompressionsset für KSL8 und KSL12: Der Kompressionsrahmen Z5725 (16 kg) sitzt unter dem untersten Top, eine Kette Z5709 führt hinten zur Lochschiene des Flugrahmens. Das Array wird gerade zusammengebaut, ein Hebelzug zieht es danach in die gesteckten Winkel. Höchstens 1000 kg Kompressionskraft. Kraft und Lage des Kettenglieds rechnet d&b ArrayCalc aus.",
+ "dimensions": {
+  "w": 1000,
+  "h": 242,
+  "d": 662
+ },
+ "mount": {
+  "fits": [
+   "rig-dbaudio-ksl"
+  ]
+ },
+ "weightKg": 41,
+ "specs": {
+  "form": "Kompressionsrahmen",
+  "forModels": "KSL8, KSL12",
+  "mounting": "zwei Bolzen vorn, Splay Link des untersten Tops hinten",
+  "tilt": "keine, folgt dem untersten Top",
+  "pressKg": 1000,
+  "planner": "d&b ArrayCalc"
+ },
+ "media": {
+  "image": null,
+  "model": {
+   "file": "dbaudio_z5724.glb",
+   "note": "Eigenes, vereinfachtes Modell des Kompressionsrahmens mit Schäkel nach der Maßzeichnung. Höhe samt stehendem Schäkel aus dem Modell. Kette, Hebelzug und Kettensack sind nicht im Modell, zählen aber zum Gewicht."
+  }
+ },
+ "dock": [
+  {
+   "id": "oben",
+   "system": "rig-dbaudio-ksl",
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "turns": 1
+  }
+ ],
+ "hang": [
+  {
+   "id": "kette",
+   "role": "up",
+   "origin": [
+    0,
+    103,
+    -336
+   ]
+  }
+ ],
+ "loads": [
+  {
+   "at": [
+    "kette"
+   ],
+   "use": "hang",
+   "kg": 1000,
+   "note": "Höchste Kompressionskraft laut Hersteller, kein Anschlagpunkt zum Heben"
+  }
+ ]
+}

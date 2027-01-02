@@ -1,14 +1,14 @@
 // Eigene Ansicht für ein Line-Array: Loch und Winkel stecken, Seitenansicht mit Pins, Abstrahlung im Schnitt, Aufbauanleitung.
 // Die Einstellung landet sofort im Plan. Rechnung: src/core/array.ts und src/core/sound.ts
-import { arrange, arrayOf, guide, hits, holes, pin, place, plannerOf, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
-import { activeItems, type Plan } from "../core/plan.ts";
+import { arrange, arrayOf, guide, hits, holes, itemsOf, pin, place, plannerOf, pressFor, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
+import { activeItems, type Part, type Plan } from "../core/plan.ts";
 import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "../core/sound.ts";
 import { earAt, floorAt, profile, slopes, strike, type Listen } from "../core/floor.ts";
 import { earLine, listenOf, membersOf, section } from "../core/section.ts";
 import { h, type Child } from "./dom.ts";
 import type { Vector3 } from "three";
 
-export interface ArrayCtx { plan(): Plan; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; /** Nur ansehen */ safe(): boolean; unlock(): void; /** Höhen der Flächen des Raummodells entlang einer Linie. null: kein Modell im Plan */ scan(from: Vector3, ahead: Vector3, us: number[]): { u: number; ys: number[] }[] | null; dialog(title: string, ...kids: Child[]): void }
+export interface ArrayCtx { plan(): Plan; library(): Iterable<Part>; edit(f: () => void): void; drag(f: () => void): void; commit(): void; say(t: string): void; close(): void; /** Nur ansehen */ safe(): boolean; unlock(): void; /** Höhen der Flächen des Raummodells entlang einer Linie. null: kein Modell im Plan */ scan(from: Vector3, ahead: Vector3, us: number[]): { u: number; ys: number[] }[] | null; dialog(title: string, ...kids: Child[]): void }
 
 /** Je 3 dB eine Stufe, hell ist laut. Eine Farbe in Abstufungen, damit laut und leise auch ohne Farbsehen lesbar bleiben */
 const STEP = 3, RAMP = [[204, 227, 253], [157, 200, 247], [106, 171, 241], [51, 140, 237], [35, 112, 205], [23, 87, 172], [14, 61, 126], [13, 45, 92], [13, 32, 62]], QUIET = [15, 22, 36];
@@ -39,9 +39,10 @@ export class ArrayView {
   /** Neue Einstellung in den Plan. `live`: während ein Regler gezogen wird */
   private put(to: Setup, tilt?: number, live = false) {
     const a = this.array(), p = this.c.plan(); if (!a) return;
-    if ([a.frame, ...a.modules].some((i) => i.locked)) { this.c.say("Das Array ist gesperrt"); this.update(); return; }
-    const set = arrange(a, to, activeItems(p), p.parts, tilt); if (set.length !== to.pins.length + 1) { this.c.say("Diese Elemente lassen sich so nicht verbinden"); return; }
-    const run = () => place(p.items, a, set);
+    if (itemsOf(a).some((i) => i.locked)) { this.c.say("Das Array ist gesperrt"); this.update(); return; }
+    const extra = to.press && !p.parts[to.press] ? pressFor(a, p.parts, this.c.library()) : null, parts = extra ? { ...p.parts, [extra.id]: extra } : p.parts;
+    const set = arrange(a, to, activeItems(p), parts, tilt); if (set.length !== to.pins.length + (to.press ? 2 : 1)) { this.c.say("Diese Elemente lassen sich so nicht verbinden"); return; }
+    const run = () => { if (extra) p.parts[extra.id] = structuredClone(extra); place(p.items, a, set); };
     if (live) { this.rough = true; this.c.drag(run); this.update(); } else { this.rough = false; this.c.edit(run); }
   }
   /** Neigung an zwei Kettenzügen */
@@ -54,7 +55,7 @@ export class ArrayView {
   update() {
     if (!this.id) return; const a = this.array(); if (!a) { this.c.close(); return; }
     const p = this.c.plan(), held = document.activeElement as HTMLElement | null, key = held && this.host.contains(held) ? held.dataset.key : undefined, top = this.host.querySelector(".arr-rig")?.scrollTop ?? 0;
-    this.a = a; this.setup = setupOf(a, p.parts); this.side = sideOf([a.frame, ...a.modules], p.parts, this.setup);
+    this.a = a; this.setup = setupOf(a, p.parts); this.side = sideOf(itemsOf(a), p.parts, this.setup);
     // Wird gerade am Loch gezogen, bleibt der Regler stehen und nur der Rest wird neu gezeichnet
     if (this.rough && this.host.querySelector(".arr-rig")) { this.host.querySelector("#array-facts")!.replaceChildren(...this.facts()); this.host.querySelector("#array-scale")!.replaceChildren(this.scale()); this.host.querySelector("#array-draw")!.replaceChildren(this.drawing()); this.maps(); return; }
     this.host.replaceChildren(h("div", { className: "arr-rig" }, ...this.controls()), h("div", { className: "arr-draw", id: "array-draw" }, this.drawing()), h("div", { className: "arr-sound" }, ...this.soundBar(), h("div", { id: "array-maps" }), ...this.notes()));
@@ -79,10 +80,18 @@ export class ArrayView {
       h("div", { id: "array-scale" }, this.scale()), range,
       !a.free && (!a.hooks.length || a.hooks.length === 2) ? h("label", { className: "arr-tilt" }, "Neigung des Rahmens in Grad, nach unten positiv", h("input", { type: "number", step: "0.5", value: String(-side.frame.angle), "data-key": "tilt", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && Math.abs(v) <= 60) { if (a.hooks.length) this.lean(v); else this.put(this.setup, v); } } })) : null,
       h("div", { id: "array-facts" }, ...this.facts()),
+      this.mode(),
       h("h2", {}, "Winkelpins ", h("small", {}, "von oben nach unten")), h("ul", { className: "arr-list" }, ...angle),
       h("div", { className: "row" }, h("button", { "data-key": "mehr", onclick: () => count(1), disabled: side.elements.length >= 24 }, "Element dazu"), h("button", { "data-key": "weniger", onclick: () => count(-1), disabled: side.elements.length < 2 }, "Unterstes weg")),
       h("div", { className: "row" }, h("button", { id: "array-guide", onclick: () => this.manual() }, "Aufbauanleitung")),
     ];
+  }
+  /** Zug oder Kompression, wenn es für das System einen Kompressionsrahmen gibt */
+  private mode(): Child {
+    const press = pressFor(this.a, this.c.plan().parts, this.c.library()), on = !!this.a.press; if (!press) return null;
+    const set = (to: boolean) => { if (to === on) return; const { press: _, ...rest } = this.setup; this.put(to ? { ...rest, press: press.id } : rest); }, b = (to: boolean, text: string, title: string) => h("button", { className: to === on ? "on" : "", "aria-pressed": to === on, title, "data-key": to ? "druck" : "zug", onclick: () => set(to) }, text);
+    return h("div", { className: "arr-mode" }, h("h2", {}, "Aufbau"), h("div", { className: "arr-pins", role: "group", "aria-label": "Aufbau auf Zug oder Kompression" }, b(false, "Zug", "Winkel werden beim Anheben Element für Element eingenommen"), b(true, "Kompression", "Array gerade hängen, danach mit Kette und Hebelzug in die Winkel ziehen")),
+      h("p", { className: "muted" }, on ? `Unten sitzt der Kompressionsrahmen, mit Kette und Hebelzug ${n1(press.weightKg ?? 0)} kg. Höchstens ${n1(press.press!)} kg Kraft. Wie viel nötig ist, sagt ${plannerOf(this.c.plan().parts[this.a.frame.part])}.` : "Jedes Element nimmt seinen Winkel beim Anheben ein."));
   }
   private facts(): Node[] {
     const { side, setup, a } = this, over = a.free && side.limit !== undefined && side.kg > side.limit, two = a.hooks.length > 1, overTwo = two && side.twoLimit !== undefined && side.kg > side.twoLimit;
@@ -101,7 +110,7 @@ export class ArrayView {
 
   // ---------- Mitte: Seitenansicht mit Pins ----------
   private drawing(print = false): Node {
-    const { side } = this, pts = [...side.elements.flatMap((e) => e.shape), ...side.frame.bar], us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), pad = 0.12, left = 0.34, right = 0.62, top = 0.3;
+    const { side } = this, pts = [...side.elements.flatMap((e) => e.shape), ...side.frame.bar, ...(side.press?.shape ?? [])], us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), pad = 0.12, left = 0.34, right = 0.62, top = 0.3;
     const u0 = Math.min(...us) - left, u1 = Math.max(...us) + right, y1 = Math.max(...ys) + top, y0 = Math.min(...ys) - pad, k = 200, W = (u1 - u0) * k, H = (y1 - y0) * k, X = (u: number) => (u - u0) * k, Y = (y: number) => (y1 - y) * k, P = (p: [number, number]) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`;
     const g = s("svg", { viewBox: `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`, class: `arr-svg side${print ? " print" : ""}`, role: "img", "aria-label": `Seitenansicht mit ${side.elements.length} Elementen` }), hook = side.frame.holes[side.frame.hole - 1], [a, b] = side.frame.bar;
     if (this.a.hooks.length < 2) g.append(s("line", { x1: X(side.center[0]), x2: X(side.center[0]), y1: Y(hook[1]), y2: Y(side.center[1]), class: "plumb" }));
@@ -109,6 +118,7 @@ export class ArrayView {
       const mid = [0, 1].map((j) => e.shape.reduce((t, p) => t + p[j], 0) / 4) as [number, number], face = [(e.shape[0][0] + e.shape[1][0]) / 2, (e.shape[0][1] + e.shape[1][1]) / 2] as [number, number], r = e.angle * Math.PI / 180, far: [number, number] = [face[0] + 0.16 * Math.cos(r), face[1] + 0.16 * Math.sin(r)];
       g.append(s("polygon", { points: e.shape.map(P).join(" "), class: "box" }), s("text", { x: X(mid[0]), y: Y(mid[1]) + 5, class: "strong" }, String(i + 1)), s("line", { x1: X(face[0]), y1: Y(face[1]), x2: X(far[0]), y2: Y(far[1]), class: "aim" }), s("text", { x: X(far[0]) + 5, y: Y(far[1]) + 4, class: "start" }, deg(e.angle)));
     }
+    if (side.press) { const [p, q] = side.press.chain; g.append(s("polygon", { points: side.press.shape.map(P).join(" "), class: "press" }), s("line", { x1: X(p[0]), y1: Y(p[1]), x2: X(q[0]), y2: Y(q[1]), class: "chain" }), s("circle", { cx: X(q[0]), cy: Y(q[1]), r: 3.4, class: "pin" })); }
     g.append(s("line", { x1: X(a[0]), y1: Y(a[1]), x2: X(b[0]), y2: Y(b[1]), class: "frame" })); for (const [i, p] of side.frame.holes.entries()) if (i + 1 !== side.frame.hole) g.append(s("circle", { cx: X(p[0]), cy: Y(p[1]), r: 1.3, class: "hole" }));
     for (const e of side.elements) g.append(s("circle", { cx: X(e.front[0]), cy: Y(e.front[1]), r: 3.4, class: "pin" }), s("circle", { cx: X(e.rear[0]), cy: Y(e.rear[1]), r: 3.4, class: "pin" }), s("text", { x: X(e.rear[0]) - 9, y: Y(e.rear[1]) + 4, class: "end" }, `Pin ${deg(e.pin)}`));
     const hang = this.a.hooks.length > 1 ? [side.frame.holes[0], side.frame.holes.at(-1)!] : [hook];

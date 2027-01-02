@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { arrayOf, guide, plannerOf, setupOf, sideOf } from "../src/core/array.ts";
+import { arrange, arrayOf, guide, itemsOf, place, plannerOf, pressFor, setupOf, sideOf } from "../src/core/array.ts";
 import { weigh } from "../src/core/load.ts";
+import { fromArticle } from "../src/core/parts.ts";
 import { activeItems, materials, readPlan, type Plan } from "../src/core/plan.ts";
 import { play, region, validPlay, walls } from "../src/core/screen.ts";
 
@@ -64,4 +65,16 @@ test("LED-Wand: eigener Inhalt steht nur mit Art und Name im Plan und wird richt
   const cut = (fit: "voll" | "ganz" | "strecken") => region({ fit }, [6000, 3000], [1600, 1600]); assert.deepEqual(cut("voll"), [0, 0.25, 1, 0.5]); assert.deepEqual(cut("ganz"), [-0.5, 0, 2, 1]); assert.deepEqual(cut("strecken"), [0, 0, 1, 1]); assert.deepEqual(region({ map: [0.1, 0.2, 0.3, 0.4] }, [1, 1], [1, 1]), [0.1, 0.2, 0.3, 0.4]); assert.ok(!validPlay({ map: [0, 0, 0, 1] }));
   const p = led(load(), 0), items = activeItems(p).filter((i) => p.parts[i.part].screen), n = walls(items, p.parts).length; for (const i of items) i.play = { show: "eigen", media: { ...media } };
   assert.equal(walls(items, p.parts).length, n);
+});
+
+test("KSL auf Kompression: Rahmen unter Element 8, Winkel bleiben, Gewicht und Anleitung passen, zurück auf Zug räumt auf", () => {
+  const p = load(), set = fromArticle(JSON.parse(readFileSync(new URL("./kompression.json", import.meta.url), "utf8")))!, f = activeItems(p).find((i) => i.part === "dbaudio_z5721")!;
+  const a = arrayOf(f.id, activeItems(p), p.parts)!, to = setupOf(a, p.parts), before = p.items.length; assert.equal(pressFor(a, p.parts, [])?.id, undefined); assert.equal(pressFor(a, p.parts, [set])!.id, set.id);
+  p.parts[set.id] = set; place(p.items, a, arrange(a, { ...to, press: set.id }, activeItems(p), p.parts)); assert.equal(p.items.length, before + 1);
+  const b = arrayOf(f.id, activeItems(p), p.parts)!, now = setupOf(b, p.parts), side = sideOf(itemsOf(b), p.parts, now); assert.equal(b.modules.length, 8); assert.ok(b.free); assert.deepEqual(now, { ...to, press: set.id }); assert.equal(arrayOf(b.press!.id, activeItems(p), p.parts)!.frame.id, f.id);
+  assert.equal(side.kg, 8 * 58 + 60 + 41); assert.equal(side.press!.max, 1000); const [top, end] = side.press!.chain; assert.ok(top[0] < 0 && end[0] < 0 && top[1] - end[1] > 2, `${top} ${end}`);
+  assert.ok(Math.abs(side.elements[7].angle - side.elements[0].angle + 28) < 0.2); assert.ok(readPlan(JSON.stringify(p)).items.some((i) => i.part === set.id));
+  const g = guide(side, p.parts[f.part], now, { from: 2, to: 30, ear: 1.6 }, 1); assert.ok(g.steps.some((s) => /höchstens 1.000 kg/.test(s))); assert.ok(g.parts.some((x) => x.name === set.name)); assert.equal(g.rows.length, 8);
+  const more = arrange(b, { ...now, pins: [...now.pins, 7] }, activeItems(p), p.parts); assert.equal(more.length, 11); assert.equal(more.at(-1)!.id, b.press!.id);
+  const { press: _, ...pull } = now; place(p.items, b, arrange(b, pull, activeItems(p), p.parts)); assert.equal(p.items.length, before); assert.equal(arrayOf(f.id, activeItems(p), p.parts)!.press, undefined);
 });

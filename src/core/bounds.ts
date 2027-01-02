@@ -62,6 +62,7 @@ export const BOUNDS: Record<string, [number, number, number, number, number, num
   c_haken_16: [-27, -104, -36, 27, 36, 61],
   cjs_doppelschelle_500_50: [-50, -61, -50, 58, 143, 58],
   dbaudio_z5721: [-475, -4, -726, 475, 249, 334],
+  dbaudio_z5724: [-500, -115, -364, 500, 127, 298],
   dbtechnologies_drk_208: [-302, 0, -461, 302, 119, 185],
   dbtechnologies_sa_viox205: [-27, -100, -45, 27, 12, 117],
   dbtechnologies_vb_2x6: [-153, -80, -30, 153, 406, 49],

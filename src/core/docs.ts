@@ -1,7 +1,7 @@
 // Setzt Dokumente aus Bausteinen auf Blätter: Texte mit Variablen, Tabellen, Ansichten, Patch, Line-Array. Ohne Browser nutzbar.
 // Bilder der Ansichten bestellt es nur (`needs`), gezeichnet werden sie von der 3D-Ansicht. Beschreibung: docs/plaene.md
 import { Quaternion, Vector3 } from "three";
-import { arrayOf, guide, hits, setupOf, sideOf, type LineArray, type Setup, type Side } from "./array.ts";
+import { arrayOf, guide, hits, itemsOf, setupOf, sideOf, type LineArray, type Setup, type Side } from "./array.ts";
 import { bounds } from "./build.ts";
 import { deckParts } from "./deckparts.ts";
 import { deckOf, hull, shadow } from "./decks.ts";
@@ -27,7 +27,7 @@ const day = (s?: string) => { const d = s?.match(/^(\d{4})-(\d\d)-(\d\d)$/); ret
 
 export function source(plan: Plan, now = new Date()): Source {
   const items = activeItems(plan), parts = plan.parts, all = mates(items, parts), r = runs(items, parts, plan.runs, all), list = fixtures(items, parts), arrays: ArrayInfo[] = [], seen = new Set<string>();
-  for (const i of items) { if (seen.has(i.id) || !parts[i.part].docks.some((d) => d.system.startsWith("rig-"))) continue; const a = arrayOf(i.id, items, parts, all); if (!a) continue; const ids = membersOf(a); for (const x of ids) seen.add(x); const setup = setupOf(a, parts), side = sideOf([a.frame, ...a.modules], parts, setup); arrays.push({ a, setup, side, name: "", ids }); }
+  for (const i of items) { if (seen.has(i.id) || !parts[i.part].docks.some((d) => d.system.startsWith("rig-"))) continue; const a = arrayOf(i.id, items, parts, all); if (!a) continue; const ids = membersOf(a); for (const x of ids) seen.add(x); const setup = setupOf(a, parts), side = sideOf(itemsOf(a), parts, setup); arrays.push({ a, setup, side, name: "", ids }); }
   arrays.sort((x, y) => x.side.origin.x - y.side.origin.x); const n = arrays.length; arrays.forEach((x, k) => { x.name = n === 1 ? "Line-Array" : n === 2 ? `Line-Array ${k ? "rechts" : "links"}` : `Line-Array ${k + 1}`; });
   const decks = items.map((i) => deckOf(i, parts)).filter((d) => !!d), deck = Math.max(0, ...decks.map((d) => d.y));
   const sizes = new Map<number, typeof decks>(); for (const d of decks) (sizes.get(d.y) ?? sizes.set(d.y, []).get(d.y)!).push(d);
@@ -162,11 +162,12 @@ export function compose(doc: Doc, s: Source): Composed {
   // ---------- Line-Array ----------
   const arr = (b: Block) => s.arrays.find((x) => x.ids.includes(b.array ?? "")) ?? s.arrays[0], noArray = (w: number) => none("Im Plan hängt noch kein Line-Array.", w);
   const arrayDraw = (b: Block, w: number): Chunk[] => {
-    const x = arr(b); if (!x) return noArray(w); const { side } = x, pts = [...side.elements.flatMap((e) => e.shape), ...side.frame.bar], us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), TXT = 19, h = Math.min(full, b.height || 110), u0 = Math.min(...us), u1 = Math.max(...us), y0 = Math.min(...ys), y1 = Math.max(...ys) + 0.15, k = Math.min((w - 2 * TXT) / (u1 - u0), (h - 6) / (y1 - y0)), ih = (y1 - y0) * k + 6, pt = Math.min(8, BASE);
+    const x = arr(b); if (!x) return noArray(w); const { side } = x, pts = [...side.elements.flatMap((e) => e.shape), ...side.frame.bar, ...(side.press?.shape ?? [])], us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), TXT = 19, h = Math.min(full, b.height || 110), u0 = Math.min(...us), u1 = Math.max(...us), y0 = Math.min(...ys), y1 = Math.max(...ys) + 0.15, k = Math.min((w - 2 * TXT) / (u1 - u0), (h - 6) / (y1 - y0)), ih = (y1 - y0) * k + 6, pt = Math.min(8, BASE);
     return [{ h: ih, draw: (X, Y) => {
       const P = (p: [number, number]): [number, number] => [X + (w - (u1 - u0) * k) / 2 + (p[0] - u0) * k, Y + 5 + (y1 - p[1]) * k], ops: Op[] = [], hook = side.frame.holes[side.frame.hole - 1], two = x.a.hooks.length > 1, dot = (p: [number, number], r: number, fillc = DARK): Op => { const [cx, cy] = P(p); return { t: "line", p: Array.from({ length: 12 }, (_, i): [number, number] => [cx + r * Math.cos(i * Math.PI / 6), cy + r * Math.sin(i * Math.PI / 6)]), w: 0.1, c: DARK, close: true, fill: fillc }; };
       if (!two) ops.push({ t: "line", p: [P(hook), P([hook[0], side.center[1]])], w: 0.15, c: GREY, dash: 1 });
       for (const [i, e] of side.elements.entries()) { const mid: [number, number] = [e.shape.reduce((t, p) => t + p[0], 0) / 4, e.shape.reduce((t, p) => t + p[1], 0) / 4], face: [number, number] = [(e.shape[0][0] + e.shape[1][0]) / 2, (e.shape[0][1] + e.shape[1][1]) / 2], [cx, cy] = P(mid), a = e.angle * Math.PI / 180, [fx, fy] = P(face), t = String(i + 1); ops.push({ t: "line", p: e.shape.map(P), w: 0.25, c: DARK, close: true, fill: SOFT }, { t: "text", x: cx - textWidth(t, pt, true) / 2, y: cy + pt * MM * 0.36, s: t, pt, b: true, c: DARK }, { t: "line", p: [[fx, fy], [fx + 5 * Math.cos(a), fy - 5 * Math.sin(a)]], w: 0.25, c: l.color }, { t: "text", x: fx + 5.8, y: fy - 5 * Math.sin(a) + 1, s: deg(e.angle), pt, c: DARK }); }
+      if (side.press) ops.push({ t: "line", p: side.press.shape.map(P), w: 0.25, c: DARK, close: true, fill: GREY }, { t: "line", p: side.press.chain.map(P), w: 0.4, c: GREY }, dot(side.press.chain[1], 0.6));
       ops.push({ t: "line", p: side.frame.bar.map(P), w: 1.2, c: GREY }); for (const e of side.elements) ops.push(dot(e.front, 0.6), dot(e.rear, 0.6)); for (const e of side.elements) { const [rx, ry] = P(e.rear), t = `Pin ${deg(e.pin)}`; ops.push({ t: "text", x: rx - 2 - textWidth(t, pt), y: ry + 1, s: t, pt, c: DARK }); }
       for (const p of two ? [side.frame.holes[0], side.frame.holes.at(-1)!] : [hook]) ops.push({ t: "line", p: [P(p), [P(p)[0], P(p)[1] - 5]], w: 0.5, c: l.color }, dot(p, 0.8, l.color)); const [hx, hy] = P(hook); ops.push({ t: "text", x: hx + 2, y: hy - 4, s: two ? `Loch 1 und ${side.frame.holes.length}` : `Loch ${side.frame.hole} von vorn`, pt, b: true, c: l.color }, { t: "text", x: hx + 2, y: hy - 1, s: `Rahmen ${deg(side.frame.angle)}`, pt, c: DARK }); return ops;
     } }];

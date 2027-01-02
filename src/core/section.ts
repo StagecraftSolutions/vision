@@ -1,12 +1,12 @@
 // Schnitt durch Raum und Bühne in der Ebene eines Line-Arrays, für die Ansicht und für Dokumente
 import { Quaternion, Vector3 } from "three";
-import type { LineArray, Side } from "./array.ts";
+import { itemsOf, type LineArray, type Side } from "./array.ts";
 import { earAt, type Listen } from "./floor.ts";
 import { boxOf } from "./rooms.ts";
 import { activeItems, extent, type Item, type Plan } from "./plan.ts";
 
 export interface Section { /** Podeste: Anfang, Ende, Oberkante */ stage: [number, number, number][]; /** geschnittene Teile */ cut: [number, number][][]; room: [number, number] | null }
-export const membersOf = (a: LineArray) => [a.frame.id, ...a.modules.map((i) => i.id)];
+export const membersOf = (a: LineArray) => itemsOf(a).map((i) => i.id);
 /** Schnitt durch Raum und Aufbau in der Ebene des Arrays, in m ab dem Array. `mine`: Teile des Arrays selbst */
 export function section(p: Plan, side: Side, own: string[]): Section {
   const a = side.ahead, x = new Vector3(a.z, 0, -a.x), mine = new Set(own), stage: [number, number, number][] = [], cut: [number, number][][] = [];

@@ -15,6 +15,7 @@ Vision summiert auf, was an jedem Teil hängt oder auf ihm steht, und vergleicht
 
 ## Rechenweg (`src/core/load.ts`)
 - Traversen mit ihren Aussteifungen sind ein Körper, ebenso Podeste mit Geländer.
+- Gerüste ([geruest.md](geruest.md)) sind ebenfalls ein Körper. Geprüft werden nur einzelne Riegel und Träger, das Ganze bleibt immer offen.
 - Haken: Das obere Teil trägt. Klammer am Rohr: Das Rohr trägt, außer bei Gabelliften und bei Schlingen, die selbst am Haken hängen.
 - Steckverbindungen (Stativrohr, Zapfen, Gewinde, Flugpunkte am Array): Es trägt die Seite, die selbst am Boden steht oder schon gehalten wird.
 - **Zwei Haltepunkte:** Aufteilung nach dem Schwerpunkt. Liegt er außerhalb, wird darauf hingewiesen.

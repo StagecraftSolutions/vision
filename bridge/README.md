@@ -50,5 +50,5 @@ Läuft er auf einem anderen Rechner, braucht eine Vision-Seite über https eine 
 
 ## Bauen
 
-`node bridge/build.mjs 0.21.0` baut für das eigene System nach `dist-vermittler/`, `node bridge/probe.mjs <Programm> 0.21.0` probiert das Ergebnis aus. Beides macht GitHub für alle
+`node bridge/build.mjs 0.21.0` (Node ab Version 25.5) baut für das eigene System nach `dist-vermittler/`, `node bridge/probe.mjs <Programm> 0.21.0` probiert das Ergebnis aus. Beides macht GitHub für alle
 Systeme bei jeder Änderung und bei jeder Freigabe (`.github/workflows/vermittler.yml`) und hängt die Dateien an das Release. Im Programm steckt Node, daher die Größe.

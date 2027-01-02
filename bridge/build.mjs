@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Baut aus dem Vermittler ein Programm ohne weitere Voraussetzungen, für das System und den Prozessor, auf dem dieses Skript läuft.
-//   node bridge/build.mjs [Version]      Ergebnis in dist-vermittler/, geprüft mit probe.mjs
+//   node bridge/build.mjs [Version]      (Node ab 25.5) Ergebnis in dist-vermittler/, geprüft mit probe.mjs
 // Node steckt im Programm (Single Executable Application), deshalb ist es so groß wie Node selbst.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
@@ -18,10 +18,9 @@ const look = readFileSync(join(ROOT, "src/style.css"), "utf8").match(/\/\* LOOK:
 await build({ root: ROOT, configFile: false, publicDir: false, logLevel: "warn", define: { "import.meta.url": '"file:///vermittler"' }, ssr: { noExternal: true }, build: { ssr: "bridge/main.mjs", outDir: TMP, emptyOutDir: false, target: "node22", rolldownOptions: { output: { format: "cjs", entryFileNames: "app.cjs", codeSplitting: false } } } });
 writeFileSync(join(TMP, "app.cjs"), `globalThis.__VERMITTLER__ = ${JSON.stringify({ version, look })};\n${readFileSync(join(TMP, "app.cjs"), "utf8")}`);
 
-// 2. In eine Kopie von Node legen
-writeFileSync(join(TMP, "sea.json"), JSON.stringify({ main: join(TMP, "app.cjs"), output: join(TMP, "app.blob"), disableExperimentalSEAWarning: true })); sh(process.execPath, "--experimental-sea-config", join(TMP, "sea.json"));
-const exe = join(TMP, win ? "Vision-Vermittler.exe" : "vision-vermittler"); copyFileSync(process.execPath, exe); chmodSync(exe, 0o755); if (mac) sh("codesign", "--remove-signature", exe);
-const { inject } = await import("postject"); await inject(exe, "NODE_SEA_BLOB", readFileSync(join(TMP, "app.blob")), { sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2", ...(mac && { machoSegmentName: "NODE_SEA" }) });
+// 2. In eine Kopie von Node legen. Node baut das selbst (ab 25.5); das frühere Werkzeug postject machte das Programm auf Intel-Macs unbrauchbar
+const exe = join(TMP, win ? "Vision-Vermittler.exe" : "vision-vermittler"); writeFileSync(join(TMP, "sea.json"), JSON.stringify({ main: join(TMP, "app.cjs"), output: exe, executable: process.execPath, disableExperimentalSEAWarning: true }));
+sh(process.execPath, "--build-sea", join(TMP, "sea.json")); chmodSync(exe, 0o755);
 
 // 3. Verpacken
 const name = `Vision-Vermittler-${mac ? (arch === "arm64" ? "mac-apple" : "mac-intel") : win ? "windows" : `linux-${arch}`}`;

@@ -30,5 +30,6 @@ export function laserPanel(c: Ctx): Child[] {
   return [h("h2", {}, list.length === 1 ? `Laser${all(c).length > 1 ? ` ${all(c).findIndex((l) => l.item.id === list[0].item.id) + 1}` : ""}` : `${list.length} Laser`), pick("show", "Muster", LASERS),
     slide("dim", "Helligkeit", "%"), slide("wide", "Breite", "°"), slide("high", s.show === "faecher" || s.show === "flaeche" || s.show === "strahl" ? "Auf und ab" : "Höhe", "°"), ["faecher", "kegel", "gitter"].includes(s.show) && slide("rays", "Strahlen", ""), slide("tilt", "Neigung nach oben", "°"), slide("turn", "Muster drehen", "°"), slide("speed", "Tempo", "%"),
     pick("tint", "Farbe", TINTS), sets.some((x) => x.tint !== "bunt") && h("div", { className: "row" }, h("label", {}, h("input", { type: "color", "aria-label": "Farbe des Lasers", value: list[0].item.color ?? GREEN, oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; c.drag(() => each((i) => { i.color = v; })); }, onchange: () => c.commit() }), " Farbe")),
+    h("p", { className: "muted" }, "In der Live-Ansicht sind Laser zuerst aus. Die Taste X oder der Knopf unter dem Bild schaltet alle ein."),
     h("p", { className: "note" }, "Nur ein Bild: Vision prüft keine Lasersicherheit, weder Abstände noch Strahlen ins Publikum.")];
 }

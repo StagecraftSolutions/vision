@@ -43,8 +43,8 @@ const F_SPOT = HEAD + SEEN + /* glsl */ ` in vec3 vP, vC; in vec2 vS; uniform fl
 interface Device { item: Item; part: Part; set: Required<Laser>; own: Vector3; cam: PerspectiveCamera; u: Record<string, IUniform>; turn: Quaternion; attrs: InstancedBufferAttribute[]; lines: Mesh; sheet: Mesh; spots: Mesh; geos: InstancedBufferGeometry[]; dirty: boolean; key: string }
 export class Lasers {
   readonly scene = new Scene();
-  /** Alle aus, per Taste oder Knopf. Steht nicht im Plan */
-  off = false;
+  /** Zu Beginn aus, Taste oder Knopf schaltet alle ein. Steht nicht im Plan */
+  off = true;
   private list = new Map<string, Device>(); private base: Record<string, IUniform>; private res: Vector2;
   private map: WebGLRenderTarget | null = null;
   constructor(base: Record<string, IUniform>, res: Vector2) { this.base = base; this.res = res; }

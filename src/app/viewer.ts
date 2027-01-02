@@ -360,7 +360,7 @@ export class Viewer {
   /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
   press(ids: string[], by: string) { if (this.view !== "live") return; this.live!.effects.press(ids, by); this.draw(); }
   release(by: string) { this.live?.effects.release(by); if (this.view === "live") this.draw(); }
-  get laserOff() { return !!this.live?.lasers.off; }
+  get laserOff() { return this.live?.lasers.off ?? true; }
   /** Alle Laser an oder aus, nur für die Live-Ansicht */
   switchLasers() { if (this.view !== "live") return; this.live!.lasers.off = !this.live!.lasers.off; this.live!.reset(); this.draw(); }
   /** Neue Lichtwerte zeigen, ohne die Oberfläche neu zu bauen (während an einem Regler gezogen wird) */

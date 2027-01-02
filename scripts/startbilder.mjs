@@ -21,7 +21,7 @@ for (const { key } of STARTS.flatMap((s) => s.samples)) {
     // Im schmaleren Fenster eingepasst bleibt danach etwas Luft am Rand
     await page.setViewportSize({ width: 450, height: H }); await page.waitForTimeout(300); if (!key.startsWith("rack-")) await page.keyboard.press("1"); await page.keyboard.press("f"); await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(500);
     // Die Festivalbühne wirkt erst im Licht: Bild aus der Live-Ansicht
-    if (key === "festival") { await page.keyboard.press("l"); await page.waitForTimeout(6000); }
+    if (key === "festival") { await page.keyboard.press("l"); await page.keyboard.press("x"); await page.waitForTimeout(6000); }
   }
   const raw = (await page.screenshot(array ? { clip: { x: 372, y: 130, width: 896, height: 560 } } : { clip: { x: (W - W / near) / 2, y: (H - H / near) / 2, width: W / near, height: H / near } })).toString("base64");
   const webp = await page.evaluate(async ([b, w, h]) => { const i = new Image(); i.src = `data:image/png;base64,${b}`; await i.decode(); const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(i, 0, 0, w, h); return c.toDataURL("image/webp", 0.82).split(",")[1]; }, [raw, W, H]);

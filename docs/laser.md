@@ -7,7 +7,7 @@ Gebaut sind die Schritte 1 und 2 aus Issue #62. Maße, Gewicht und Ablenkwinkel 
 
 ## Bedienen
 
-- Laser leuchten dauernd. Die Taste X oder der Knopf „Laser“ unter dem Bild schaltet alle aus und an, der Plan ändert sich dabei nicht.
+- Laser sind zuerst aus. Die Taste X oder der Knopf „Laser“ unter dem Bild schaltet alle ein und wieder aus, der Plan ändert sich dabei nicht.
 - Rechts je Gerät oder für mehrere gemeinsam: Muster, Helligkeit, Breite, Höhe, Strahlen, Neigung, Drehung, Tempo, Farbe.
 - Muster: Fächer, Einzelstrahl, Kegel, Gitter, Fläche, Welle, Tunnel. Farbe: eine, Verlauf oder wandernder Regenbogen.
 

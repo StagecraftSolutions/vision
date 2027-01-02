@@ -1,6 +1,6 @@
 // Eigene Ansicht für ein Line-Array: Loch und Winkel stecken, Seitenansicht mit Pins, Abstrahlung im Schnitt, Aufbauanleitung.
 // Die Einstellung landet sofort im Plan. Rechnung: src/core/array.ts und src/core/sound.ts
-import { arrange, arrayOf, guide, hits, holes, pin, place, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
+import { arrange, arrayOf, guide, hits, holes, pin, place, plannerOf, setupOf, sideOf, tiltTwo, type LineArray, type Setup, type Side } from "../core/array.ts";
 import { activeItems, type Plan } from "../core/plan.ts";
 import { band, bandsIn, dB, energy, loudest, peak, position, type Sound } from "../core/sound.ts";
 import { earAt, floorAt, profile, slopes, strike, type Listen } from "../core/floor.ts";
@@ -70,7 +70,7 @@ export class ArrayView {
     const angle = side.elements.map((e, i) => {
       const lim = pin(a, parts, i);
       return h("li", {}, h("div", { className: "arr-row" }, h("span", {}, i ? `${i} → ${i + 1}` : "Rahmen → 1"), h("b", { title: "Neigung gegenüber der Waagerechten" }, `${deg(e.angle)} absolut`)),
-        lim ? h("div", { className: "arr-pins", role: "group", "aria-label": `Winkel über Element ${i + 1}` }, ...Array.from({ length: Math.round((lim.max - lim.min) / lim.step) + 1 }, (_, k) => lim.min + k * lim.step).map((w) => h("button", { className: w === e.pin ? "on" : "", "aria-pressed": w === e.pin, title: `Pin auf ${deg(w)}`, "data-key": `p${i}-${w}`, onclick: () => this.pins(i, w) }, w))) : h("p", { className: "muted" }, "Dieser Winkel ist im Plan noch fest. In der Library steht ein neuer Stand des Teils, links im Design unter „Übernehmen“."));
+        lim ? h("div", { className: "arr-pins", role: "group", "aria-label": `Winkel über Element ${i + 1}` }, ...Array.from({ length: Math.round((lim.max - lim.min) / lim.step) + 1 }, (_, k) => lim.min + k * lim.step).map((w) => h("button", { className: w === e.pin ? "on" : "", "aria-pressed": w === e.pin, title: `Pin auf ${deg(w)}`, "data-key": `p${i}-${w}`, onclick: () => this.pins(i, w) }, w))) : h("p", { className: "muted" }, !i && parts[a.frame.part].planner ? "Fest vorgegeben: Hier gibt es beim Hersteller nur einen Winkel." : "Dieser Winkel ist im Plan noch fest. In der Library steht ein neuer Stand des Teils, links im Design unter „Übernehmen“."));
     });
     const count = (d: number) => { const pins = [...this.setup.pins]; if (d > 0) pins.push(Math.min(pins.at(-1) ?? 0, pin(a, parts, 1)?.max ?? 0)); else pins.pop(); this.put({ ...this.setup, pins }); };
     return [
@@ -145,7 +145,7 @@ export class ArrayView {
     if (!this.data) return []; const max = this.data.max, l = this.listen, at = (u: number) => n1(Math.round(peak(this.side.lines, max!, u, earAt(l, u))));
     return [max ? h("p", { className: "arr-peak" }, "Richtwert Spitzenpegel: ", ...[["vorn", l.from], ["Mitte", (l.from + l.to) / 2], ["hinten", l.to]].flatMap(([k, u], i) => [i ? ", " : "", `${k} `, h("b", {}, `${at(u as number)} dB`)]), h("span", { className: "muted" }, `. Aus ${n1(max)} dB je Element in 1 m, gemittelt von 1 bis 4 kHz.`)) : null,
       h("details", { className: "arr-table", open: this.table, ontoggle: (e: Event) => { this.table = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, "Werte als Tabelle"), this.values()),
-      h("p", { className: "note info" }, h("b", {}, "Vorschau: vereinfachte Rechnung aus Datenblattwerten. "), LIMITS.join(" "), " Geplant ist die Rechnung mit GLL-Daten der Lautsprecher. Für den Aufbau gilt der dBTechnologies Composer.")];
+      h("p", { className: "note info" }, h("b", {}, "Vorschau: vereinfachte Rechnung aus Datenblattwerten. "), LIMITS.join(" "), " Geplant ist die Rechnung mit GLL-Daten der Lautsprecher. Für den Aufbau gilt das Programm des Herstellers, hier ", plannerOf(this.c.plan().parts[this.a.frame.part]), ".")];
   }
   private values(): Node {
     const l = this.listen, fs = CHIPS.filter((f) => bandsIn(this.data!).includes(f)), us = Array.from({ length: 7 }, (_, i) => l.from + (l.to - l.from) * i / 6), top = new Map(fs.map((f) => [f, dB(loudest(this.side.lines, f, l))]));
@@ -199,7 +199,7 @@ export class ArrayView {
         h("table", {}, h("thead", {}, h("tr", {}, ...["Element", "Pin darüber", "Absolut", "Zielt auf", ...(comp ? ["HF Comp."] : [])].map((t) => h("th", {}, t)))), h("tbody", {}, ...g.rows.map((r) => h("tr", {}, h("th", {}, r.no), h("td", {}, h("b", {}, deg(r.pin))), h("td", {}, deg(r.angle)), h("td", {}, r.distance), comp ? h("td", {}, r.compensation ?? "") : null)))),
         g.coupling ? h("p", {}, `Speaker Coupling an allen Elementen: ${position(snd!.coupling, g.rows.length)}`) : null), h("div", { className: "arr-paper" }, this.drawing(true))),
       h("h2", {}, "Ablauf"), h("ol", {}, ...g.steps.map((x) => h("li", {}, x))),
-      h("p", { className: "note" }, "Planungshilfe nach dem Handbuch des Herstellers. Sie ersetzt weder den dBTechnologies Composer noch den Nachweis der Standsicherheit. Aufbau nur durch sachkundige Personen."),
+      h("p", { className: "note" }, "Planungshilfe nach dem Handbuch des Herstellers. Sie ersetzt weder das Prüfprogramm des Herstellers noch den Nachweis der Standsicherheit. Aufbau nur durch sachkundige Personen."),
       h("div", { className: "row noprint" }, h("button", { className: "main", onclick: () => window.print() }, "Drucken oder als PDF sichern")));
   }
 }

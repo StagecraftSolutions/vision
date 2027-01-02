@@ -22,7 +22,11 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 
 ![Festivalbühne in der Live-Ansicht](bilder/festival.webp)
 
+![Festivalbühne mit PA-Türmen und Bässen](bilder/festival-pa.webp)
+
 - Dach aus denselben Teilen wie Bühne L, weiter und höher gesetzt (`festivalRoof` in `src/core/festival.ts`). Ein solches Dach ist nicht nachgewiesen.
+- PA (`src/core/pa.ts`): je Seite ein eigener Turm aus HOFKON 290-4, daran Steelflex, Kettenzug, Flugrahmen Z5721 und 8 d&b KSL8 mit 1 bis 7° Winkel. Vor der Bühne
+  6 SL-SUB, umschaltbar auf 8 V-GSUB (`choices`). Türme, Anzahl und Winkel sind ausgedacht. Ballast, Wind und Standsicherheit sind nicht gerechnet.
 - Alle Lampen mit Gerätedaten in der Library: ZENIT W600 SMD und W300, AURO SPOT Z300, AZOR S2, MAC Aura, PIX Strobe, Blinder UNO PRO, ARRI 650 Plus.
 - [LED-Wand](led-wand.md) 6 × 3 m an einem eigenen Tor, dazu zwei Bahnen 1 × 3,5 m an der hinteren Dachtraverse, umschaltbar auf 4 × 2,5 m oder keine (`choices`, `led`). Das Tor ist nötig, weil
   die Wand für die 12 m der Dachtraverse nach der Herstellertabelle zu schwer wäre.

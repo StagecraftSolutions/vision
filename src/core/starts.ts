@@ -11,7 +11,7 @@ export const STARTS: Start[] = [
   { key: "rack", title: "Rack", text: "Gehäuse wählen, Geräte nach Höheneinheiten einbauen, verkabeln. Stückliste und Bauanleitung entstehen dabei.", fresh: "Neues Rack", samples: [
     { key: "rack-side", title: "Side-Rack mit Stagebox" }, { key: "rack-endstufen", title: "Endstufen-Rack" }, { key: "rack-funk", title: "Funk-Rack" }, { key: "rack-lichtnetz", title: "Lichtnetz-Rack" }] },
   { key: "line-array", title: "Line-Array", text: "Zahl der Elemente, Lochpositionen und Winkel einstellen. Daneben steht, wo der Schall im Publikum ankommt.", fresh: "Line-Array einstellen", next: { tag: "Vorschau", text: "Die Schallberechnung nutzt bisher nur Datenblattwerte. Geplant sind gemessene Lautsprecherdaten im Format GLL." }, samples: [
-    { key: "line-array-6", title: "6 Elemente je Seite" }, { key: "line-array-4", title: "4 Elemente je Seite" }] },
+    { key: "line-array-6", title: "6 Elemente je Seite" }, { key: "line-array-4", title: "4 Elemente je Seite" }, { key: "line-array-ksl", title: "8 d&b KSL8 je Seite" }] },
   { key: "buehne", title: "Bühne aus Podesten", text: "Podeste legen, Geländer und Treppe ansetzen. Füße und Verbinder zählt Vision mit.", fresh: "Neue Bühne", samples: [
     { key: "buehne-ohne-gelaender", title: "6 × 4 m ohne Geländer" }, { key: "buehne-mit-gelaender", title: "6 × 4 m mit Geländer und Treppe" }] },
   { key: "traversen", title: "Traversenkonstrukt", text: "Traversen, Ecken und Stützen rasten aneinander ein. Lasten werden mit den Herstellerangaben verglichen.", fresh: "Neues Traversenkonstrukt", samples: [
@@ -25,7 +25,7 @@ export const STARTS: Start[] = [
 /** Name in public/vorlagen/racks.json */
 export const RACKS: Record<string, string> = { "rack-side": "Side-Rack mit Stagebox", "rack-endstufen": "Endstufen-Rack", "rack-funk": "Funk-Rack", "rack-lichtnetz": "Lichtnetz-Rack" };
 /** Vorlage, aus der ein Beispiel entsteht */
-export const BASE: Record<string, string> = { "line-array-6": "buehne_l", "line-array-4": "buehne_m", "buehne-ohne-gelaender": "buehne_m", "buehne-mit-gelaender": "buehne_m", "traversen-dach": "buehne_m" };
+export const BASE: Record<string, string> = { "line-array-6": "buehne_l", "line-array-4": "buehne_m", "line-array-ksl": "festival", "buehne-ohne-gelaender": "buehne_m", "buehne-mit-gelaender": "buehne_m", "traversen-dach": "buehne_m" };
 export const known = (key: string) => STARTS.some((s) => s.key === key || s.samples.some((x) => x.key === key));
 
 /** Auszug aus einem Plan: nur diese Teile, ohne Verweise auf den Rest */
@@ -36,11 +36,11 @@ function excerpt(from: Plan, name: string, keep: (p: Part, i: Item) => boolean):
 }
 const PROOF = "Planungsbeispiel. Es ersetzt keinen Standsicherheitsnachweis: Lasten, Kippen, Ballast und Wind sind hier nicht geprüft.";
 const first = (i: Item) => !i.option || i.option.value === 0;
-const SPEAKER = /^(dbtechnologies_(drk_208|vio_l208)|safetex_|greenpin_)/, STAND = /^(km_|manfrotto_|globaltruss_472)/;
+const SPEAKER = /^(dbtechnologies_(drk_208|vio_l208)|dbaudio_(ksl|z5721)|chainmaster_|safetex_|greenpin_)/, STAND = /^(km_|manfrotto_|globaltruss_472)/;
 
 /** Beispiele, die aus einer Vorlage (`BASE`) oder ganz im Code entstehen */
 export function sample(key: string, base?: Plan, cons?: Connectors | null): Plan {
-  if (key.startsWith("line-array-")) return { ...excerpt(base!, key === "line-array-6" ? "Beispiel: Line-Array mit 6 Elementen" : "Beispiel: Line-Array mit 4 Elementen", (p, i) => first(i) && (SPEAKER.test(p.id) || p.id === "nivtec_podest_200x100" || (p.layer === "traversen" && !STAND.test(p.id)))), notes: [PROOF] };
+  if (key.startsWith("line-array-")) return { ...excerpt(base!, `Beispiel: Line-Array mit ${key === "line-array-ksl" ? "8 KSL8" : `${key.slice(11)} Elementen`}`, (p, i) => first(i) && (SPEAKER.test(p.id) || p.id === "nivtec_podest_200x100" || (p.layer === "traversen" && !STAND.test(p.id)))), notes: [PROOF] };
   if (key === "buehne-ohne-gelaender") return { ...excerpt(base!, "Beispiel: Bühne 6 × 4 m ohne Geländer", (p) => p.id === "nivtec_podest_200x100"), level: "baugruppe", kind: "buehne", notes: [PROOF, "Ob ein Geländer nötig ist, hängt von Höhe und Nutzung der Bühne ab."] };
   if (key === "buehne-mit-gelaender") return { ...excerpt(base!, "Beispiel: Bühne 6 × 4 m mit Geländer und Treppe", (p, i) => first(i) && p.layer === "buehne" && !/^(form_klett|globaltruss_skirt)/.test(p.id)), level: "baugruppe", kind: "buehne", notes: [PROOF] };
   if (key === "traversen-dach") return { ...excerpt(base!, "Beispiel: Bühnendach 7 × 5 m", (p) => p.layer === "traversen" && !SPEAKER.test(p.id) && !STAND.test(p.id)), level: "baugruppe", kind: "traversen", notes: [PROOF] };

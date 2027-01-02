@@ -24,7 +24,7 @@ export function festivalRoof(l: Roof): Roof {
   }
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) run([750, 3000, 2500], [sx * X, 252, sz * Z], 1);
-    run([2500, 2500, 2500, 2500], [sx * X, LOW, -5000], 2); run([1000], [sx * X, LOW + 145, Z], 1); run([750], [sx < 0 ? -X - 895 : X + 145, HIGH, Z], 0);
+    run([2500, 2500, 2500, 2500], [sx * X, LOW, -5000], 2); run([1000], [sx * X, LOW + 145, Z], 1);
   }
   run([3000, 3000, 3000, 3000], [-6000, LOW, -Z], 0); run([3000, 3000, 3000, 3000], [-6000, HIGH, Z], 0);
   for (const z of MID) run([2500, 2500, 2500, 2500, 2500], [-6250, LOW + LIFT, z], 0);
@@ -80,7 +80,8 @@ export const CHOICE = { id: "led", name: "LED-Wand", options: ["6 × 3 m, dazu z
 export const NOTES = [
   "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Dach, Ballast, Wind, Lasten und das Tor der LED-Wand sind hier nicht geprüft.",
   "Die LED-Wand hängt an einem eigenen Tor mit 6,5 m lichter Weite. Über die 12 m der hinteren Dachtraverse wäre sie nach der Tabelle des Traversenherstellers zu schwer. Das Tor muss gegen Kippen gesichert werden, das ist nicht gezeichnet.",
-  "Angenommen: Bühnenhöhe 1 m, Größe und Aufbau des Dachs, Dachträger, Zahl und Lage der Lampen, Aufhängung der Flybars mit Half Couplern, Flammenwerfer, CO₂-Jets, Nebelkanonen und Laser samt Maßen. Offen ist, wie viele LED-Module untereinander hängen dürfen.",
+  "Angenommen: Bühnenhöhe 1 m, Größe und Aufbau des Dachs, Dachträger, Zahl und Lage der Lampen, PA-Türme, Länge und Winkel der Arrays, Zahl und Lage der Bässe, Aufhängung der Flybars mit Half Couplern, Flammenwerfer, CO₂-Jets, Nebelkanonen und Laser samt Maßen. Offen ist, wie viele LED-Module untereinander hängen dürfen.",
+  "Die Arrays hängen an zwei eigenen Türmen aus Traversen, 8,5 m hoch. Ihre Standsicherheit, der Ballast und der Wind sind nicht nachgewiesen. Löcher, Winkel und Lasten der KSL-Arrays mit d&b ArrayCalc prüfen. Ohne Sicherungskette gezeichnet.",
   "Flammen, CO₂, Nebel und Laser sind nur für das Bild da. Sicherheitsabstände, Brandschutz, Gaskonzentration, Lasersicherheit und Genehmigungen prüft Vision nicht.",
   "Füße nach der Nivtec-Regel 4-2-2-1. Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",
 ];

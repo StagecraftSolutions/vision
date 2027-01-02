@@ -9,7 +9,7 @@ Ein Line-Array ist eine Systemgruppe mit eigener Ansicht: Flugrahmen und die Ele
 ## Mechanik
 
 - Loch 1 ist vorn, wie im Handbuch. Der silberne Lastbügel sitzt im gewählten Loch und pendelt um seinen Bolzen: Drehpunkt ist das Loch, der Haken bleibt am Ort.
-- Je Übergang ein Winkel in den Rasten des Teils (DRK-208: 0 bis 4°, VIO L208: 0 bis 10°). Daneben steht die Neigung gegenüber der Waagerechten, negativ zeigt nach unten.
+- Je Übergang ein Winkel in den Rasten des Teils (DRK-208: 0 bis 4°, VIO L208 und d&b KSL: 0 bis 10°; zwischen Z5721 und erstem KSL immer 0°). Daneben steht die Neigung gegenüber der Waagerechten, negativ zeigt nach unten.
 - Hängt der Rahmen an keinem Haken, lässt sich seine Neigung direkt eingeben. An zwei Kettenzügen auch: Der vordere Punkt bleibt stehen, der hintere Zug
   fährt nach und seine Aufhängung rutscht auf dem Rohr mit (`tiltTwo` in `array.ts`). Geht das nicht, steht da warum.
 - Traglast nach Loch aus der Library (`loads.curve.by: "joint"`). An zwei Motoren zeigt die Ansicht die Lasten in Loch 1 und im letzten Loch, dort gilt der Eintrag mit `held` 2 (DRK-208: 260 kg).
@@ -29,7 +29,7 @@ Quelle sind nur Datenblattwerte, Feld `sound` am Artikel der Library. GLL-Dateie
 - „Richtwert Spitzenpegel“ rechnet mit dem Höchstwert laut Datenblatt, gemittelt von 1 bis 4 kHz.
 - „Abstrahlwinkel“ in der Leiste zeigt die Öffnungswinkel im 3D-Raum, bei Auswahl nur die der gewählten Lautsprecher.
 
-Nicht enthalten: Reflexionen, Abschattung, Subwoofer, Entzerrung und Presets, echte Richtdaten. Für den Aufbau gilt der dBTechnologies Composer.
+Nicht enthalten: Reflexionen, Abschattung, Subwoofer, Entzerrung und Presets, echte Richtdaten. Für den Aufbau gilt das Programm des Herstellers, `specs.planner` am Flugrahmen: dBTechnologies Composer oder d&b ArrayCalc.
 
 ## Boden im Publikum
 - `plan.listen.floor` ist eine Liste aus Entfernung und Höhe in Metern, gemessen ab dem Array. Dazwischen steigt der Boden gleichmäßig (`src/core/floor.ts`). Ohne Angabe ist er eben.
@@ -44,3 +44,5 @@ Sie entsteht aus der Einstellung: Teile, Loch, Winkel, Schalterstellungen, Zeich
 ## Weitere Systeme
 
 Die Ansicht hängt nicht am Produkt. Nötig sind in der Library: Flugrahmen mit gerasterter Schiene (`motion` mit `step` und `label`) und einem `hang` daran, Elemente mit Verbindung `rig-…` und gerastertem Winkel, dazu `sound`. Ohne `sound` fehlt nur die Abstrahlung.
+
+Vorhanden sind dBTechnologies VIO L208 mit DRK-208 und d&b KSL8/KSL12 mit Z5721. Beim KSL sind alle Winkel nur bis 10 Tops frei, darüber muss ArrayCalc prüfen. Vision prüft diese Grenze nicht, es vergleicht nur das Gewicht mit 1440 kg.

@@ -131,7 +131,9 @@ export const hits = (s: Side, listen: Listen) => s.lines.map((l) => strike(liste
 
 export interface Guide { parts: { name: string; count: number }[]; rows: { no: number; name: string; pin: number; angle: number; distance: string; compensation?: string }[]; coupling?: string; steps: string[]; checks: string[] }
 const deg = (x: number) => `${x.toLocaleString("de").replace("-", "−")}°`, m = (x: number) => `${x.toLocaleString("de", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`, kilo = (x: number) => `${x.toLocaleString("de", { maximumFractionDigits: 1 })} kg`;
-/** Aufbauanleitung für ein geflogenes Array. Ablauf nach Handbuch VIO L208, in eigenen Worten */
+/** Programm des Herstellers, das den Aufbau prüft. Ältere Pläne nennen es noch nicht */
+export const plannerOf = (frame: Part) => frame.planner ?? (frame.id.startsWith("dbtechnologies_") ? "dBTechnologies Composer" : "Programm des Herstellers");
+/** Aufbauanleitung für ein geflogenes Array. Ablauf nach Handbuch VIO L208 und Rigging manual GSL/KSL, in eigenen Worten */
 export function guide(s: Side, frame: Part, to: Setup, listen: Listen, hooks: number): Guide {
   const n = s.elements.length, aim = hits(s, listen), snd: Sound | undefined = s.elements[0].part.sound, count = new Map<string, number>([[frame.name, 1]]); for (const e of s.elements) count.set(e.part.name, (count.get(e.part.name) ?? 0) + 1);
   const blocks: [number, number][] = []; for (let i = 1; i <= n; i += 4) blocks.push([i, Math.min(n, i + 3)]);
@@ -140,9 +142,9 @@ export function guide(s: Side, frame: Part, to: Setup, listen: Listen, hooks: nu
     parts: [...count].map(([name, count]) => ({ name, count })), ...(snd?.coupling ? { coupling: position(snd.coupling, n) } : {}),
     rows: s.elements.map((e, i) => { const d = aim[i], far = d === null || d > listen.to; return { no: i + 1, name: e.part.name, pin: e.pin, angle: e.angle, distance: far ? `über ${m(listen.to).replace(",00", "")} hinaus` : m(d!), ...(e.part.sound?.compensation ? { compensation: position(e.part.sound.compensation, far ? listen.to : d!) } : {}) }; }),
     steps: [
-      `Löcher, Winkel und Lasten mit dem Programm des Herstellers prüfen (dBTechnologies Composer). Weicht es ab, gilt der Composer.`,
+      `Löcher, Winkel und Lasten mit dem Programm des Herstellers prüfen${frame.planner || frame.id.startsWith("dbtechnologies_") ? ` (${plannerOf(frame)})` : ""}. Weicht es ab, gilt dessen Ergebnis.`,
       `Elemente in der Reihenfolge der Tabelle bereitstellen, Element 1 hängt oben. Hinten je einen Bolzen in das Winkelloch stecken, vorn die Bügel aufstellen und sichern.`,
-      `Strom, Signal und RDNet verbinden, solange alles unten steht. Schalter nach Tabelle einstellen${snd?.coupling ? `, Speaker Coupling bei ${n} Elementen auf ${position(snd.coupling, n)}` : ""}.`,
+      snd?.coupling ? `Strom, Signal und RDNet verbinden, solange alles unten steht. Schalter nach Tabelle einstellen, Speaker Coupling bei ${n} Elementen auf ${position(snd.coupling, n)}.` : "Elemente verkabeln, solange alles unten steht. Belegung und Zahl je Endstufe stehen im Handbuch des Herstellers.",
       `Flugrahmen auf Element 1 setzen: vorn beide Bolzen, hinten den Bolzen in das Loch ${deg(to.pins[0])}.`,
       two ? `Aufhängungen in Loch 1 (vorn) und Loch ${s.frame.holes.length} (hinten) einsetzen. Vorn hängen etwa ${kilo(s.two.front)}, hinten ${kilo(s.two.rear)}.` : `Aufhängung in Loch ${to.hole} einsetzen, gezählt von vorn. Der Haken hängt mittig, vor dem Anheben die Verschlüsse prüfen.`,
       ...blocks.map(([a, b], k) => k === 0 ? `${name(a, b)} anheben, bis die Last frei hängt. Alle Bolzen prüfen: ganz eingeschoben und verriegelt.` : `${name(a, b)} darunter fahren, absenken und an Element ${a - 1} ansetzen: erst vorn, dann hinten im Loch ${deg(s.elements[a - 1].pin)}. Die Last bleibt dabei am Zug. Danach wieder anheben und prüfen.`),
@@ -151,7 +153,8 @@ export function guide(s: Side, frame: Part, to: Setup, listen: Listen, hooks: nu
       `Zweite Sicherung anbringen und das Array gegen Verdrehen und Wind sichern.`,
     ],
     checks: [...slopes(listen).slice(0, 4).map((x) => `Boden von ${m(x.from)} bis ${m(x.to)}: ${deg(Math.round(x.deg * 10) / 10)}, ${x.rise > 0 ? "steigt" : "fällt"} um ${m(Math.abs(x.rise))}.`), `Gewicht ${s.open ? "mindestens " : ""}${kilo(s.kg)}${s.open ? `, ${s.open} Teile ohne Gewichtsangabe` : ""}, ohne Aufhängung, Kabel und Sicherung.`,
-      ...(two ? (s.twoLimit ? [`An zwei Aufhängungen trägt der Rahmen laut Hersteller bis ${kilo(s.twoLimit)}.`] : []) : s.limit ? [`In Loch ${to.hole} trägt der Rahmen laut Hersteller bis ${kilo(s.limit)}.`] : [])],
+      ...(two ? (s.twoLimit ? [`An zwei Aufhängungen trägt der Rahmen laut Hersteller bis ${kilo(s.twoLimit)}.`] : []) : s.limit ? [`In Loch ${to.hole} trägt der Rahmen laut Hersteller bis ${kilo(s.limit)}.`] : []),
+      ...(frame.loads ?? []).flatMap((l) => (l.note && !l.curve && !l.held ? [`${l.note.replace(/\.$/, "")}.`] : []))],
   };
 }
 

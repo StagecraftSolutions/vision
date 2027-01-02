@@ -1,6 +1,9 @@
 // Erzeugt von scripts/vorlagen.mjs, nicht von Hand ändern.
 /** Ausdehnung der Library-Modelle ohne vollständige Maße: x, y, z klein, dann groß, in mm um den Ursprung */
 export const BOUNDS: Record<string, [number, number, number, number, number, number]> = {
+  dbaudio_ksl12: [-500, -165, -299, 500, 165, 299],
+  dbaudio_ksl8: [-500, -165, -299, 500, 165, 299],
+  dbaudio_v_gsub: [-350, 0, -415, 350, 606, 415],
   dbtechnologies_vio_l208: [-300, -130, -195, 300, 130, 195],
   dbtechnologies_vio_s118r: [-360, 0, -348, 360, 520, 347],
   dbtechnologies_vio_x205: [-75, 0, -120, 75, 485, 120],
@@ -58,6 +61,7 @@ export const BOUNDS: Record<string, [number, number, number, number, number, num
   c_haken_m10: [-27, -88, -36, 27, 36, 61],
   c_haken_16: [-27, -104, -36, 27, 36, 61],
   cjs_doppelschelle_500_50: [-50, -61, -50, 58, 143, 58],
+  dbaudio_z5721: [-475, -4, -726, 475, 249, 334],
   dbtechnologies_drk_208: [-302, 0, -461, 302, 119, 185],
   dbtechnologies_sa_viox205: [-27, -100, -45, 27, 12, 117],
   dbtechnologies_vb_2x6: [-153, -80, -30, 153, 406, 49],

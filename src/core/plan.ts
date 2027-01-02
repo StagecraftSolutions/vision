@@ -122,6 +122,8 @@ export interface Part {
   loadKg?: number;
   /** Bedingung zur Traglast, zum Beispiel ein kleinerer Wert nach anderer Regel */
   loadNote?: string;
+  /** Flugrahmen: Programm des Herstellers, mit dem der Aufbau zu prüfen ist */
+  planner?: string;
   /** Traglast je Anschluss, geht vor `loadKg` */
   loads?: Rated[];
   /** Lampe: Öffnungswinkel des Lichtkegels in Grad */

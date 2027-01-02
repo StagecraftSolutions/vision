@@ -4,10 +4,11 @@ import { Quaternion, Vector3 } from "three";
 import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
 import { CHOICE, festival, NOTES } from "./festival.ts";
+import { BASS, flown, pa } from "./pa.ts";
 import { LOOK } from "./light.ts";
 import { feet } from "./feet.ts";
-import { hungBy, link as join, swing } from "./axes.ts";
-import { controls, docksOf, hitchOf, setValue } from "./joints.ts";
+import { link as join } from "./axes.ts";
+import { controls, hitchOf, setValue } from "./joints.ts";
 import { attach, mates } from "./snap.ts";
 
 export type Size = "m" | "l" | "f";
@@ -24,7 +25,7 @@ const S = {
   m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -500, right: [850, 0, 1850], mid: -311, back: 700,
     midRow: [["wash", 2900], ["spot", 2200], ["blinder", 1500], ["wash", 700]], arri: [2600, 900], front: [1800], subs: [700, 2100], line: 4, tops: 1 },
   f: { name: "Festivalbühne: 12 × 10 m, Podeste 10 × 8 m", w: 10000, d: 8000, room: [24000, 26000, 11000], stairs: -2500, right: [850, 0, 1850, 1850, 1850], mid: 1600, back: 1000,
-    midRow: [], arri: [4800, 2700, 900], front: [3800, 1800], subs: [700, 2100, 3500, 4900], line: 6, tops: 2 },
+    midRow: [], arri: [4800, 2700, 900], front: [3800, 1800], subs: [], line: 0, tops: 0 },
   l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [18000, 17000, 7000], stairs: -1500, right: [850, 0, 1850, 850, 850], mid: -426, back: 1000,
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
@@ -57,7 +58,7 @@ export function kit(prefix: string, articles: Article[]) {
 }
 
 export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
-  const c = S[size], both = [-1, 1], { parts, items, part, put, chain, turn, round } = kit(size, articles);
+  const c = S[size], both = [-1, 1], k = kit(size, articles), { parts, items, part, put, chain, turn, round } = k;
   // Dach
   for (const p of roof.parts) put(p.article, p.pos, { rot: p.rot, ...(BLACK.test(p.article) ? { finish: "schwarz" as const } : {}) });
   // Planenträger liegen mit Haken auf den Gurtrohren, ihr Rohr 60 mm darüber. Gezeichnet in der nötigen Länge
@@ -123,8 +124,9 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     for (const x of c.front) put(MID.blinder, [s * x, high - CHORD, front + CHORD], { light: { dim: 12 }, aim: [s * x * 1.2, 1500, front + 6000] });
   }
 
-  // Ton: Bässe immer, an den Auslegern entweder Line-Array oder Topteile
-  for (const s of both) {
+  // Ton: Die Festivalbühne hat eine große Anlage auf eigenen Türmen (pa.ts). Sonst Bässe immer, an den Auslegern entweder Line-Array oder Topteile
+  if (size === "f") pa(k, Z);
+  else for (const s of both) {
     for (const x of c.subs) put("dbtechnologies_vio_s118r", [s * x, 0, Z + 60 + 348]);
     const x = s * (x0 + 555), y = high - CHORD;
     const line = { option: { choice: "pa", value: 0 } }, tops = { option: { choice: "pa", value: 1 } };
@@ -133,19 +135,8 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     put(STEELFLEX, [x, high + CHORD, front - load[2]], { ...line, hitch: "durch" }); put(SHACKLE, [x, eyeY, front], { ...line, rot: round(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)) });
     // Der Lastbügel des Flugrahmens greift quer in den Schäkel, deshalb steht der Schäkel um 90° gedreht
     const pinY = eyeY + part(SHACKLE).docks.find((k) => k.id === "bolzen")!.origin[1];
-    // Array an seinen Verbindungspunkten: vorn auf den Bolzen, hinten der Winkel (1, 2, 3, dann 4°). Vom Loch am Flugrahmen hängt die Neigung ab,
-    // gewählt ist das, bei dem der Rahmen am ehesten waagerecht hängt. Schwerpunkt vereinfacht in der Gehäusemitte
-    const drk = part("dbtechnologies_drk_208"), slot = controls(drk).find((k) => k.id === "flugpunkt")!, hook = items.at(-1)!;
-    let best: { items: Item[]; tilt: number } | null = null;
-    for (let w = slot.min; w <= slot.max; w += slot.step!) {
-      const frame: Item = { id: "rahmen", part: drk.id, pos: [0, 0, 0], rot: [0, 0, 0, 1], joints: setValue(slot, {}, w) }, eye = docksOf(drk, frame).find((k) => k.id === "mitte")!.origin, set = [hook, frame];
-      frame.pos = [x, pinY - eye[1], front - eye[2]];
-      for (let i = 0; i < c.line; i++) { const m: Item = { id: `l${i}`, part: part("dbtechnologies_vio_l208").id, pos: [0, 0, 0], rot: [0, 0, 0, 1], ...(i < c.line - 1 ? { joints: { winkel: Math.min(i + 1, 4) } } : {}) }; Object.assign(m, attach(m, set.at(-1)!, set, parts)); set.push(m); }
-      const now = swing("rahmen", set, parts); for (const i of set) Object.assign(i, now.get(i.id) ?? {});
-      const hung = hungBy("rahmen", set, parts); if (!hung) continue;   // kippt um
-      const tilt = Math.abs(hung.tilt); if (!best || tilt < best.tilt) best = { items: set.slice(1), tilt };
-    }
-    for (const { id: _, part: p, pos, rot, joints } of best!.items) put(p, pos, { ...line, rot, ...(joints && Object.values(joints).some(Boolean) ? { joints } : {}) });
+    // Winkel 1, 2, 3, dann 4°. Gewählt ist das Loch, bei dem der Rahmen am ehesten waagerecht hängt
+    flown(k, { frame: "dbtechnologies_drk_208", element: "dbtechnologies_vio_l208", pins: Array.from({ length: c.line - 1 }, (_, i) => Math.min(i + 1, 4)), eye: [x, pinY, front] }, line);
     // Topteile im Schwenkbügel VB-2X6, der mit C-Klammer am unteren Gurt sitzt
     for (let i = 0; i < c.tops; i++) {
       const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), c.tops === 1 ? 0 : s * (i ? 0.16 : -0.1)), p = new Vector3(x + s * (c.tops === 1 ? 100 : -75 + i * 330), y, front - CHORD);
@@ -163,8 +154,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
     room: { width: c.room[0], depth: c.room[1], height: c.room[2] }, items, parts,
-    choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 },
-      size === "f" ? CHOICE : { id: "stativ", name: "Lautsprecher neben der Bühne", options: ["Auf Stativ, VIO X206 und X205", "Keine"], active: 0 },
+    choices: [...(size === "f" ? [BASS, CHOICE] : [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 }, { id: "stativ", name: "Lautsprecher neben der Bühne", options: ["Auf Stativ, VIO X206 und X205", "Keine"], active: 0 }]),
       { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
     ...(size === "f" ? { look: { ...LOOK, haze: 30 } } : {}),
     notes: size === "f" ? NOTES : [

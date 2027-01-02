@@ -27,6 +27,6 @@ test("Startseite: Beispiele sind lesbare Pläne ohne Verweise auf fehlende Teile
 test("Startseite: Bühne mit und ohne Geländer, Line-Array, Rackblenden", () => {
   const has = (k: string, re: RegExp) => sample(k, base(k)).items.filter((i) => re.test(i.part)).length;
   assert.equal(has("buehne-ohne-gelaender", /gelaender|treppe/), 0); assert.ok(has("buehne-mit-gelaender", /gelaender_100/) > 0 && has("buehne-mit-gelaender", /treppe/) === 1);
-  for (const [k, n] of [["line-array-6", 6], ["line-array-4", 4]] as const) { const p = sample(k, base(k)), f = p.items.find((i) => i.part === "dbtechnologies_drk_208")!; assert.equal(arrayOf(f.id, p.items, p.parts)?.modules.length, n); }
+  for (const [k, n] of [["line-array-6", 6], ["line-array-4", 4], ["line-array-ksl", 8]] as const) { const p = sample(k, base(k)), f = p.items.find((i) => /drk_208|z5721/.test(i.part))!; assert.equal(arrayOf(f.id, p.items, p.parts)?.modules.length, n); }
   for (const k of ["rackblende-signal", "rackblende-strom"]) assert.deepEqual(issues(partOf(sample(k)).make!), []);
 });

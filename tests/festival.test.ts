@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { arrayOf, guide, plannerOf, setupOf, sideOf } from "../src/core/array.ts";
 import { weigh } from "../src/core/load.ts";
 import { activeItems, materials, readPlan, type Plan } from "../src/core/plan.ts";
 import { play, validPlay, walls } from "../src/core/screen.ts";
@@ -23,7 +24,7 @@ test("Festivalbühne: LED-Wand in drei Größen, Module ergeben je eine Fläche"
 
 test("Festivalbühne: Wand hängt samt Flybars am Tor, nichts überlastet, fehlende Gewichte bleiben offen", () => {
   const p = load(), items = activeItems(p), { list, stands } = weigh(items, p.parts);
-  assert.ok(list.every((l) => l.state !== "over")); const gate = list.find((l) => l.truss && !l.on.some((id) => p.parts[items.find((i) => i.id === id)!.part].id.includes("azor")) && l.kg > 500)!;
+  assert.ok(list.every((l) => l.state !== "over")); const gate = list.find((l) => l.truss && l.on.some((id) => items.find((i) => i.id === id)!.part.startsWith("dmt_")) && !l.on.some((id) => p.parts[items.find((i) => i.id === id)!.part].id.includes("azor")) && l.kg > 500)!;
   assert.ok(Math.abs(gate.kg - (36 * 13.3 + 6 * 8.3)) < 0.5); assert.equal(gate.missing, 12);
   assert.ok(!stands.some((s) => s.ids.some((id) => items.find((i) => i.id === id)!.part.startsWith("dmt_"))), "ein Modul hängt frei");
 });
@@ -34,4 +35,23 @@ test("LED-Wand: andere Einstellung trennt, Lücke und Ecke verbinden nicht, Eins
   const at = (x: number, y: number) => ({ ...structuredClone(one), id: `${x}-${y}`, pos: [x, y, 0] as [number, number, number] });
   const [, h] = p.parts[one.part].screen!.size; assert.equal(walls([at(0, 0), at(500, h)], p.parts).length, 2); assert.equal(walls([at(0, 0), at(520, 0)], p.parts).length, 2); assert.equal(walls([at(0, 0), at(500, 0)], p.parts).length, 1);
   assert.deepEqual(play({}), { show: "verlauf", dim: 60 }); assert.ok(!validPlay({ dim: 101 })); assert.ok(!validPlay({ show: "film" } as never));
+});
+
+test("Festivalbühne: je Seite 8 KSL8 am Kettenzug im eigenen Turm, Lasten belegt, Hinweis auf ArrayCalc", () => {
+  const p = load(), items = activeItems(p), frames = items.filter((i) => i.part === "dbaudio_z5721"); assert.equal(frames.length, 2);
+  for (const f of frames) {
+    const a = arrayOf(f.id, items, p.parts)!, to = setupOf(a, p.parts), side = sideOf([a.frame, ...a.modules], p.parts, to); assert.ok(a.free); assert.equal(a.modules.length, 8);
+    assert.deepEqual(to.pins, [0, 1, 2, 3, 4, 5, 6, 7]); assert.equal(side.kg, 8 * 58 + 60); assert.equal(side.limit, 1440); assert.equal(side.open, 0); assert.ok(side.low > 4 && side.high < 8.3, `${side.low} bis ${side.high}`);
+    // 26 Löcher im Abstand 40 mm, Loch 1 vorn
+    assert.equal(side.frame.holes.length, 26); assert.ok(Math.abs(Math.hypot(side.frame.holes[0][0] - side.frame.holes[25][0], side.frame.holes[0][1] - side.frame.holes[25][1]) - 1) < 1e-3);
+    const g = guide(side, p.parts[f.part], to, { from: 2, to: 30, ear: 1.6 }, 1); assert.equal(plannerOf(p.parts[f.part]), "d&b ArrayCalc"); assert.match(g.steps[0], /ArrayCalc/); assert.ok(g.checks.some((c) => /685 kg/.test(c))); assert.ok(!g.steps.some((s) => /RDNet|Composer/.test(s)));
+  }
+  const { list } = weigh(items, p.parts), hoist = list.filter((l) => l.ids.some((id) => items.find((i) => i.id === id)!.part.startsWith("chainmaster"))); assert.equal(hoist.length, 2); assert.ok(hoist.every((l) => l.state === "fits" && l.kg === 524));
+});
+
+test("Festivalbühne: SL-SUB oder V-GSUB, dazwischen mindestens 60 cm", () => {
+  for (const [value, id, n] of [[0, "dbaudio_sl_sub", 6], [1, "dbaudio_v_gsub", 8]] as const) {
+    const p = load(); p.choices!.find((c) => c.id === "bass")!.active = value; const w = p.parts[id].size[0], x = activeItems(p).filter((i) => p.parts[i.part].id.includes("sub")).map((i) => { assert.equal(i.part, id); return i.pos[0]; }).sort((a, b) => a - b);
+    assert.equal(x.length, n); for (let i = 1; i < n; i++) assert.ok(x[i] - x[i - 1] - w >= 600);
+  }
 });

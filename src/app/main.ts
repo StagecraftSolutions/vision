@@ -37,7 +37,7 @@ import { couple, couplerOf, couplers, type Coupler } from "../core/coupler.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { swap } from "../core/swap.ts";
 import { attach, clashes, connected, mates, moved, type Mate, type Pose } from "../core/snap.ts";
-import { arrayOf, holes, setupOf, sideOf } from "../core/array.ts";
+import { arrayOf, holes, plannerOf, setupOf, sideOf } from "../core/array.ts";
 import { ArrayView } from "./arrayview.ts";
 import { gridOf, plugList, stripTexts, type Face, type Plug } from "../core/panel.ts";
 import { engraver, ready } from "./engraving.ts";
@@ -640,7 +640,7 @@ function stance(one: Item, part: Part): Child[] {
   if (array) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "array-open", title: "Auch per Doppelklick", onclick: () => openArray(one.id) }, "Line-Array bearbeiten")));
   if (hung) {
     const side = array && sideOf([array.frame, ...array.modules], plan.parts, setupOf(array, plan.parts)), frame = plan.parts[plan.items.find((i) => i.id === hung.frame)!.part], limit = side ? side.limit : frame.loadKg, over = limit !== undefined && hung.kg > limit, n = hung.ids.size - 1;
-    out.push(h("p", { className: over ? "note" : "note info", id: "hung" }, `${n} ${n === 1 ? "Element" : "Elemente"}, ${hung.kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${hung.open ? ` ohne ${hung.open} Teil${hung.open > 1 ? "e" : ""} ohne Gewichtsangabe` : ""}. Der Flugrahmen neigt sich ${Math.abs(hung.tilt).toLocaleString("de")}° nach ${hung.tilt < 0 ? "oben" : "unten"}.${limit !== undefined ? ` ${over ? "Zu schwer: " : ""}${side ? `In Loch ${side.frame.hole} von ${holes(array!, plan.parts).count}` : "Er"} trägt ${side ? "er" : ""} laut Hersteller bis ${limit} kg.`.replace("trägt  ", "trägt ") : ""} Gerechnet mit dem Schwerpunkt in der Gehäusemitte, das ersetzt nicht den dBTechnologies Composer.`));
+    out.push(h("p", { className: over ? "note" : "note info", id: "hung" }, `${n} ${n === 1 ? "Element" : "Elemente"}, ${hung.kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg${hung.open ? ` ohne ${hung.open} Teil${hung.open > 1 ? "e" : ""} ohne Gewichtsangabe` : ""}. Der Flugrahmen neigt sich ${Math.abs(hung.tilt).toLocaleString("de")}° nach ${hung.tilt < 0 ? "oben" : "unten"}.${limit !== undefined ? ` ${over ? "Zu schwer: " : ""}${side ? `In Loch ${side.frame.hole} von ${holes(array!, plan.parts).count}` : "Er"} trägt ${side ? "er" : ""} laut Hersteller bis ${limit} kg.`.replace("trägt  ", "trägt ") : ""} Gerechnet mit dem Schwerpunkt in der Gehäusemitte, das ersetzt nicht das Prüfprogramm des Herstellers (${plannerOf(frame)}).`));
   }
   return out;
 }
@@ -1223,7 +1223,7 @@ async function openSample(key: string) {
   else p = sample(key, BASE[key] ? await fresh(BASE[key]) : undefined, key.startsWith("rackblende") ? await lib.connectors().catch(() => null) : null);
   if (key.startsWith("venue")) area = "raum"; else if (!p.level) area = "design";
   exampleDate = p.updated; store.example(slim(p), key); openSolo(p); renewExample();
-  const head = key.startsWith("line-array") && plan.items.find((i) => i.part === "dbtechnologies_drk_208"); if (head) openArray(head.id);
+  const head = key.startsWith("line-array") && plan.items.find((i) => arrayOf(i.id, plan.items, plan.parts)?.frame.id === i.id); if (head) openArray(head.id);
 }
 $("to-home").onclick = async () => { if (dragged) commit(); if (phone() && plan.items.length) guard(true); await save(); rig.hide(); if (viewer.view === "live") setView(before); mirror.close(); fromEditor = true; await home.show(); };
 

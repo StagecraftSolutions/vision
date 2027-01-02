@@ -13,6 +13,7 @@ import {
 import { colour, cut, GOBOS, headsOf, LOOK, motifs, optics, lumens, passed, settings, type Look } from "../core/light.ts";
 import type { Item, Part } from "../core/plan.ts";
 import { Effects, FIRES } from "./effects.ts";
+import { feeds } from "./feeds.ts";
 import { GoboSheet } from "./gobos.ts";
 import { Lasers } from "./lasers.ts";
 import { PANELS, Screens } from "./screens.ts";
@@ -232,6 +233,7 @@ export class Live {
     this.gobos = new GoboSheet(Math.min(512, (r.getContext() as WebGL2RenderingContext).getParameter(0x88ff) as number), (t) => { this.u.tGobo.value = t; this.again(); });   // MAX_ARRAY_TEXTURE_LAYERS
     this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: this.gobos.texture }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
     this.effects = new Effects(this.u); Object.assign(this.u, this.effects.u); this.screens = new Screens(this.u, this.size); Object.assign(this.u, this.screens.u); this.lasers = new Lasers(this.u, this.size);
+    feeds.on(() => this.again());
     const full = (fragmentShader: string, uniforms: U) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending }), v = (value: unknown) => ({ value });
     this.base = full(F_BASE, this.u);
     this.add = full(F_SUM, { tLight: v(this.rLight.texture), tFog: v(this.rFog.texture), tDepth: this.u.tDepth, tOld: v(null), uFogRes: v(new Vector2()), uNF: v(new Vector2()), uAlpha: v(1) });
@@ -392,7 +394,7 @@ export class Live {
     let glow = ""; for (const l of this.lamps.values()) if (l.surf.visible) glow += `${l.key}|${(l.u.uColor.value as Vector3).toArray().map((x) => x.toFixed(2))}|${l.u.uGobo.value.x ? 1 : 0};`;
     fx.step(fixed ? 0 : Math.min(dt, 100) / 1000, this.at.setFromMatrixPosition(cam.matrixWorld), glow, this.gather, !!fixed);
     if (was && !fx.active) this.n = Math.min(this.n, 6);
-    const haze = Math.min(100, this.look.haze + fx.haze) / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096; this.screens.step(this.time); this.lasers.step(this.time, haze, (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.size.y);
+    const haze = Math.min(100, this.look.haze + fx.haze) / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096; this.screens.step(this.time, !!fixed || !this.look.motion); this.lasers.step(this.time, haze, (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.size.y);
 
     // Kamera um Bruchteile eines Pixels versetzt, das glättet beim Aufsummieren die Kanten
     cam.updateMatrixWorld(); const p = cam.projectionMatrix.elements, k8 = p[8], k9 = p[9], h = (i: number, b: number) => { let f = 1, x = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; x += f * (i % b); } return x - 0.5; }, j = (this.frame % 64) + 1;
@@ -411,7 +413,7 @@ export class Live {
     p[8] = k8; p[9] = k9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 
     this.n++; const [now_, old] = [this.acc[this.frame % 2], this.acc[(this.frame + 1) % 2]], a = this.add.uniforms;
-    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.lasers.moving ? Math.min(0.9, 1 - 0.65 ** (dt / 16)) : this.spinning ? 0.22 : this.screens.moving ? 0.12 : this.moving ? 0.06 : 0) : 0, fixed ? 0 : fx.burning ? 0.4 : fx.busy ? 0.08 : 0); this.pass(this.add, now_);
+    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.lasers.moving || this.screens.film ? Math.min(0.9, 1 - 0.65 ** (dt / 16)) : this.spinning ? 0.22 : this.screens.moving ? 0.12 : this.moving ? 0.06 : 0) : 0, fixed ? 0 : fx.burning ? 0.4 : fx.busy ? 0.08 : 0); this.pass(this.add, now_);
     let shown = now_.texture; if (this.wild) { const o = this.over.uniforms; o.tIn.value = shown; o.uNF.value.set(cam.near, cam.far); this.pass(this.over, this.rOver); shown = this.rOver.texture; }
     let src = shown, w = this.size;
     this.bloom.forEach((t, i) => { const d = this.down.uniforms; d.tIn.value = src; d.uPx.value.set(1 / w.x, 1 / w.y); d.uFirst.value = i ? 0 : 1; this.pass(this.down, t); src = t.texture; w = new Vector2(t.width, t.height); });

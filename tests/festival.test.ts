@@ -4,7 +4,7 @@ import test from "node:test";
 import { arrayOf, guide, plannerOf, setupOf, sideOf } from "../src/core/array.ts";
 import { weigh } from "../src/core/load.ts";
 import { activeItems, materials, readPlan, type Plan } from "../src/core/plan.ts";
-import { play, validPlay, walls } from "../src/core/screen.ts";
+import { crop, play, validPlay, walls } from "../src/core/screen.ts";
 
 const load = (): Plan => readPlan(readFileSync(new URL("../public/vorlagen/festival.json", import.meta.url), "utf8"));
 const count = (p: Plan) => Object.fromEntries(materials(p).flatMap((g) => g.rows.map((r) => [r.part.id, r.count])));
@@ -54,4 +54,14 @@ test("Festivalbühne: SL-SUB oder V-GSUB, dazwischen mindestens 60 cm", () => {
     const p = load(); p.choices!.find((c) => c.id === "bass")!.active = value; const w = p.parts[id].size[0], x = activeItems(p).filter((i) => p.parts[i.part].id.includes("sub")).map((i) => { assert.equal(i.part, id); return i.pos[0]; }).sort((a, b) => a - b);
     assert.equal(x.length, n); for (let i = 1; i < n; i++) assert.ok(x[i] - x[i - 1] - w >= 600);
   }
+});
+
+test("LED-Wand: eigener Inhalt steht nur mit Art und Name im Plan und wird richtig beschnitten", () => {
+  const media = { id: "12-film.mp4", kind: "video", name: "film.mp4" } as const;
+  assert.deepEqual(play({ play: { show: "eigen", media } }), { show: "eigen", dim: 60, fit: "voll", media });
+  assert.deepEqual(play({ play: { show: "test", media, fit: "ganz" } }), { show: "test", dim: 60 });   // ein Muster trennt die Wand nicht
+  assert.ok(validPlay({ show: "eigen", media, fit: "ganz" })); assert.ok(!validPlay({ media: { ...media, kind: "ndi" } } as never)); assert.ok(!validPlay({ media: null } as never)); assert.ok(!validPlay({ fit: "schief" } as never));
+  assert.deepEqual(crop("voll", [6000, 3000], [1600, 1600]), [1, 0.5]); assert.deepEqual(crop("ganz", [6000, 3000], [1600, 1600]), [2, 1]); assert.deepEqual(crop("strecken", [6000, 3000], [1600, 1600]), [1, 1]);
+  const p = led(load(), 0), items = activeItems(p).filter((i) => p.parts[i.part].screen), n = walls(items, p.parts).length; for (const i of items) i.play = { show: "eigen", media: { ...media } };
+  assert.equal(walls(items, p.parts).length, n);
 });

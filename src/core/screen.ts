@@ -4,15 +4,27 @@ import type { Item, Part, Vec3 } from "./plan.ts";
 
 /** Leuchtfläche aus der Library: Mitte, Breite und Höhe in mm, Bildpunkte. Zeigt nach vorn (z) */
 export interface Screen { origin: Vec3; size: [number, number]; px: [number, number] }
-/** Einstellung am Modul, nur abweichende Werte. `dim` 0 bis 100 % */
-export interface Play { show?: Show; dim?: number }
+/** Eigener Inhalt. Im Plan stehen nur Kennung, Art und Name, das Bild selbst hält src/app/feeds.ts */
+export interface Media { id: string; kind: keyof typeof SOURCES; name: string }
+export const SOURCES = { bild: "Bild", video: "Video", kamera: "Kamera", fenster: "Fenster" } as const;
+/** Wie eigener Inhalt auf die Wand passt: bis an den Rand und beschnitten, ganz zu sehen mit schwarzem Rand, oder verzerrt */
+export const FITS = { voll: "Füllen", ganz: "Einpassen", strecken: "Strecken" } as const;
+export type Fit = keyof typeof FITS;
+/** Einstellung am Modul, nur abweichende Werte. `dim` 0 bis 100 %, `media` und `fit` gelten bei `show` = eigen */
+export interface Play { show?: Show; dim?: number; media?: Media; fit?: Fit }
 /** Eigene Muster, gezeichnet in src/app/screens.ts. Reihenfolge = Nummer dort */
-export const SHOWS = { verlauf: "Farbverlauf", strahlen: "Strahlen", wellen: "Wellen", test: "Testbild", weiss: "Weiß", aus: "Aus" } as const;
+export const SHOWS = { verlauf: "Farbverlauf", strahlen: "Strahlen", wellen: "Wellen", test: "Testbild", weiss: "Weiß", aus: "Aus", eigen: "Eigener Inhalt" } as const;
 export type Show = keyof typeof SHOWS;
-export const play = (i: Pick<Item, "play">): Required<Play> => ({ show: i.play?.show ?? "verlauf", dim: Math.min(100, Math.max(0, i.play?.dim ?? 60)) });
+/** Vollständige Einstellung. `media` und `fit` nur, solange eigener Inhalt läuft */
+export interface Playing { show: Show; dim: number; fit?: Fit; media?: Media }
+export const play = (i: Pick<Item, "play">): Playing => ({ show: i.play?.show ?? "verlauf", dim: Math.min(100, Math.max(0, i.play?.dim ?? 60)), ...(i.play?.show === "eigen" ? { fit: i.play.fit ?? "voll", ...(i.play.media ? { media: i.play.media } : {}) } : {}) });
+/** Ausschnitt des Bilds auf der Wand: Anteil der Bildbreite und -höhe, den die Wand abdeckt. Über 1 bleibt ein Rand */
+export function crop(fit: Fit, wall: [number, number], pic: [number, number]): [number, number] {
+  const k = wall[0] / wall[1] / (pic[0] / pic[1]); return fit === "strecken" ? [1, 1] : fit === "voll" ? [Math.min(1, k), Math.min(1, 1 / k)] : [Math.max(1, k), Math.max(1, 1 / k)];
+}
 
 /** Zusammenhängende Fläche gleich ausgerichteter Module. Ursprung ist die Mitte des umschließenden Rechtecks */
-export interface Wall { items: Item[]; at: Vector3; right: Vector3; up: Vector3; out: Vector3; size: [number, number]; px: [number, number]; play: Required<Play>; color?: string }
+export interface Wall { items: Item[]; at: Vector3; right: Vector3; up: Vector3; out: Vector3; size: [number, number]; px: [number, number]; play: Playing; color?: string }
 /** Fasst Module zu Wänden zusammen: gleiche Ebene, Kante an Kante, gleiche Einstellung */
 export function walls(items: Item[], parts: Record<string, Part>): Wall[] {
   const list = items.filter((i) => parts[i.part].screen).map((item) => {
@@ -39,4 +51,5 @@ export function walls(items: Item[], parts: Record<string, Part>): Wall[] {
 
 const vec = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x));
 export const validScreen = (s: Screen) => !!s && vec(s.origin, 3) && vec(s.size, 2) && vec(s.px, 2) && [...s.size, ...s.px].every((x) => x > 0);
-export const validPlay = (p: Play) => !!p && typeof p === "object" && Object.keys(p).every((k) => k === "show" || k === "dim") && (p.show === undefined || Object.hasOwn(SHOWS, p.show)) && (p.dim === undefined || (Number.isFinite(p.dim) && p.dim >= 0 && p.dim <= 100));
+export const validPlay = (p: Play) => !!p && typeof p === "object" && Object.keys(p).every((k) => ["show", "dim", "media", "fit"].includes(k)) && (p.show === undefined || Object.hasOwn(SHOWS, p.show)) && (p.dim === undefined || (Number.isFinite(p.dim) && p.dim >= 0 && p.dim <= 100))
+  && (p.fit === undefined || Object.hasOwn(FITS, p.fit)) && (p.media === undefined || (!!p.media && typeof p.media === "object" && Object.hasOwn(SOURCES, p.media.kind) && [p.media.id, p.media.name].every((x) => typeof x === "string" && x.length <= 200)));

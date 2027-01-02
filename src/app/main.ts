@@ -66,6 +66,7 @@ import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/hous
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
 import { laserBar, laserKey, laserList, laserPanel } from "./laserpanel.ts";
+import { feeds } from "./feeds.ts";
 import { screenList, screenPanel } from "./screenpanel.ts";
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
@@ -823,6 +824,8 @@ const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files:
 const dmx = new DmxIn({ plan: () => plan, modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
 const dmxButton = () => tool("pult", dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", on: dmx.state === "an", keep: dmx.state !== "aus", onclick: () => dmx.open() });
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
+/** Eigener Inhalt der LED-Wände. Kamera und Fenster gehören diesem Fenster, das Live-Bild leiht sie sich */
+window.visionFeeds = feeds; feeds.on(() => { mirror.update(); left(); right(); });
 /** Nebel und Belichtung gehören zum Ansehen und gehen auch gesperrt */
 const looks: Ctx = { ...ctx, edit: (f) => freely(() => edit(f)), drag: (f) => freely(() => drag(f)) };
 
@@ -1057,6 +1060,7 @@ function show() {
     const at = placed(plan), out = sel.find((s) => at.has(s) && at.get(s) !== inRoom), ids = new Set([...at].filter(([, r]) => r === inRoom).map(([i]) => i)); viewer.inside = { room: inRoom, ids };
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
+  if (!plan.level) feeds.keep(new Set(plan.items.flatMap((i) => (i.play?.show === "eigen" && i.play.media ? [i.play.media.id] : []))));
   mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); sheets.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#plan-sheets [data-lock]")) e.disabled = true;
   { const l = !arranged.hidden && !trace ? arranging.panel(chosen()) : []; if (!l.length) arranged.hidden = true; arranged.replaceChildren(...l.filter((x): x is Node => x instanceof Node)); arranged.style.bottom = `${$("bar").offsetHeight + 16}px`; }
   { const now = phone() && !planner.on ? `${arranging.can(chosen())}|${JSON.stringify(plan.twins?.[arranging.of(chosen())] ?? "")}` : ""; if (now !== barFor) { barFor = now; bar(); } }
@@ -1346,6 +1350,6 @@ if (cloud) {
   }
 } catch { const p = examplePlan(); exampleDate = p.updated; store.example(p, "einfach"); openPlan(p); storageError = NO_DRAFT; savedText(); right(); if (!level) { bootDone(); await home.show(); if (wish) void begin(wish).catch((e) => home.say((e as Error).message)); } }
 bootDone();
-await refresh(); libDone();
+await refresh(); libDone(); void feeds.init();
 // Direkt in eine Ebene: ?ebene=komponente&art=rack. Dorthin soll später die Adresse der Rack-Manufaktur zeigen
 if (level) { const k = query.get("art"); area = level[0]; if (k && Object.hasOwn(KINDS, k)) filter = k as Kind; left(); }

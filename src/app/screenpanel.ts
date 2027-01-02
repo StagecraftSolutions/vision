@@ -1,14 +1,38 @@
 // Bedienung der LED-Wände: auswählen, Bild, Helligkeit und Farbe. Was zusammen eine Wand ist, rechnet core/screen.ts.
 import { activeItems } from "../core/plan.ts";
-import { play, SHOWS, walls, type Play, type Show, type Wall } from "../core/screen.ts";
+import { FITS, play, SHOWS, SOURCES, walls, type Fit, type Media, type Play, type Show, type Wall } from "../core/screen.ts";
 import { h, type Child } from "./dom.ts";
+import { feeds } from "./feeds.ts";
 import { slider, type Ctx } from "./lightpanel.ts";
 
 const all = (c: Ctx) => walls(activeItems(c.plan()), c.plan().parts);
 const size = (w: Wall) => `${w.size.map((x) => (x / 1000).toLocaleString("de")).join(" × ")} m`;
 export function screenList(c: Ctx): Child[] {
   const list = all(c), sel = new Set(c.sel()); if (!list.length) return [];
-  return [h("h2", {}, "LED-Wände ", h("small", {}, String(list.length))), h("div", { className: "chips" }, ...list.map((w) => { const ids = w.items.map((i) => i.id), on = ids.every((i) => sel.has(i)); return h("button", { className: on ? "on" : "", "aria-pressed": on, title: `${w.items.length} Module, ${w.px.join(" × ")} Bildpunkte`, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...sel, ...ids])] : ids) }, size(w)); }))];
+  return [h("h2", {}, "LED-Wände ", h("small", {}, String(list.length))), h("div", { className: "chips" }, ...list.map((w) => { const ids = w.items.map((i) => i.id), on = ids.every((i) => sel.has(i)); return h("button", { className: on ? "on" : "", "aria-pressed": on, title: `${w.items.length} Module, ${w.px.join(" × ")} Bildpunkte`, onclick: (e: MouseEvent) => c.select(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...sel, ...ids])] : ids) }, size(w)); })),
+    // Was nach dem Neuladen oder auf einem anderen Gerät fehlt, lässt sich gleich hier holen
+    ...[...new Map(list.flatMap((w) => (w.play.media ? [[w.play.media.id, w.play.media] as const] : []))).values()].filter((m) => feeds.state(m) === "fehlt").map((m) => h("div", { className: "note" }, `${SOURCES[m.kind]}${m.kind === "fenster" ? "" : ` „${m.name}“`} fehlt, die Wand bleibt dunkel.`, h("br"), h("button", { onclick: () => resume(m, (n) => { if (n.id !== m.id) c.edit(() => { for (const i of c.plan().items) if (i.play?.media?.id === m.id) i.play = { ...i.play, media: n }; }); }) }, m.kind === "bild" || m.kind === "video" ? "Datei wählen" : "Wieder verbinden")))];
+}
+/** Datei wählen. Danach läuft `then` mit der neuen Quelle */
+function choose(then: (m: Media) => void) {
+  const i = h("input", { type: "file", id: "wall-file", accept: "image/*,video/*", hidden: true, onchange: async () => { const f = i.files?.[0]; i.remove(); const m = f && (await feeds.file(f)); if (m) then(m); }, oncancel: () => i.remove() }); document.body.append(i); i.click();
+}
+const then = (p: Promise<Media | null>, f: (m: Media) => void) => void p.then((m) => { if (m) f(m); });
+/** Quelle wieder aufnehmen, die auf diesem Gerät oder nach dem Neuladen fehlt */
+const resume = (m: Media, use: (m: Media) => void) => (m.kind === "kamera" ? then(feeds.camera("", m), use) : m.kind === "fenster" ? then(feeds.window(m), use) : choose(use));
+/** Eigener Inhalt: Datei, Kamera oder Capture-Karte, Fenster */
+function source(c: Ctx, now: Media | undefined, fit: Fit, put: (p: Play) => void): Child[] {
+  const use = (m: Media) => c.edit(() => put({ show: "eigen", media: m })), state = now && feeds.state(now), feed = now && feeds.get(now), stream = now?.kind === "kamera" || now?.kind === "fenster";
+  return [h("h2", {}, "Eigener Inhalt"),
+    h("div", { className: "row" }, h("button", { id: "wall-pick", title: "Bild oder Video von diesem Gerät", onclick: () => choose(use) }, "Datei"), feeds.canCamera ? h("button", { id: "wall-camera", title: "Kamera oder Capture-Karte", onclick: () => then(feeds.camera(), use) }, "Kamera") : null, feeds.canWindow ? h("button", { id: "wall-window", title: "Fenster, Tab oder Bildschirm, zum Beispiel die Ausgabe von Resolume", onclick: () => then(feeds.window(), use) }, "Fenster") : null),
+    feeds.trouble ? h("div", { className: "note", role: "alert" }, feeds.trouble) : null,
+    now ? h("p", { className: "muted", id: "wall-source" }, `${SOURCES[now.kind]}${now.kind === "fenster" ? "" : ` „${now.name}“`}: ${state === "an" ? `${feed!.size.join(" × ")} Bildpunkte${feed!.held ? ", angehalten" : ""}` : state === "lädt" ? "wird geladen …" : stream ? "nicht verbunden" : "nicht auf diesem Gerät"}`) : null,
+    now && state === "fehlt" ? h("button", { className: "main wide", id: "wall-resume", onclick: () => resume(now, use) }, stream ? "Wieder verbinden" : "Datei wählen") : null,
+    now && feed?.video ? h("div", { className: "row" }, h("button", { id: "wall-hold", onclick: () => feeds.pause(now.id, !feed.held) }, feed.held ? "Weiter" : "Anhalten"), stream ? h("button", { onclick: () => feeds.stop(now.id) }, "Trennen") : h("button", { onclick: () => feeds.rewind(now.id) }, "Von vorn")) : null,
+    now?.kind === "kamera" && state === "an" && feeds.cameras.length > 1 ? h("div", { className: "choice" }, h("label", {}, "Gerät", h("select", { id: "wall-device", onchange: (e: Event) => then(feeds.camera((e.target as HTMLSelectElement).value), use) }, ...feeds.cameras.map((d) => h("option", { value: d.id, selected: d.name === now.name }, d.name))))) : null,
+    now ? h("div", { className: "choice" }, h("label", {}, "Einpassung", h("select", { id: "wall-fit", onchange: (e: Event) => c.edit(() => put({ fit: (e.target as HTMLSelectElement).value as Fit })) }, ...Object.entries(FITS).map(([k, n]) => h("option", { value: k, selected: k === fit }, n))))) : null,
+    feeds.pool.length ? h("ul", { id: "wall-pool" }, ...feeds.pool.map((m) => h("li", {}, h("button", { className: "link", disabled: m.id === now?.id, onclick: () => use(m) }, m.name), h("button", { "aria-label": `${m.name} aus diesem Browser löschen`, title: "Aus diesem Browser löschen", onclick: () => void feeds.drop(m.id) }, "×")))) : null,
+    h("p", { className: "muted" }, "Der Inhalt bleibt auf diesem Gerät, im Plan steht nur der Name. Videos laufen in Schleife und ohne Ton.")];
 }
 /** Einstellungen gelten immer für die ganze Wand, auch wenn nur ein Modul gewählt ist */
 export function screenPanel(c: Ctx): Child[] {
@@ -18,8 +42,9 @@ export function screenPanel(c: Ctx): Child[] {
   const kg = mine.reduce((s, i) => s + (parts[i.part].weightKg ?? 0), 0);
   return [h("h2", {}, list.length === 1 ? `LED-Wand ${size(list[0])}` : `${list.length} LED-Wände`),
     h("p", { className: "muted" }, `${mine.length} Module, ${list.map((w) => w.px.join(" × ")).join(" und ")} Bildpunkte, ${kg.toLocaleString("de", { maximumFractionDigits: 1 })} kg ohne Flugrahmen.`),
-    h("div", { className: "choice" }, h("label", {}, "Bild", h("select", { id: "wall-show", onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as Show; if (v) c.edit(() => put({ show: v })); } }, !same && h("option", { value: "", selected: true }, "verschieden"), ...Object.entries(SHOWS).map(([k, n]) => h("option", { value: k, selected: same && k === first.show }, n))))),
+    h("div", { className: "choice" }, h("label", {}, "Bild", h("select", { id: "wall-show", onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value as Show; if (v) c.edit(() => put({ show: v })); } }, !same && h("option", { value: "", selected: true }, "verschieden"), ...Object.entries(SHOWS).filter(([k]) => k !== "eigen" || first.media || (same && first.show === "eigen")).map(([k, n]) => h("option", { value: k, selected: same && k === first.show }, n))))),
     slider(c, "Helligkeit", "%", first.dim, [0, 100, 1], play({}).dim, (v) => put({ dim: v })),
-    h("div", { className: "row" }, h("label", {}, h("input", { type: "color", "aria-label": "Farbe der Wand", value: tint ?? "#ff2f8f", oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; c.drag(() => each((i) => { i.color = v; })); }, onchange: () => c.commit() }), " Farbe"), tint ? h("button", { onclick: () => c.edit(() => each((i) => { delete i.color; })) }, "Bunt") : null),
-    h("p", { className: "muted" }, "Zu sehen in der Live-Ansicht. Die Bilder sind eigene Muster, die Helligkeit ist für das Bild geschätzt.")];
+    same && first.show === "eigen" ? null : h("div", { className: "row" }, h("label", {}, h("input", { type: "color", "aria-label": "Farbe der Wand", value: tint ?? "#ff2f8f", oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; c.drag(() => each((i) => { i.color = v; })); }, onchange: () => c.commit() }), " Farbe"), tint ? h("button", { onclick: () => c.edit(() => each((i) => { delete i.color; })) }, "Bunt") : null),
+    ...source(c, same && list.every((w) => w.play.media?.id === first.media?.id) ? first.media : undefined, first.fit ?? "voll", put),
+    h("p", { className: "muted" }, "Zu sehen in der Live-Ansicht. Die Helligkeit ist für das Bild geschätzt.")];
 }

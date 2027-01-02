@@ -1,5 +1,6 @@
 // Fenster „MVR im Netzwerk“: tauscht den Plan als MVR mit Lichtpulten und anderen Programmen (MVR-xchange). Die Arbeit im Netz macht der Vermittler (bridge/xchange.mjs)
 import type { Commit, State } from "../../bridge/xchange.mjs";
+import { bridgeHelp } from "./bridgehelp.ts";
 import { h, type Child } from "./dom.ts";
 
 const URL0 = "ws://127.0.0.1:9410", KEY = "vision.dmx", ME = "vision.mvr";
@@ -15,9 +16,9 @@ export class Xchange {
   private http(path: string, query: Record<string, string> = {}) { const u = new URL(this.url()); u.protocol = u.protocol === "wss:" ? "https:" : "http:"; u.pathname = `${u.pathname.replace(/\/$/, "")}/mvr${path}`; u.search = String(new URLSearchParams(query)); return u; }
   private connect() {
     if (this.ws && this.ws.readyState < 2) return; this.state = null; this.wait = "Verbindet mit dem Vermittler …"; this.draw(); let ws: WebSocket; try { ws = new WebSocket(`${this.url().replace(/\/$/, "")}/mvr`); } catch { this.wait = "Die Adresse des Vermittlers stimmt nicht."; this.draw(); return; } this.ws = ws;
-    ws.onopen = () => { clearTimeout(this.late); this.late = window.setTimeout(() => { if (!this.state) { this.wait = "Dieser Vermittler kann noch kein MVR. Bitte bridge.mjs und xchange.mjs neu laden."; this.draw(); } }, 2500); if (this.gone) { this.gone = false; this.join(); } };
-    ws.onmessage = (e) => { if (typeof e.data !== "string") return; let s: State; try { s = JSON.parse(e.data) as State; } catch { return; } const first = !this.state; this.state = s; const fresh = s.commits.filter((c) => !c.own && !this.known.has(c.id)); for (const c of fresh) this.known.add(c.id); if (!first && fresh.length && !this.box?.isConnected) this.c.say(`Neuer MVR-Stand von ${fresh[0].station}. Zu finden unter „Pläne“, „MVR im Netzwerk“`); this.draw(); };
-    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.gone = !!(this.state?.group || this.state?.url); this.state = null; this.wait = "Der Vermittler antwortet nicht. Läuft er auf diesem Rechner?"; this.draw(); if (this.gone) window.setTimeout(() => this.connect(), 3000); };
+    ws.onopen = () => { clearTimeout(this.late); this.late = window.setTimeout(() => { if (!this.state) { this.wait = "Dieser Vermittler kann noch kein MVR. Bitte das Programm neu laden und starten."; this.draw(); } }, 2500); if (this.gone) { this.gone = false; this.join(); } };
+    ws.onmessage = (e) => { if (typeof e.data !== "string") return; let s: State; try { s = JSON.parse(e.data) as State; } catch { return; } const first = !this.state; this.state = s; const fresh = s.commits.filter((c) => !c.own && !this.known.has(c.id)); for (const c of fresh) this.known.add(c.id); if (!first && fresh.length && !this.box?.isConnected) this.c.say(`Neuer MVR-Stand von ${fresh[0].station}. Zu finden unter „Dateien“, „MVR im Netzwerk“`); this.draw(); };
+    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.gone = !!(this.state?.group || this.state?.url); this.state = null; this.wait = "Der Vermittler antwortet nicht. Läuft er auf diesem Rechner und ist diese Seite dort erlaubt?"; this.draw(); if (this.gone) window.setTimeout(() => this.connect(), 3000); };
   }
   private send(m: object) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
   private join() { const m = this.me(); this.send({ join: m.url ? { url: m.url, id: m.id, name: m.name } : { group: m.group, id: m.id, name: m.name } }); }
@@ -30,7 +31,7 @@ export class Xchange {
     if (!s) {
       const url = h("input", { id: "mvr-bridge", value: this.url(), "aria-label": "Adresse des Vermittlers", spellcheck: false });
       box.replaceChildren(h("p", { className: "muted", role: "status" }, this.wait), h("div", { className: "row" }, url, h("button", { className: "main", onclick: () => { try { localStorage.setItem(KEY, url.value.trim() || URL0); } catch { /* gilt bis zum Neuladen */ } this.ws?.close(); this.ws = null; this.connect(); } }, "Verbinden")),
-        h("details", { open: true }, h("summary", {}, "Vermittler starten"), h("p", { className: "muted" }, "Ein Browser darf selbst nicht im Netz suchen. Deshalb läuft auf diesem Rechner ein kleines Programm, dasselbe wie für den DMX-Eingang. Nötig ist Node ab Version 20. Beide Dateien in einen Ordner laden und im Terminal starten: node bridge.mjs"), h("p", {}, h("a", { href: "https://github.com/StagecraftSolutions/vision/tree/main/bridge", target: "_blank", rel: "noreferrer" }, "bridge.mjs und xchange.mjs auf GitHub")))); return;
+        bridgeHelp(true)); return;
     }
     const name = h("input", { id: "mvr-station", value: m.name, maxLength: 100 }), group = h("input", { id: "mvr-group", value: m.url || m.group, spellcheck: false }), comment = h("input", { id: "mvr-comment", placeholder: "Was ist neu?", "aria-label": "Was ist neu?", maxLength: 300 });
     group.setAttribute("list", "mvr-groups");

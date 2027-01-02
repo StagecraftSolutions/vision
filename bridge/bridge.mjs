@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { createServer } from "node:http";
+import { networkInterfaces } from "node:os";
 import { pathToFileURL } from "node:url";
 
 const SIZE = 512, HOLD = 2500;
@@ -38,25 +39,31 @@ export function unframe(b) {
   }
 }
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origins = [], artnetPort = 6454, sacnPort = 5568, log = console.log, mdns } = {}) {
+export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origins = [], artnetPort = 6454, sacnPort = 5568, log = console.log, mdns, page, failed } = {}) {
   // MVR-Austausch steht in einer eigenen Datei. Fehlt sie, läuft der DMX-Eingang trotzdem
   let mvr = null; const extra = import("./xchange.mjs").then((m) => { mvr = m.attach(log, { mdns }); }, () => log("xchange.mjs fehlt im selben Ordner, MVR im Netzwerk geht dann nicht"));
   const desk = new Desk(), clients = new Set(), dirty = new Set(), joined = new Set(), ok = (o) => LOCAL.test(o) || origins.includes(o);
+  /** Was zuletzt ankam, für die Seite des Programms (app.mjs) */
+  const heard = { artnet: { error: "", at: 0, from: "", universes: new Set() }, sacn: { error: "", at: 0, from: "", universes: new Set() } }, refused = new Set(), note = (k, u, from) => { const h = heard[k]; h.at = Date.now(); h.from = from.address; h.universes.add(u); };
   const send = (s, b) => { if (s.writableLength < 1e6) s.write(frame(b)); };
   const timer = setInterval(() => { for (const u of dirty) { const m = message(u, desk.list.get(u).data); for (const c of clients) send(c, m); } dirty.clear(); }, 25);
   const art = createSocket({ type: "udp4", reuseAddr: true }), acn = createSocket({ type: "udp4", reuseAddr: true }), put = (u, d, o) => { if (desk.put(u, d, o)) dirty.add(u); };
-  art.on("message", (b) => { const m = artDmx(b); if (m) put(m.u + artnetStart, m.data); }); acn.on("message", (b) => { const m = sacn(b); if (m) put(m.u, m.data, m); });
-  for (const [s, name] of [[art, "Art-Net"], [acn, "sACN"]]) s.on("error", (e) => log(`${name}: ${e.code === "EADDRINUSE" ? "Der Anschluss ist schon belegt, läuft ein anderes Programm?" : e.message}`));
+  art.on("message", (b, from) => { const m = artDmx(b); if (m) { note("artnet", m.u + artnetStart, from); put(m.u + artnetStart, m.data); } }); acn.on("message", (b, from) => { const m = sacn(b); if (m) { note("sacn", m.u, from); put(m.u, m.data, m); } });
+  for (const [s, name, k] of [[art, "Art-Net", "artnet"], [acn, "sACN", "sacn"]]) s.on("error", (e) => { heard[k].error = e.code === "EADDRINUSE" ? "Der Anschluss ist schon belegt, läuft ein anderes Programm?" : e.message; log(`${name}: ${heard[k].error}`); });
   art.bind(artnetPort); acn.bind(sacnPort);
-  const join = (list) => { for (const u of list) if (Number.isInteger(u) && u > 0 && u < 64000 && !joined.has(u) && joined.size < 512) try { acn.addMembership(`239.255.${u >> 8}.${u & 255}`); joined.add(u); } catch { /* kein Multicast auf diesem Anschluss, Unicast geht trotzdem */ } };
+  // Erst alle Universen am Standardanschluss, dann an den übrigen Netzen: Linux erlaubt je Empfänger nur 20 Abos
+  const join = (list) => {
+    const want = list.filter((u) => Number.isInteger(u) && u > 0 && u < 64000).slice(0, 512), nets = Object.values(networkInterfaces()).flat().filter((x) => x.family === "IPv4" && !x.internal).map((x) => x.address);
+    for (const ip of [undefined, ...nets]) for (const u of want) { const k = `${u}@${ip ?? ""}`; if (!joined.has(k) && joined.size < 4096) try { acn.addMembership(`239.255.${u >> 8}.${u & 255}`, ip); joined.add(k); } catch { /* schon dabei oder kein Multicast auf diesem Anschluss, Unicast geht trotzdem */ } }
+  };
   const web = createServer(async (q, r) => {
-    const from = q.headers.origin ?? ""; await extra; if (mvr && q.url?.startsWith("/mvr")) {
+    const from = q.headers.origin ?? ""; if (page?.(q, r)) return; await extra; if (mvr && q.url?.startsWith("/mvr")) {
       if (!ok(from)) { r.writeHead(403); r.end(); return; } const head = { "access-control-allow-origin": from, vary: "origin", "access-control-allow-private-network": "true", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" };
       if (q.method === "OPTIONS") { r.writeHead(204, head); r.end(); return; } if (mvr.web(q, r, (code, type, body) => { if (r.headersSent) return; r.writeHead(code, { ...head, "content-type": type }); r.end(body); })) return;
     }
     r.writeHead(200, { "content-type": "text/plain; charset=utf-8" }); r.end("Vermittler für Vision läuft. In Vision unter Patch, DMX-Eingang verbinden.\n"); });
   web.on("upgrade", async (q, s) => {
-    const key = q.headers["sec-websocket-key"]; if (!key || !ok(q.headers.origin ?? "")) { log(`Abgelehnt: ${q.headers.origin ?? "ohne Herkunft"}. Freigeben mit --origin`); s.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
+    const key = q.headers["sec-websocket-key"]; if (!key || !ok(q.headers.origin ?? "")) { if (key && q.headers.origin && refused.size < 5) refused.add(q.headers.origin); log(`Abgelehnt: ${q.headers.origin ?? "ohne Herkunft"}. Freigeben mit --origin`); s.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
     s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64")}\r\n\r\n`); s.setNoDelay(true); s.on("error", () => {}); await extra; if (q.url?.startsWith("/mvr")) {
       if (!mvr) { s.end(frame(Buffer.alloc(0), 8)); return; } const bye = mvr.open((t) => { if (s.writableLength < 1e7) s.write(frame(Buffer.from(t), 1)); }); let rest = Buffer.alloc(0), gone = false; const drop = () => { if (gone) return; gone = true; bye(); s.destroy(); }; s.on("close", drop); s.on("error", drop);
       s.on("data", (b) => { const r = rest.length + b.length > 70000 ? null : unframe(Buffer.concat([rest, b])); if (!r) return drop(); rest = r.rest; for (const m of r.out) { if (m.op === 8) return drop(); if (m.op === 9) s.write(frame(m.data, 10)); else if (m.op === 1) void mvr.said(m.data.toString()); } }); return;
@@ -65,8 +72,12 @@ export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origin
     let rest = Buffer.alloc(0); const drop = () => { clients.delete(s); s.destroy(); }; s.on("close", drop); s.on("error", drop);
     s.on("data", (b) => { const r = rest.length + b.length > 70000 ? null : unframe(Buffer.concat([rest, b])); if (!r) return drop(); rest = r.rest; for (const m of r.out) { if (m.op === 8) return drop(); if (m.op === 9) s.write(frame(m.data, 10)); else if (m.op === 1) try { const l = JSON.parse(m.data.toString()).universes; if (Array.isArray(l)) join(l); } catch { /* unlesbar */ } } });
   });
+  web.on("error", (e) => { log(e.code === "EADDRINUSE" ? `Anschluss ${port} ist schon belegt, läuft der Vermittler schon?` : e.message); if (failed) failed(e); else process.exitCode = 1; });
   web.listen(port, host, () => log(`Vision-Vermittler: ws://${host}:${web.address().port}, Art-Net ${artnetPort}, sACN ${sacnPort}`));
-  return { web, art, acn, get mvr() { return mvr; }, stop() { clearInterval(timer); void mvr?.stop(); for (const c of clients) c.destroy(); web.close(); art.close(); acn.close(); } };
+  return { web, art, acn, refused, get mvr() { return mvr; },
+    info: () => ({ clients: clients.size, ...Object.fromEntries(Object.entries(heard).map(([k, h]) => [k, { ...h, universes: [...h.universes].sort((a, b) => a - b) }])), mvr: mvr ? { group: mvr.exchange.group, url: mvr.exchange.url, stations: mvr.exchange.peers.size } : null }),
+    /** Andere Zählung für Art-Net, ohne Neustart */
+    count(n) { artnetStart = n; desk.list.clear(); heard.artnet.universes.clear(); }, stop() { clearInterval(timer); void mvr?.stop(); for (const c of clients) c.destroy(); web.close(); art.close(); acn.close(); } };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = process.argv.slice(2), all = (n) => a.flatMap((x, i) => (x === `--${n}` && a[i + 1] ? [a[i + 1]] : [])), one = (n, d) => all(n).at(-1) ?? d;

@@ -17,12 +17,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  nummer:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#freigabe/}" >> "$GITHUB_OUTPUT"
+
+  # Programme für den Vermittler. Schlägt ein Bau fehl, hält das die Freigabe nicht auf
+  vermittler:
+    needs: nummer
+    uses: ./.github/workflows/vermittler.yml
+    with:
+      version: ${{ needs.nummer.outputs.version }}
+
   freigabe:
+    needs: [nummer, vermittler]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: vermittler-*
+          path: vermittler
+          merge-multiple: true
       - name: Prüfen und Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,6 +80,7 @@ jobs:
           fi
 
           gh release create "$V" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$V" --generate-notes
+          bash scripts/release-dateien.sh "$V" vermittler || echo "::warning::Die Programme für den Vermittler fehlen am Release."
       - name: Zweig freigabe/… wieder löschen
         if: always()
         run: git push --quiet origin --delete "$GITHUB_REF_NAME"

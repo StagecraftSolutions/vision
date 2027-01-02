@@ -10,9 +10,25 @@ permissions:
   contents: write
 
 jobs:
+  # Programme für den Vermittler. Schlägt ein Bau fehl, hält das das Release nicht auf
+  vermittler:
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/vermittler.yml
+    with:
+      version: ${{ github.ref_name }}
+
   release:
+    needs: vermittler
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: vermittler-*
+          path: vermittler
+          merge-multiple: true
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -20,3 +36,4 @@ jobs:
           flags=""
           case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $flags
+          [ -n "$flags" ] || bash scripts/release-dateien.sh "$GITHUB_REF_NAME" vermittler || echo "::warning::Die Programme für den Vermittler fehlen am Release."

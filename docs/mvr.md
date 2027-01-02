@@ -23,7 +23,7 @@ Unter „Dateien“, nur für Designs. MVR (DIN SPEC 15801) überträgt Lampen s
 ![Gruppe im Netz mit angebotenen Ständen](bilder/mvr-netzwerk.png)
 
 - „MVR im Netzwerk“ tauscht Stände direkt mit Programmen, die MVR-xchange können. Alle in einer Gruppe sehen, wer was anbietet. Geholt und eingelesen wird erst auf Knopfdruck, gesendet nur mit „Plan anbieten“.
-- Nötig ist der Vermittler aus [`bridge/`](../bridge/README.md), derselbe wie für den [DMX-Eingang](dmx.md). Er findet Gruppen im lokalen Netz (mDNS und TCP) oder verbindet sich mit einem Dienst über `ws://` oder `wss://`.
+- Nötig ist der [Vision-Vermittler](../bridge/README.md), ein Programm für macOS, Windows und Linux, derselbe wie für den [DMX-Eingang](dmx.md). Er findet Gruppen im lokalen Netz (mDNS und TCP) oder verbindet sich mit einem Dienst über `ws://` oder `wss://`.
 - Die letzten fünf eigenen Stände bleiben abrufbar, solange der Vermittler läuft. Schlägt eine Station einen Wechsel der Gruppe vor, fragt Vision erst.
 - Vision ist selbst kein Dienst für den WebSocket-Modus.
 

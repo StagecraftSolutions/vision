@@ -1,0 +1,51 @@
+# Baut den Vermittler (bridge/) als Programm für macOS, Windows und Linux und probiert ihn dort aus.
+# Läuft bei Änderungen daran und für jede Freigabe, dann hängen die Dateien am Release.
+name: Vermittler
+
+on:
+  push:
+    branches: [main, "stable/**", "feat/vermittler**"]
+    paths: ["bridge/**", ".github/workflows/vermittler.yml"]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, app: dist-vermittler/tmp/Vision-Vermittler.app/Contents/MacOS/vision-vermittler }
+          - { os: macos-15-intel, app: dist-vermittler/tmp/Vision-Vermittler.app/Contents/MacOS/vision-vermittler }
+          - { os: windows-latest, app: dist-vermittler/Vision-Vermittler-windows.exe }
+          - { os: ubuntu-latest, app: dist-vermittler/tmp/vision-vermittler }
+          - { os: ubuntu-24.04-arm, app: dist-vermittler/tmp/vision-vermittler }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node bridge/build.mjs "$VERSION"
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+      - run: node bridge/probe.mjs "$APP" "${VERSION:-0.0.0}"
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vermittler-${{ matrix.os }}
+          path: dist-vermittler/Vision-Vermittler-*
+          if-no-files-found: error
+          compression-level: 0

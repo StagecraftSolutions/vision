@@ -4,3 +4,4 @@ dist/
 ._*
 .env
 plugin/daten/
+dist-vermittler

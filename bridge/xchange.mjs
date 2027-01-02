@@ -54,9 +54,9 @@ const groupOf = (n) => n.at(-4) ?? "";
 /** Sucht und meldet Stationen im lokalen Netz */
 class Finder {
   seen = new Map(); me = null; socks = []; timers = [];
-  constructor(changed, log, { port = 5353, nets } = {}) { this.changed = changed; this.log = log; this.port = port; this.nets = nets ?? [...new Set(Object.values(networkInterfaces()).flat().filter((x) => x.family === "IPv4").map((x) => x.address))]; }
+  constructor(changed, log, { port = 5353, nets } = {}) { this.changed = changed; this.log = log; this.port = port; this.fixed = nets; this.nets = nets ?? []; }
   start() {
-    if (this.socks.length) return; for (const ip of this.nets) { const s = createSocket({ type: "udp4", reuseAddr: true }); s.on("error", (e) => { this.log(`mDNS ${ip}: ${e.message}`); this.socks = this.socks.filter((x) => x !== s); }); s.on("message", (b, from) => this.read(b, from.address)); s.bind(this.port, () => { try { s.addMembership(MDNS, ip); s.setMulticastInterface(ip); s.setMulticastTTL(255); s.setMulticastLoopback(true); } catch (e) { this.log(`mDNS ${ip}: ${e.message}`); } }); this.socks.push(s); }
+    if (this.socks.length) return; this.nets = this.fixed ?? [...new Set(Object.values(networkInterfaces()).flat().filter((x) => x.family === "IPv4").map((x) => x.address))]; for (const ip of this.nets) { const s = createSocket({ type: "udp4", reuseAddr: true }); s.on("error", (e) => { this.log(`mDNS ${ip}: ${e.message}`); this.socks = this.socks.filter((x) => x !== s); }); s.on("message", (b, from) => this.read(b, from.address)); s.bind(this.port, () => { try { s.addMembership(MDNS, ip); s.setMulticastInterface(ip); s.setMulticastTTL(255); s.setMulticastLoopback(true); } catch (e) { this.log(`mDNS ${ip}: ${e.message}`); } }); this.socks.push(s); }
     for (const t of [200, 1200, 4000]) this.timers.push(setTimeout(() => this.ask(), t)); this.timers.push(setInterval(() => this.ask(), 20000), setInterval(() => { const now = Date.now(); for (const [k, s] of this.seen) if (s.until < now) this.seen.delete(k); this.changed(); }, 5000));
   }
   stop() { this.leave(); for (const t of this.timers) clearTimeout(t); this.timers = []; const s = this.socks; this.socks = []; setTimeout(() => s.forEach((x) => { try { x.close(); } catch { /* schon zu */ } }), 50); this.seen.clear(); }

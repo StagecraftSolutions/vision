@@ -36,6 +36,13 @@ for (const s of ["buehne_l", "festival"]) {
     assert.ok(front - 550 > Z); for (const i of on.filter((x) => x.part.startsWith("publikum_"))) assert.ok(i.pos[2] - extent(p.parts[i.part]).max[2] > front, i.part);
   });
 }
+for (const [s, heads] of [["buehne_l", 1500], ["festival", 5000]] as const) test(`${s}: ${heads} Personen im Publikum, ohne dass etwas im Weg steht`, () => {
+  const p = load(s), on = activeItems(p), box = (i: Item) => { const e = extent(p.parts[i.part]), v = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(k & 1 ? e.max[0] : e.min[0], k & 2 ? e.max[1] : e.min[1], k & 4 ? e.max[2] : e.min[2]).applyQuaternion(new Quaternion(...i.rot)).add(new Vector3(...i.pos))); return [Math.min(...v.map((q) => q.x)), Math.max(...v.map((q) => q.x)), Math.min(...v.map((q) => q.z)), Math.max(...v.map((q) => q.z)), Math.min(...v.map((q) => q.y))]; };
+  const crowd = on.filter((i) => /^publikum_/.test(i.part)); assert.equal(crowd.reduce((n, i) => n + Number(i.part.split("_")[1]), 0), heads);
+  for (const i of on.filter((x) => /^(publikum|seecontainer|toolport|kabelbruecke)/.test(x.part))) assert.ok(box(i)[4] > -5, `${i.part} steht im Boden`);
+  const blocks = crowd.map(box), rest = on.filter((i) => !/^publikum_|^buehnenabsperrung/.test(i.part)).map((i) => ({ i, b: box(i) }));
+  for (const b of blocks) { assert.ok(Math.max(-b[0], b[1]) <= p.room.width / 2 && b[3] <= p.room.depth / 2, "im Raum"); for (const r of rest) assert.ok(r.b[4] > 2300 || r.b[0] > b[1] - 200 || r.b[1] < b[0] + 200 || r.b[2] > b[3] - 200 || r.b[3] < b[2] + 200, `${r.i.part} steht im Publikum`); }
+});
 test("Library: Bereiche landen in der passenden Ebene, Mikrofonstative beim Ton", () => {
   const of = (category: string, more: Partial<Article> = {}) => fromArticle({ id: "x", name: "x", category, kind: "other", dimensions: { w: 1, h: 1, d: 1 }, ...more } as Article)!.layer;
   assert.deepEqual(["backline/gitarren", "gelaende/zelte", "umgebung/menschen", "umgebung/gruppen", "umgebung/baeume", "rigging/stative"].map((c) => of(c)), ["backline", "gelaende", "menschen", "menschen", "baeume", "traversen"]);

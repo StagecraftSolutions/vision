@@ -212,7 +212,7 @@ export class Live {
   /** Bild pro Pixel der Fläche; passt sich der Grafikkarte an */
   private scale = 0.7; private slow = 0; private quick = 0; private last = 0; private n = 0; private frame = 0; private time = 0; private light = "";
   private size = new Vector2(1, 1); private out = new Vector2(1, 1);
-  private gScene = new Scene(); private solid = new Group(); private roof = new Group(); private roofY = Infinity; private roofLow = Infinity;
+  private gScene = new Scene(); private solid = new Group(); private roof = new Group(); /** Publikum wirft keine Schatten, das spart bei Tausenden Personen viel Zeit */ private crowd = new Group(); private roofY = Infinity; private roofLow = Infinity;
   private surf = new Scene(); private fog = new Scene(); private lensScene = new Scene(); private lamps = new Map<string, Lamp>(); private sum = "";
   private g = target(HalfFloatType, NearestFilter, 2); private rLight = target(); private rFog = target(); private acc = [target(), target()]; private rFx = target(); private fx = [target(), target()]; private rOver = target(); private wild = 0;
   private bloom = Array.from({ length: 6 }, () => target()); private up = Array.from({ length: 5 }, () => target());
@@ -244,7 +244,7 @@ export class Live {
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.base); this.quad.frustumCulled = false; this.qScene.add(this.quad);
     this.cone = new ConeGeometry(1 / Math.cos(Math.PI / 32), 1, 32, 1, false).translate(0, -0.5, 0).rotateX(Math.PI / 2).scale(LEN, LEN, LEN);   // Spitze im Ursprung, Öffnung nach -z
     const floor = new Mesh(new PlaneGeometry(160000, 160000).rotateX(-Math.PI / 2), this.material(new Color(0x2b2c2e).convertSRGBToLinear(), 0, 0.72, 2)); floor.position.y = -2;
-    this.gScene.matrixWorldAutoUpdate = true; this.gScene.add(this.solid, this.roof, floor);
+    this.gScene.matrixWorldAutoUpdate = true; this.gScene.add(this.solid, this.crowd, this.roof, floor);
   }
   private material(c: Color, metal: number, rough: number, kind: number, from?: MeshStandardMaterial) {
     const map = from?.map ?? null, see = from?.transparent ? -1 : from?.alphaTest ?? 0, k = [c.getHexString(), metal, rough, kind, map?.uuid, see, from?.opacity].join(); let m = this.mats.get(k);
@@ -267,11 +267,11 @@ export class Live {
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
   show(objs: Iterable<Group>, items: Map<string, Lit<Item>>, halls: Object3D[] = []) {
-    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [], beams: { item: Item; part: Part; o: Group }[] = [], leds: Item[] = [], ledParts: Record<string, Part> = {};
+    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; crowd?: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [], beams: { item: Item; part: Part; o: Group }[] = [], leds: Item[] = [], ledParts: Record<string, Part> = {};
     this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
       if (!o.visible) continue;
-      const part = o.userData.part as Part, roof = part.layer === "dach"; o.updateMatrixWorld(true);
+      const part = o.userData.part as Part, roof = part.layer === "dach", crowd = part.layer === "menschen" && part.size[0] > 2000; o.updateMatrixWorld(true);
       if (roof) { this.roofY = Math.max(this.roofY, o.position.y); this.roofLow = Math.min(this.roofLow, o.position.y); }
       if (part.origin === "top") this.decks.push({ y: o.position.y, w: part.size[0] / 2 + 2, d: part.size[2] / 2 + 2, inv: o.matrixWorld.clone().invert(), to: new Vector3() });
       if (part.screen) { const i = items.get(o.userData.id)!; leds.push(i); ledParts[i.part] = part; }
@@ -281,7 +281,7 @@ export class Live {
       o.traverse((x: Object3D) => {
         const m = x as Mesh; if (!m.isMesh || (bare && (m === bare || m.parent === bare)) || m.name === "beam" || Array.isArray(m.material)) return;
         const lens = m.name === "lens", mat = lens ? this.surface(GLASS) : roof ? this.surface(TARP) : this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + roof;
-        let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof, m: [] })); l.m.push(m.matrixWorld);
+        let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof, crowd, m: [] })); l.m.push(m.matrixWorld);
         const e = m.matrixWorld.elements; hash = (hash * 31 + e[12] * 3 + e[13] * 5 + e[14] * 7 + e[0] * 1100 + e[5] * 1300 + e[9] * 1700) % 1e9;
         if (lens && part.beam) { const k = (m.userData.k as number | undefined) ?? 0; found.push({ key: k ? `${o.userData.id}|${k}` : o.userData.id, item: lit(items.get(o.userData.id)!, k), part: headsOf(part)[k] ?? part, lens: m }); }
       });
@@ -290,7 +290,7 @@ export class Live {
       const m = x as Mesh; if (!m.isMesh || Array.isArray(m.material)) return; const mat = this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + false; let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof: false, m: [] })); l.m.push(m.matrixWorld); hash = (hash * 31 + m.matrixWorld.elements[12] + 7) % 1e9; }); }
     for (const [k, i] of this.inst) if (lists.get(k)?.m.length !== i.count) { i.removeFromParent(); i.dispose(); this.inst.delete(k); }
     for (const [k, l] of lists) {
-      let i = this.inst.get(k); if (!i) { i = new InstancedMesh(l.geo, l.mat, l.m.length); i.frustumCulled = false; this.inst.set(k, i); (l.roof ? this.roof : this.solid).add(i); }
+      let i = this.inst.get(k); if (!i) { i = new InstancedMesh(l.geo, l.mat, l.m.length); i.frustumCulled = false; this.inst.set(k, i); (l.roof ? this.roof : l.crowd ? this.crowd : this.solid).add(i); }
       l.m.forEach((m, n) => i.setMatrixAt(n, m)); i.instanceMatrix.needsUpdate = true;
     }
     const moved = `${hash}|${lists.size}`; if (moved !== this.sum) { this.sum = moved; for (const l of this.lamps.values()) l.dirty = true; this.lasers.touch(); }
@@ -376,12 +376,13 @@ export class Live {
     const fx = this.effects, was = fx.active;
     // Schatten: geänderte Lampen sofort, höchstens acht je Bild, damit das Ziehen an einem Regler flüssig bleibt
     const steps = this.u.uSteps.value; if (fixed) this.u.uSteps.value = 12;
-    let budget = fixed ? Infinity : 8; this.roof.visible = true;
+    let budget = fixed ? Infinity : 8; this.roof.visible = true; this.crowd.visible = false;
     for (const l of this.lamps.values()) if (l.dirty && budget-- > 0) {
       const t = l.u.uTile.value as Vector4; this.atlas.viewport.set(t.x * ATLAS, t.y * ATLAS, t.w, t.w); this.atlas.scissor.copy(this.atlas.viewport);
       this.gScene.overrideMaterial = this.depthOnly; r.autoClear = true; r.setRenderTarget(this.atlas); r.render(this.gScene, l.cam); this.gScene.overrideMaterial = null; l.dirty = false; this.n = Math.min(this.n, 2);
     }
     if (this.lasers.shadows((to, eye) => { this.gScene.overrideMaterial = this.depthOnly; r.autoClear = true; r.setRenderTarget(to); r.render(this.gScene, eye); this.gScene.overrideMaterial = null; }, fixed ? Infinity : 4)) this.n = Math.min(this.n, 2);
+    this.crowd.visible = true;
     // Werte dieses Bilds
     const bounce = this.u.uBounce.value as Vector3; bounce.set(0, 0, 0); let count = 0;
     for (const l of this.lamps.values()) {

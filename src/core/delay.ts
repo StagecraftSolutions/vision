@@ -7,6 +7,7 @@ import type { Article } from "./parts.ts";
 import type { Group } from "./groups.ts";
 import type { Item, Plan, Quat, Vec3 } from "./plan.ts";
 import { addScaffold, armAt, PRESETS, type Scaffold } from "./scaffold.ts";
+import { DELAY_AT } from "./scenery.ts";
 import { kit } from "./stage.ts";
 
 type Kit = ReturnType<typeof kit>;
@@ -34,8 +35,8 @@ export const DELAY_NOTES = [
 ];
 /** Zwei Türme im Publikum der Festivalbühne, leicht zur Mitte gedreht. Wegschaltbar über „Delay-Tower“ */
 export function withDelay(p: Plan, articles: Article[]): Plan {
-  const k = kit("delay", articles), groups = { ...p.groups }; for (const [key, name, x, yaw] of [["l", "links", -8500, 8], ["r", "rechts", 8500, -8]] as const) Object.assign(groups, delayTower(k, [x, 0, 22000], yaw, `delay-${key}`, `Delay-Tower ${name}`, { option: { choice: "delay", value: 0 } }));
-  return { ...p, room: { ...p.room, width: Math.max(p.room.width, 28000), depth: Math.max(p.room.depth, 56000) }, items: [...p.items, ...k.items], parts: { ...p.parts, ...k.parts }, groups, choices: [...(p.choices ?? []), { id: "delay", name: "Delay-Tower", options: ["Zwei Tower aus Layher-Gerüst", "Keine"], active: 0 }], notes: [...(p.notes ?? []), ...DELAY_NOTES] };
+  const k = kit("delay", articles), groups = { ...p.groups }; for (const [key, name, x, yaw] of [["l", "links", -DELAY_AT.x, 8], ["r", "rechts", DELAY_AT.x, -8]] as const) Object.assign(groups, delayTower(k, [x, 0, DELAY_AT.z], yaw, `delay-${key}`, `Delay-Tower ${name}`, { option: { choice: "delay", value: 0 } }));
+  return { ...p, items: [...p.items, ...k.items], parts: { ...p.parts, ...k.parts }, groups, choices: [...(p.choices ?? []), { id: "delay", name: "Delay-Tower", options: ["Zwei Tower aus Layher-Gerüst", "Keine"], active: 0 }], notes: [...(p.notes ?? []), ...DELAY_NOTES] };
 }
 /** Regieplatz mit zwei Ebenen, Beispiel auf der Startseite */
 export function fohExample(articles: Article[]): Plan {

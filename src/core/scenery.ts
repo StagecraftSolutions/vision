@@ -27,19 +27,32 @@ export function band({ put, chain, turn, round, items }: Kit, { y, back, front, 
   for (const [s, who, high] of [[-1, "mensch_gitarre", 570], [1, "mensch_bass", 500]] as const) { put(who, [s * wide, y, front], { ...on, rot: turn(UP, -s * 0.12) }); mic("mikrofon_gesang", s * wide, front + 680, HALF, { hoehe: high, neigung: 14 }); }
 }
 
-/** Absperrung vor der Bühne: `n` Elemente von je 1 m, die Front liegt bei `z`. Dahinter Publikum in Blöcken, Mitte und Zahl der Köpfe je Block */
-export function crowd({ put, turn }: Kit, z: number, n: number, blocks: [x: number, z: number, count: 10 | 25 | 50][]): void {
-  const on: Partial<Item> = { option: { choice: CROWD.id, value: 0 } }, back = turn(UP, Math.PI);
+/** Reihenmaß der Publikumsblöcke: Breite, Tiefe mit 50 und mit 100 Personen */
+const TILE = { w: 6900, near: 3450, deep: 4950 }, GAP = 300;
+/** Absperrung vor der Bühne: `n` Elemente von je 1 m, die Front liegt bei `z`. Dahinter Publikum in `cols` Spalten (gerade Zahl) und `rows` Reihen zu je 100 Personen.
+ *  In den beiden mittleren Spalten steht vorn ein Block mit 50 genauer gezeichneten. `free`: [Spalte, Reihe] bleibt leer. Ergebnis: Mitte eines Feldes */
+export function crowd({ put, turn }: Kit, z: number, n: number, cols: number, rows: number, free: [number, number][] = []): (col: number, row: number) => Vec3 {
+  const on: Partial<Item> = { option: { choice: CROWD.id, value: 0 } }, back = turn(UP, Math.PI), from = z + GAP, inner = (c: number) => c === cols / 2 || c === cols / 2 - 1;
+  const at = (c: number, r: number): Vec3 => [(c - (cols - 1) / 2) * TILE.w, 0, from + (inner(c) ? (r ? TILE.near + (r - 0.5) * TILE.deep : TILE.near / 2) : (r + 0.5) * TILE.deep)];
   for (let i = 0; i < n; i++) put("buehnenabsperrung_100", [(i - (n - 1) / 2) * 1000, 0, z], on);
-  for (const [x, at, count] of blocks) put(`publikum_${count}`, [x, 0, at], { ...on, rot: back });
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (!free.some(([x, y]) => x === c && y === r)) put(inner(c) && !r ? "publikum_50" : "publikum_100", at(c, r), { ...on, rot: back });
+  return at;
 }
-
-/** Rund um die Festivalbühne: FOH-Zelt hinter dem Publikum, seitlich, damit der Blick auf die Bühne frei bleibt, Zelt neben der Bühne, Kabelbrücken im Laufweg, Bäume */
-export function grounds({ put, chain, turn }: Kit): void {
-  const on: Partial<Item> = { option: { choice: CROWD.id, value: 0 } };
-  put("toolport_quicktent_4x4", [-7000, 0, 17000], on); put("mensch_technik", [-7700, 0, 16300], { ...on, rot: turn(UP, Math.PI + 0.1) }); put("mensch_mann", [-6500, 0, 16500], { ...on, rot: turn(UP, Math.PI - 0.3) });
-  put("toolport_quicktent_3x3", [-11000, 0, -3000], on); put("gruppe_gespraech_5", [-11000, 0, 1200], on);
-  // Kabel zum FOH laufen entlang z, quer dazu geht das Publikum
-  put("kabelbruecke_5", [-7000, 0, 12700], { ...on, rot: turn(UP, -HALF) }); chain(["kabelbruecke_5", "kabelbruecke_5"], on);
-  for (const [id, x, z] of [["laubbaum_16", -15500, -11500], ["fichte_16", -7500, -14500], ["birke_12", 2500, -14000], ["laubbaum_10", 9500, -12500], ["fichte_8", 14500, -8500], ["laubbaum_6", 15800, 1500], ["laubbaum_10", -15800, 9000]] as const) put(id, [x, 0, z], { ...on, rot: turn(UP, (x * 7) % 6) });
+/** Bühne L: 1.500 Personen auf rund 28 × 20 m, neben der Bühne ein Seecontainer */
+export function crowdL(k: Kit): void {
+  crowd(k, 5300, 14, 4, 4); k.put("seecontainer_20", [-9800, 0, -1200], { option: { choice: CROWD.id, value: 0 }, rot: k.turn(UP, -HALF) });
+}
+/** Mitte der beiden Felder, in denen die Delay-Tower der Festivalbühne stehen (src/core/delay.ts) */
+export const DELAY_AT = { x: 1.5 * TILE.w, z: 8300 + GAP + 3.5 * TILE.deep };
+/** Festivalbühne: 5.000 Personen auf rund 55 × 35 m, frei bleiben die Delay-Tower, das FOH und die hinteren Ecken. Rundherum Zelte, Container, Kabelbrücken und Bäume */
+export function crowdF(k: Kit): void {
+  const { put, chain, turn } = k, on: Partial<Item> = { option: { choice: CROWD.id, value: 0 } };
+  const [x, , z] = crowd(k, 8300, 28, 8, 7, [[2, 3], [5, 3], [3, 4], [0, 6], [7, 6]])(3, 4);
+  put("toolport_quicktent_4x4", [x, 0, z], on); put("mensch_technik", [x - 700, 0, z - 700], { ...on, rot: turn(UP, Math.PI + 0.1) }); put("mensch_mann", [x + 500, 0, z - 500], { ...on, rot: turn(UP, Math.PI - 0.3) });
+  put("toolport_quicktent_3x3", [-14000, 0, -3000], on); put("gruppe_gespraech_5", [-14000, 0, 1200], on);
+  // Zwei Container gestapelt, einer daneben, die Türen nach vorn
+  for (const y of [0, 2591]) put("seecontainer_20", [14500, y, -4000], { ...on, rot: turn(UP, -HALF) }); put("seecontainer_10", [17600, 0, -2466], { ...on, rot: turn(UP, -HALF) });
+  // Kabel zur Bühne laufen entlang x, quer dazu geht das Publikum
+  put("kabelbruecke_5", [-18000, 0, 5200], { ...on, rot: turn(UP, -HALF) }); chain(["kabelbruecke_5", "kabelbruecke_5"], on);
+  for (const [id, a, b] of [["laubbaum_16", -22000, -12000], ["fichte_16", -10000, -16500], ["birke_12", 2500, -15000], ["laubbaum_10", 12500, -15000], ["fichte_8", 22500, -9500], ["laubbaum_6", 25000, 1500], ["laubbaum_10", -26000, 1000]] as const) put(id, [a, 0, b], { ...on, rot: turn(UP, (a * 7) % 6) });
 }

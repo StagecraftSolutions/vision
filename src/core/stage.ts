@@ -5,7 +5,7 @@ import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
 import { CHOICE, festival, NOTES } from "./festival.ts";
 import { BASS, flown, pa } from "./pa.ts";
-import { BAND, band, CROWD, crowd, grounds } from "./scenery.ts";
+import { BAND, band, CROWD, crowdF, crowdL } from "./scenery.ts";
 import { LOOK } from "./light.ts";
 import { feet } from "./feet.ts";
 import { link as join } from "./axes.ts";
@@ -16,7 +16,7 @@ export type Size = "m" | "l" | "f";
 export interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
 
 /** Was Band und Publikum im Plan bedeuten */
-const PICTURE = "Band, Publikum, Zelte und Bäume zeigen nur die Größenverhältnisse. Fluchtwege, Personenzahl, Druck auf die Absperrung, Ballast und Wind der Zelte sind nicht geprüft.";
+const PICTURE = "Band, Publikum, Zelte, Container und Bäume zeigen nur die Größenverhältnisse. Fluchtwege, Personenzahl, Druck auf die Absperrung, Ballast und Wind der Zelte sind nicht geprüft.";
 /** Oberkante Bühne */
 export const DECK = 1000;
 const SHACKLE = "greenpin_g4161_2000";
@@ -27,9 +27,9 @@ const MID = { wash: "cameo_zenit_w300", spot: "cameo_auro_spot_z300", blinder: "
 const S = {
   m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -500, right: [850, 0, 1850], mid: -311, back: 700,
     midRow: [["wash", 2900], ["spot", 2200], ["blinder", 1500], ["wash", 700]], arri: [2600, 900], front: [1800], subs: [700, 2100], line: 4, tops: 1 },
-  f: { name: "Festivalbühne: 12 × 10 m, Podeste 10 × 8 m", w: 10000, d: 8000, room: [36000, 42000, 18000], stairs: -2500, right: [850, 0, 1850, 1850, 1850], mid: 1600, back: 1000,
+  f: { name: "Festivalbühne: 12 × 10 m, Podeste 10 × 8 m", w: 10000, d: 8000, room: [60000, 88000, 18000], stairs: -2500, right: [850, 0, 1850, 1850, 1850], mid: 1600, back: 1000,
     midRow: [], arri: [4800, 2700, 900], front: [3800, 1800], subs: [], line: 0, tops: 0 },
-  l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [18000, 18000, 7000], stairs: -1500, right: [850, 0, 1850, 850, 850], mid: -426, back: 1000,
+  l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [30000, 52000, 7000], stairs: -1500, right: [850, 0, 1850, 850, 850], mid: -426, back: 1000,
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
 
@@ -155,8 +155,8 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     chain(rest, beside);
   }
   // Band und Publikum. Bühne M bleibt ohne, sie ist die Quelle für die kleinen Beispiele der Startseite
-  if (size === "l") { band(k, { y: DECK, back: -1500, front: 600, wide: 2500 }); crowd(k, 5300, 10, [[-3500, 7150, 25], [0, 7150, 25], [3500, 7150, 25]]); }
-  if (size === "f") { band(k, { y: DECK, back: -1900, front: 1000, wide: 2900 }); crowd(k, 8300, 20, [[-3400, 10150, 50], [3400, 10150, 50], [-8500, 10150, 25], [8500, 10150, 25]]); grounds(k); }
+  if (size === "l") { band(k, { y: DECK, back: -1500, front: 600, wide: 2500 }); crowdL(k); }
+  if (size === "f") { band(k, { y: DECK, back: -1900, front: 1000, wide: 2900 }); crowdF(k); }
   return {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
     room: { width: c.room[0], depth: c.room[1], height: c.room[2] }, items, parts,

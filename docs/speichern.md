@@ -21,8 +21,12 @@ Ob ein Download wirklich abgelegt wurde, erfährt die Seite nicht. Der Plan blei
 | Unterordner | Inhalt |
 |---|---|
 | `Projekte` | Designs. Eigene Unterordner, zum Beispiel je Kunde, werden mitgelesen |
+| `Locations` | Räume mit 3D-Modell, Flugpunkten und vorhandenen Traversen, auf gleicher Ebene wie `Projekte`, damit sie projekt- und kundenübergreifend nutzbar sind ([bausteine.md](bausteine.md#locations)) |
 | `Komponenten`, `Baugruppen` | eigene Komponenten und Kombinationen, ebenso mit Unterordnern |
-| `Räume` | wird gelesen, wenn er da ist. Vision legt ihn nicht an, Räume stehen im Design |
+| `Räume` | früherer Name für `Locations`. Wird gelesen, wenn er da ist, Neues kommt nach `Locations` |
+
+Was in `Locations` liegt, ist eine Location. Das Kennzeichen steht auch in der Datei (`Plan.venue`), deshalb gibt es Locations auch ohne Ordner.
+Eine früher als Design gespeicherte Venue wird eine, wenn man ihre Datei nach `Locations` verschiebt oder darin „Als Location speichern“ wählt.
 
 Pläne von früher direkt im gewählten Ordner werden weiter gefunden und bleiben beim Speichern, wo sie sind. Verschiebt man sie im Dateimanager
 nach `Projekte`, findet Vision sie dort. Liegt derselbe Plan mehrfach im Ordner, zählt die neueste Fassung.

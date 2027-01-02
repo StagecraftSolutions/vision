@@ -453,6 +453,9 @@ body.only-live { display: block; height: 100dvh } body.only-live > :not(#stage) 
 /* In StageCraft eingebettet: Startseite und lokale Pläne entfallen */
 body.hosted #plans, body.hosted #road { display: none } body.hosted #to-home { pointer-events: none } #sc-rows, #sc-lacks, #sc-overs, #sc-frees { margin: 6px 0 }
 /* Fliegen: Das Bild füllt das Fenster, darüber liegen Fadenkreuz und Flugdaten */
+/* Nur ansehen (src/app/watch.ts): Zeichenfläche und Ansichten, sonst nichts */
+body.watching { height: 100dvh; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) } body.watching > aside, body.watching > header > :not(#name, #views, #live) { display: none } body.watching > header { display: flex; flex-wrap: wrap; gap: 6px 8px } body.watching #name { flex: 1 1 160px; width: auto; border-color: transparent; text-overflow: ellipsis }
+@media (max-width: 900px) { body.watching #name { flex-basis: 100% } body.watching #views { flex: 1; margin: 0 } }
 body.flying { display: block; height: 100dvh } body.flying > :not(#stage, dialog) { display: none } body.flying #stage { height: 100% } body.flying #stage > :not(canvas, .bar, #fly, #hint) { display: none }
 #fly { position: absolute; inset: 0; z-index: 1; touch-action: none } #fly[hidden] { display: none } #fly > i { position: absolute; top: 50%; left: 50%; width: 22px; height: 2px; margin: -1px -11px; background: var(--vis-text); opacity: 0.6 }
 #fly-info { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 4px 12px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--vis-text); background: var(--vis-glass); border-radius: var(--sc-radius-control) }

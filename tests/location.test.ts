@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addPoint, ratePoint, type Shell } from "../src/core/house.ts";
-import { bringRoom, extract, fixtures, remote, stale, type Place } from "../src/core/location.ts";
+import { bringAll, bringRoom, extract, fixtures, isLocal, keepIn, remote, roomsOf, stale, toLocation, type Place } from "../src/core/location.ts";
 import { emptyPlan, newId, readPlan, type Part, type Plan } from "../src/core/plan.ts";
 import { addRoom } from "../src/core/rooms.ts";
 
@@ -32,4 +32,32 @@ test("Neuer Stand: Flugpunkte ändern sich am Platz, was daran hängt, bleibt ve
 test("3D-Modell aus StageCraft steckt nicht im Plan", () => {
   const p = emptyPlan("Design"), doc = hall(), shell: Shell = { name: "Saal", file: remote("m1"), unit: 1, box: { min: [0, 0, 0], max: [20000, 7000, 12000] } }; doc.rooms![0].shell = shell;
   const r = bringRoom(p, place(1, "m1"), doc), out = extract(p, r); assert.deepEqual([out.rooms![0].shell, out.files], [shell, undefined]); assert.ok(stale(r, place(1, "m2")));
+});
+
+const house = (): Plan => { const p = emptyPlan("Stadthalle"), a = addRoom(p, "Saal"), b = addRoom(p, "Foyer"); p.venue = true; addPoint(p, 500, a); addPoint(p, 250, b); return p; };
+test("Lokale Location: alle Räume kommen in derselben Lage, daneben Gezeichnetes bleibt frei", () => {
+  const loc = house(), gap = loc.rooms![1].pos[0] - loc.rooms![0].pos[0], p = emptyPlan("Design"), [a, b] = bringAll(p, loc);
+  assert.deepEqual([a.name, b.name, b.pos[0] - a.pos[0], p.room, p.items.length, p.venue, isLocal(a)], ["Saal", "Foyer", gap, loc.room, 2, undefined, true]);
+  assert.deepEqual(bringAll(p, loc).map((r) => r.id), [a.id, b.id]); assert.equal(p.rooms!.length, 2); assert.ok(readPlan(JSON.stringify(p)));
+  const q = emptyPlan("Zweites"), own = addRoom(q, "Zelt"), [c] = bringAll(q, loc); assert.equal(c.pos[0] - c.width / 2, own.pos[0] + own.width / 2 + 500);
+  const only = emptyPlan("Nur Foyer"), s = roomsOf(loc)[1]; bringRoom(only, s.place, s.doc); assert.equal(bringAll(only, loc)[0].pos[0], only.rooms![0].pos[0] - gap);
+});
+test("Lokale Location ohne Räume: die Gesamtfläche ist der Raum", () => {
+  const loc = emptyPlan("Zelt"); loc.venue = true; loc.room = { width: 9000, depth: 7000, height: 4000 }; addPoint(loc, 100); const p = emptyPlan("Design"), [r] = bringAll(p, loc);
+  assert.deepEqual([r.name, r.width, r.depth, r.height, p.items.length], ["Zelt", 9000, 7000, 4000, 1]);
+  r.height = 5000; const next = keepIn(loc, p, r); assert.deepEqual([next.rooms![0].height, next.rooms![0].source, next.venue, stale(r, roomsOf(next)[0].place)], [5000, undefined, true, false]);
+});
+test("Lokale Location: geänderter Raum geht zurück, der neuere Stand gewinnt nie still", () => {
+  const loc = house(), p = emptyPlan("A"), q = emptyPlan("B"), [a] = bringAll(p, loc), [b] = bringAll(q, loc); p.parts.kiste = box; p.items.push({ id: newId(), part: "kiste", pos: [0, 0, 0], rot: [0, 0, 0, 1] });
+  a.height += 1000; addPoint(p, 750, a); const next = keepIn(loc, p, a);
+  assert.deepEqual([next.rooms!.length, next.rooms![0].height, next.items.length, next.rooms![1].pos, loc.items.length], [2, a.height, 3, loc.rooms![1].pos, 2]); assert.ok(!next.parts.kiste); assert.ok(readPlan(JSON.stringify(next)));
+  assert.throws(() => keepIn(next, q, b), /inzwischen geändert/); bringAll(q, next); assert.deepEqual([b.height, q.items.length], [a.height, 3]); assert.equal(keepIn(next, q, b).items.length, 3);
+});
+test("Location aus einem Projekt: nur die Räume mit dem, was zur Venue gehört, das 3D-Modell kommt mit", () => {
+  const p = emptyPlan("Design"), a = addRoom(p, "Saal"), b = addRoom(p, "Bar"); addPoint(p, 500, a); p.parts.kiste = box; p.items.push({ id: newId(), part: "kiste", pos: [0, 0, 0], rot: [0, 0, 0, 1] });
+  a.shell = { name: "Saal", file: "abc", unit: 1, box: { min: [0, 0, 0], max: [a.width, a.height, a.depth] } } as Shell; p.files = { abc: "AAAA" };
+  const loc = toLocation(p, "Club"); assert.deepEqual([loc.name, loc.venue, loc.rooms!.map((r) => [r.name, r.pos, r.source]), loc.items.length, loc.files], ["Club", true, [["Saal", a.pos, undefined], ["Bar", b.pos, undefined]], 1, { abc: "AAAA" }]);
+  const list = roomsOf(loc); assert.ok(!stale(a, list[0].place) && !stale(b, list[1].place)); assert.ok(readPlan(JSON.stringify(loc)));
+  const q = emptyPlan("Neu"); bringAll(q, readPlan(JSON.stringify(loc))); assert.deepEqual(q.files, { abc: "AAAA" }); assert.equal(q.rooms![0].source!.rev, a.source!.rev);
+  assert.throws(() => readPlan(JSON.stringify({ ...loc, level: "baugruppe" })), /Location/);
 });

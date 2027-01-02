@@ -63,7 +63,8 @@ import { Gdtfs } from "../core/gdtfs.ts";
 import { gdtfFile, gdtfOf, packMvr } from "./export.ts";
 import { Xchange } from "./xchange.ts";
 import { hosted, StageCraft } from "./stagecraft.ts";
-import { bringRoom } from "../core/location.ts";
+import { Watch, watching } from "./watch.ts";
+import { bringAll, bringRoom, isLocal, keepIn, linkOf, roomsOf, stale, toLocation } from "../core/location.ts";
 import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
@@ -119,14 +120,14 @@ function gdtfButton(): Child {
 }
 /** DMX-Modi der Library und der GDTF-Dateien im Plan */
 const modes = () => gdtfs.all(lib.modes, Object.values(plan.parts));
-const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { if (key.includes("#")) return gdtfs.glb(key)?.buffer ?? null; const d = fileOf(key); return d ? fromBase64(d) : cloud?.model(key) ?? null; }, image: (file: string, name: string) => gdtfs.image(file, name) };
+const source = { modelUrl: (f: string) => lib.modelUrl(f), viewUrl: (id: string) => lib.viewUrl(id), drawUrl: () => lib.drawUrl, connectors: () => lib.connectors(), forms: () => lib.forms(), ownData(key: string) { if (key.includes("#")) return gdtfs.glb(key)?.buffer ?? null; const d = fileOf(key); return d ? fromBase64(d) : cloud?.model(key) ?? watch?.model(key) ?? null; }, image: (file: string, name: string) => gdtfs.image(file, name) };
 const viewer = new Viewer($("stage"), source, {
-  open(id) { return cabling.on || openItem(plan.items.find((i) => i.id === id)); },
+  open(id) { return watching || cabling.on || openItem(plan.items.find((i) => i.id === id)); },
   select(ids) { if (cabling.on) { cabling.clear(); show(); return; } plane = ""; sel = plan.level === "komponente" ? [] : grab(ids); show(); },
   move(poses, snapped) { apply(poses); if (snapped) offer(poses.keys()); },
   hint(t) { $("hint").textContent = t; },
-  room(id) { openRoom(id); },
-  menu(x, y) { if (!cabling.on) menu(x, y); },
+  room(id) { if (!watching) openRoom(id); },
+  menu(x, y) { if (!cabling.on && !watching) menu(x, y); },
   measured() { bar(); },
   pickPlane(id) { pickPlane(id); },
   grip: pullGrip,
@@ -219,9 +220,9 @@ const phone = () => matchMedia("(pointer: coarse) and (max-width: 900px), (point
 function refused(): boolean { if (!guarded || free || document.querySelector("dialog[open]")) return false; say("Gesperrt. Zum Bearbeiten unten „Entsperren“ antippen"); return true; }
 function freely(f: () => void) { const was = free; free = true; try { f(); } finally { free = was; } }
 function guard(on: boolean) { guarded = on; viewer.safe = flat.safe = planner.safe = on; document.body.classList.toggle("guarded", on); $<HTMLInputElement>("name").readOnly = on; }
-function setGuard(on: boolean) { if (!on && peek) { const id = peek; void leave().then(() => { guard(false); const c = plan.items.find((i) => i.id === id); if (c) void openRack(c); else { show(); bar(); } }); return; } if (dragged) commit(); endTrace(); viewer.cancel(); guard(on); show(); bar(); say(on ? "Gesperrt, nichts lässt sich aus Versehen verschieben" : "Entsperrt"); }
+function setGuard(on: boolean) { if (watching) return; if (!on && peek) { const id = peek; void leave().then(() => { guard(false); const c = plan.items.find((i) => i.id === id); if (c) void openRack(c); else { show(); bar(); } }); return; } if (dragged) commit(); endTrace(); viewer.cancel(); guard(on); show(); bar(); say(on ? "Gesperrt, nichts lässt sich aus Versehen verschieben" : "Entsperrt"); }
 /** Schloss in der Leiste, nur am Handy. Entsperrt reicht das Symbol */
-const lockTool = () => (guarded ? tool("schloss", "Entsperren", { id: "guard", keep: true, title: "Bearbeiten erlauben", onclick: () => setGuard(false) }) : phone() && !inGroup && !truss && tool("offen", "Sperren", { id: "guard", title: "Nur ansehen, nichts verschieben", onclick: () => setGuard(true) }));
+const lockTool = () => (watching ? false : guarded ? tool("schloss", "Entsperren", { id: "guard", keep: true, title: "Bearbeiten erlauben", onclick: () => setGuard(false) }) : phone() && !inGroup && !truss && tool("offen", "Sperren", { id: "guard", title: "Nur ansehen, nichts verschieben", onclick: () => setGuard(true) }));
 function edit(f: () => void) {
   if (refused()) { show(); return; }
   const before = dragged || state(); dragged = ""; f(); gdtfs.settle(plan); settled(before);
@@ -235,21 +236,22 @@ function touch() {
 }
 /** Merkt den Entwurf im Browser. In die Datei schreibt erst `saveFile` */
 async function save() {
+  if (watching) return;
   clearTimeout(timer);
   const now = state(), told = storageError;
   if (now === last) return;
   const p = structuredClone(slim(plan));
   try { await store.draft(p); last = now; storageError = ""; } catch { storageError = NO_DRAFT; }
-  if (p.level) await reload(); if (!p.level || (solo && !trail.length)) current(p.id);
+  if (p.level) await reload(); else if (p.venue) await reloadVenues(); if (!p.level || (solo && !trail.length)) current(p.id);
   // Nur bei einer neuen Meldung neu zeichnen, sonst verschwindet, was gerade getippt wird
   savedText(); if (storageError !== told) right();
 }
 const NO_DRAFT = "Dieser Browser merkt sich gerade keine Änderungen. Bitte mit „Speichern“ als Datei sichern, bevor du die Seite schließt.";
 /** Was der nächste Start öffnet: ein unverändertes Beispiel frisch, sonst diesen Plan */
-function current(id: string) { if (home.open) return; const f = store.filed(id); void meta.set("current", f.example && !f.dirty ? `beispiel:${f.example}` : id).catch(() => {}); }
+function current(id: string) { if (home.open || watching) return; const f = store.filed(id); void meta.set("current", f.example && !f.dirty ? `beispiel:${f.example}` : id).catch(() => {}); }
 /** Speichern-Knopf, Cmd+S und Strg+S: schreibt den Plan in seine Datei. Ergebnis: ob er jetzt dort steht */
 let saving = false;
-async function saveFile(force = false): Promise<boolean> { if (peek) return false;
+async function saveFile(force = false): Promise<boolean> { if (peek || watching) return false;
   if (saving) return false; if (inCloud()) { const ok = await saveCloud(force); if (ok) void cloud!.saved(); return ok; }
   saving = true;
   try {
@@ -297,12 +299,14 @@ const cloud: StageCraft | null = hosted ? new StageCraft({
   build: (doc) => put(doc),
   bring(place, doc) { let r!: Room; edit(() => { r = bringRoom(plan, place, doc); }); openRoom(r.id); say(`„${place.name}“ aus der Location übernommen`); },
   housed(id, place, file) { const r = plan.rooms?.find((x) => x.id === id); if (!r) return; r.source = { kind: "venue", ref: place.id, rev: place.rev, ...(place.modelFileId ? { model: place.modelFileId } : {}) }; if (file && r.shell) r.shell.file = file; touch(); show(); },
-  async fill(from) { try { const p = typeof from === "string" ? await fresh(from) : readPlan(await from.text()); if (p.level === "komponente" || (p.level && !cloud!.set)) throw new Error("Das ist eine Baugruppe oder Komponente, kein Plan.");
+  async fill(from) { try { const p = typeof from === "string" ? await fresh(from) : readPlan(await from.text()); if (p.level === "komponente" || (p.level && !cloud!.set)) throw new Error("Das ist eine Baugruppe oder Komponente, kein Plan."); delete p.venue;
     openPlan({ ...(cloud!.set && !p.level ? { ...assembly(plan.name, plan.kind ?? "sonstiges", p, activeItems(p)).doc } : p), id: plan.id, name: plan.name, stock: plan.stock }); last = ""; touch(); show(); viewer.fit(); } catch (e) { fail("Plan einsetzen", e); } },
 }) : null;
+/** Nur ansehen, auf der Venue-Seite von StageCraft */
+const watch: Watch | null = watching ? new Watch((p) => { openPlan(p); viewer.fit(); }, (e) => { openPlan(emptyPlan()); fail("Plan ansehen", e); }) : null;
 function savedText() {
   ($("save") as HTMLButtonElement).disabled = !!peek;
-  if (peek) { $("saved").textContent = "Nur ansehen"; $("saved").title = ""; $("saved").classList.remove("open"); $("save").classList.remove("main"); return; }
+  if (peek || watching) { $("saved").textContent = "Nur ansehen"; $("saved").title = ""; $("saved").classList.remove("open"); $("save").classList.remove("main"); return; }
   if (inCloud()) {
     const f = store.filed(plan.id), bad = !!conflict || !!storageError, open = bad || !!f.dirty;
     $("saved").textContent = bad ? "Nicht gespeichert" : f.dirty ? "Nicht gespeicherte Änderungen" : cloud!.rev ? "Gespeichert in StageCraft" : "Neuer Plan"; $("saved").title = ""; $("saved").classList.toggle("open", open); $("save").classList.toggle("main", open); return;
@@ -320,10 +324,13 @@ function settled(before: string) { if (plan.twins || plan.paths) settle(plan, (J
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (refused()) return; endTrace(); if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.paths; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; delete plan.runs; delete plan.about; delete plan.docs; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) guard(phone() && p.items.length > 0); document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); shut(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (other) { sheets.docs.leave(); sheets.page = "docs"; } if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) { guard(watching || (phone() && p.items.length > 0)); if (p.venue) area = "raum"; else if (plan.venue && !p.level && area === "raum") area = "design"; } document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); shut(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (other) { sheets.docs.leave(); sheets.page = "docs"; } if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
-async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan).filter((d) => !d.id.startsWith("sc-")); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
+/** Eigene Locations, aus denen sich Projekte bedienen. In StageCraft liegen die Räume dort an der Location */
+let venues: Plan[] = [];
+async function reloadVenues() { venues = cloud ? [] : (await store.all().catch(() => [])).filter((r) => r.plan.venue).map((r) => r.plan).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })); }
+async function reload() { await reloadVenues(); docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan).filter((d) => !d.id.startsWith("sc-")); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
 /** Öffnet den Editor über dem, was gerade offen ist */
 async function enter(doc: Plan, fresh = false, of?: string) {
   if (home.open) { openSolo(doc, fresh); return; }
@@ -544,7 +551,9 @@ function drive(id: string, key: string, value: number) {
 
 // ---------- Fest verbinden ----------
 type Ask = "fragen" | "immer" | "nie";
-let ask: Ask = ["immer", "nie"].includes(localStorage.getItem("vision.link") ?? "") ? localStorage.getItem("vision.link") as Ask : "fragen";
+/** Eingebettet ohne eigenen Speicher wirft schon der Zugriff */
+const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+let ask: Ask = ["immer", "nie"].includes(stored("vision.link") ?? "") ? stored("vision.link") as Ask : "fragen";
 const askBox = $("ask");
 /** Podeste greifen ohnehin ineinander, dort lohnt keine Frage */
 const joinable = (m: Mate) => !m.system.startsWith("frame-") && !m.system.startsWith("oeffnung-");
@@ -823,7 +832,7 @@ function tabs() {
   const two = flatNow(), blende = plan.level === "komponente" && partOf(plan).make?.kind === "blende";
   $("views").replaceChildren(...(two || blende ? [h("button", { id: "view-2d", className: two ? "on" : "", "aria-pressed": two, title: "Blende von vorn bearbeiten", onclick: () => { flatOn = true; tabs(); show(); bar(); } }, "2D")] : []),
     ...(plan.level === "baugruppe" && plan.kind === "rack" ? RACK_VIEWS : VIEWS.map((_, i) => i)).map((i) => [...VIEWS[i], i] as const).map(([v, n, i]) => h("button", { className: viewer.view === v && !two && !patchOn ? "on" : "", title: `${n} (Taste ${i + 1})`, "aria-pressed": viewer.view === v && !two && !patchOn, onclick: () => setView(v) }, n)),
-    ...(plan.level ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Patch, Baupläne und Dokumente als PDF", onclick: () => openPatch() }, "Pläne")]));
+    ...(plan.level || watching ? [] : [h("button", { id: "view-patch", className: patchOn ? "on" : "", "aria-pressed": patchOn, title: "Patch, Baupläne und Dokumente als PDF", onclick: () => openPatch() }, "Pläne")]));
   const on = viewer.view === "live"; $("live").className = on ? "main" : ""; $("live").setAttribute("aria-pressed", String(on)); sign("live", "licht", on ? "Live-Ansicht beenden" : "Live-Ansicht");
 }
 let before: View = "3d";
@@ -891,8 +900,37 @@ function roomPanel(): HTMLElement[] {
   return [...(inRoom ? [] : [h("h2", {}, "Venue"), h("p", { className: "muted" }, "Die Gesamtfläche mit allen Räumen. Sie zählt nicht zum Material."), roomFields()]),
     h("h2", {}, "Räume"), h("p", { className: "muted" }, rooms.length ? "Anklicken oder im Bild doppelt auf den Boden klicken öffnet einen Raum. Was wo steht, ergibt sich aus der Lage." : "Noch keine Räume. Alles steht frei auf der Gesamtfläche."),
     ...rooms.map((r) => row(r.id, r.name)), ...(rooms.length ? [row(NONE, "Ohne Raum")] : []),
-    h("div", { className: "row" }, h("button", { id: "room-add", onclick: () => { let r!: Room; edit(() => { r = addRoom(plan, `Raum ${rooms.length + 1}`); }); openRoom(r.id); } }, "Raum anlegen")), ...offered(),
+    h("div", { className: "row" }, h("button", { id: "room-add", onclick: () => { let r!: Room; edit(() => { r = addRoom(plan, `Raum ${rooms.length + 1}`); }); openRoom(r.id); } }, "Raum anlegen")), ...offered(), ...(inRoom ? [] : locations()),
     ...(open ? roomForm(open) : []), ...houseForm(open)];
+}
+/** Eigene Locations neben den Projekten: einsetzen, neuen Stand holen, aus einem Projekt anlegen */
+function locations(): HTMLElement[] {
+  if (cloud) return [];
+  if (plan.venue) return [h("h2", {}, "Location"), h("p", { className: "muted" }, "Steht in allen Projekten unter „Venue“ bereit. Mit kommen die Räume, ihre 3D-Modelle, Flugpunkte und vorhandenen Traversen."), h("div", { className: "row" }, h("button", { className: "main", id: "loc-plan", title: "Neues Design mit dieser Location. Sie selbst bleibt unverändert", onclick: () => void planHere() }, "Projekt hier planen"))];
+  const fresh = plan.rooms?.some((r) => !r.source), seen = (loc: Plan) => roomsOf(loc).map((s) => { const r = plan.rooms?.find((x) => x.source?.ref === s.place.id); return { s, state: !r ? "einsetzen" : stale(r, s.place) ? "neuer Stand" : "im Plan" }; });
+  const item = (key: string, name: string, state: string, go: () => void) => h("button", { className: "part", "data-loc": key, disabled: state === "im Plan", title: state === "neuer Stand" ? "Maße, 3D-Modell und Flugpunkte kommen neu aus der Location, Geplantes bleibt" : "", onclick: go }, h("span", {}, name), h("small", {}, state));
+  const take = (loc: Plan, f: () => void) => { edit(f); viewer.fit(); say(`„${loc.name}“ übernommen`); };
+  return [h("h2", {}, "Locations"), ...(venues.length ? venues.map((loc) => {
+    const l = seen(loc), all = l.every((x) => x.state === "im Plan") ? "im Plan" : l.some((x) => x.state === "einsetzen") ? "einsetzen" : "neuer Stand", one = l.length < 2 || all === "im Plan", whole = item(loc.id, one ? loc.name : "Alle Räume", all, () => take(loc, () => { bringAll(plan, loc); }));
+    return one ? whole : h("details", { open: openLocs.has(loc.id), "data-locs": loc.id, ontoggle: (e: Event) => { if ((e.target as HTMLDetailsElement).open) openLocs.add(loc.id); else openLocs.delete(loc.id); } }, h("summary", {}, loc.name, " ", h("small", { className: "muted" }, all === "einsetzen" ? `${l.length} Räume` : all)), whole, ...l.map(({ s, state }) => item(s.place.id, s.place.name, state, () => take(loc, () => { bringRoom(plan, s.place, s.doc); }))));
+  }) : [h("p", { className: "muted" }, "Noch keine. Eine Location lässt sich in Projekten für alle Kunden wiederverwenden.")]),
+    ...(fresh ? [h("div", { className: "row" }, h("button", { id: "loc-new", title: "Legt die Räume mit 3D-Modell, Flugpunkten und Traversen der Venue neben den Projekten ab. Geplantes bleibt hier", onclick: newLocation }, "Als Location speichern"))] : [])];
+}
+const openLocs = new Set<string>();
+async function planHere() { if (dragged) commit(); await save(); const loc = structuredClone(slim(plan)), p = emptyPlan(`Neues Design, ${loc.name}`); bringAll(p, loc); openSolo(p, true); viewer.fit(); }
+/** Schreibt eine Location, die gerade nicht offen ist: in den verbundenen Ordner, sonst als Entwurf in den Browser */
+async function storeLocation(loc: Plan) { try { await store.save(loc); } catch (e) { throw e instanceof Conflict ? new Error(`Die Datei von „${loc.name}“ wurde inzwischen an anderer Stelle geändert. Bitte unter „Dateien“ neu einlesen.`) : e; } await reloadVenues(); show(); }
+const whereTo = () => (store.ready ? `im Ordner „${store.dir!.name}/Locations“` : "in diesem Browser, sichern lässt sie sich unter „Dateien“");
+function newLocation() {
+  if (refused()) return; const rooms = plan.rooms!.filter((r) => !r.source), name = h("input", { id: "loc-name", maxLength: 200, value: rooms.length === 1 ? rooms[0].name : plan.name }), note = h("p", { className: "note", hidden: true });
+  const go = async () => { const n = name.value.trim(); if (!n) { name.focus(); return; } let loc!: Plan; freely(() => edit(() => { loc = toLocation(plan, n); })); dialog.close(); try { await storeLocation(loc); say(`„${n}“ liegt ${whereTo()}`); } catch (e) { fail("Location", e); } };
+  frame("Als Location speichern", h("p", {}, `${rooms.length === 1 ? `Der Raum „${rooms[0].name}“ steht` : `${rooms.length} Räume stehen`} danach in allen Projekten bereit, mit 3D-Modell, Flugpunkten und vorhandenen Traversen. Was hier geplant ist, bleibt nur in diesem Projekt.`), h("div", { className: "choice" }, h("label", {}, "Name der Location", name)), h("div", { className: "row" }, h("button", { className: "main", id: "loc-save", onclick: () => void go() }, "Speichern")), note); name.select();
+}
+/** Location, aus der ein Raum stammt */
+const sourceOf = (r: Room) => { const l = linkOf(r); return l && venues.find((v) => v.id === l.loc); };
+async function keepLocal(id: string) {
+  if (refused()) return; if (dragged) commit(); const r = plan.rooms?.find((x) => x.id === id), loc = r && sourceOf(r); if (!loc) return;
+  try { let next!: Plan; const probe = structuredClone(r); next = keepIn(loc, plan, probe); next.updated = new Date().toISOString(); await storeLocation(next); edit(() => { plan.rooms!.find((x) => x.id === id)!.source = probe.source; }); say(`Raum in „${loc.name}“ gespeichert`); } catch (e) { fail("Raum speichern", e); }
 }
 /** Räume der Location in StageCraft, die noch nicht im Plan sind oder dort neuer sind */
 function offered(): HTMLElement[] {
@@ -924,7 +962,9 @@ function roomForm(r: Room): HTMLElement[] {
     ...(r.shell ? [] : [h("div", { className: "grid3" }, ...SIDES.map(([l, k]) => num(l, r[k] / 1000, (v) => { if (v >= 1 && v <= 500) edit(() => { now()[k] = v * 1000; grow(plan); }); else show(); }, 0.5)))]),
     h("p", { className: "muted" }, "Lage der Raummitte, der Inhalt zieht mit um"),
     h("div", { className: "grid3" }, ...(["Rechts m", "Boden m", "Vorn m"] as const).map((l, k) => num(l, r.pos[k] / 1000, (v) => { const to = [...r.pos] as Vec3; to[k] = v * 1000; if (Math.abs(v) <= 500) edit(() => moveRoom(plan, now(), to)); else show(); }, 0.5))),
-    ...(inCloud() && r.source && cloud!.keeper ? [h("div", { className: "row" }, h("button", { id: "room-keep", title: "Maße, 3D-Modell, Flugpunkte und Traversen der Venue. Geplantes bleibt im Projekt", onclick: () => void keepRoom(r.id) }, "An der Location speichern"))] : []),
+    ...(sourceOf(r) ? [h("div", { className: "row" }, h("button", { id: "room-local", title: "Maße, 3D-Modell, Flugpunkte und Traversen der Venue. Geplantes bleibt im Projekt", onclick: () => void keepLocal(r.id) }, `In „${sourceOf(r)!.name}“ speichern`))] : []),
+    ...(inCloud() && cloud!.keeper && (!r.source || isLocal(r)) ? cloud!.vacant().map((p) => h("div", { className: "row" }, h("button", { "data-assign": p.id, title: "Dieser Raum liegt in StageCraft noch ohne Maße. Er bekommt Maße, 3D-Modell, Flugpunkte und Traversen der Venue", onclick: () => { edit(() => { now().source = { kind: "venue", ref: p.id, rev: 0 }; }); void keepRoom(r.id); } }, `An der Location als „${p.name}“ speichern`))) : []),
+    ...(inCloud() && r.source && !isLocal(r) && cloud!.keeper ? [h("div", { className: "row" }, h("button", { id: "room-keep", title: "Maße, 3D-Modell, Flugpunkte und Traversen der Venue. Geplantes bleibt im Projekt", onclick: () => void keepRoom(r.id) }, "An der Location speichern"))] : []),
     h("div", { className: "row" }, h("button", { id: "room-del", title: "Der Inhalt bleibt stehen", onclick: () => { inRoom = ""; edit(() => { plan.rooms = plan.rooms!.filter((x) => x.id !== r.id); if (!plan.rooms.length) delete plan.rooms; }); viewer.fit(); } }, "Raum entfernen"))];
 }
 function partsList(): HTMLElement[] {
@@ -943,6 +983,7 @@ const take = (ps: Part[]) => edit(() => { for (const p of ps) { plan.parts[p.id]
 const notice: Notice = new Notice((ps) => { freely(() => take(ps)); say(`${ps.length === 1 ? "Ein Teil" : `${ps.length} Teile`} aktualisiert`); });
 /** Teile mit neuer Fassung. Beim Öffnen fragt die Leiste oben nach denen der Library, zurück kommt, was links stehen soll */
 function newParts(): News[] {
+  if (watching) return [];   // zu sehen ist der Plan, wie er geschickt wurde
   // Ist die Library älter als ein Beispiel, gibt es nichts zu übernehmen
   const f = store.filed(plan.id), c = f.example && exampleDate && !(Date.parse(lib.date) > Date.parse(exampleDate)) ? [] : changedParts(plan, lib.parts);
   const news = plan.level === "komponente" || (f.example && !f.dirty) ? [] : c.filter((x) => x.now.source === "library");
@@ -1106,12 +1147,12 @@ function bar() {
   if (planner.on) return fillBar(guarded ? [lockTool(), gap(), ...planner.bar().slice(-2)] : planner.bar());
   if (patchOn) return fillBar([lockTool(), ...sheets.bar(), sheets.page === "patch" && dmxButton()]);
   if (flatNow() && flat.sheet) return fillBar([lockTool(), ...flatBar(flat)]);
-  if (viewer.view === "live") { const fire = [...fireBar(ctx), ...laserBar(ctx)], line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), flyTool(), dmxButton()]); }
+  if (viewer.view === "live") { const fire = [...fireBar(ctx), ...laserBar(ctx)], line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), flyTool(), !watching && dmxButton()]); }
   if (viewer.measuring) return fillBar([
     choice("Art der Messung", WAYS.map(([w, n, t]) => ({ value: w, text: n, title: t, icon: w })), viewer.measuring, (w) => { viewer.measure(w); bar(); }), gap(),
     tool("weg", "Maße löschen", { disabled: !viewer.measured, onclick: () => { viewer.clearTapes(); bar(); } }), fitTool(),
     h("button", { className: "main", id: "measure-end", onclick: () => { viewer.measure(null); bar(); } }, "Fertig")]);
-  const saved = Number(localStorage.getItem("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
+  const saved = Number(stored("vision.light") ?? 80), light = h("input", { type: "range", min: "0", max: "100", value: String(saved), title: "Umgebungslicht, Doppelklick setzt zurück" });
   const set = (v: number) => { light.value = String(v); viewer.light(v); try { localStorage.setItem("vision.light", String(v)); } catch { /* gilt bis zum Neuladen */ } };
   light.oninput = () => set(+light.value); light.ondblclick = () => set(80); viewer.light(saved);
   if (cabling.on) return fillBar([lockTool(), h("label", {}, "Licht", light), gap(), fitTool()]);
@@ -1120,7 +1161,7 @@ function bar() {
   const grids = [[0, "aus"], [10, "1 cm"], [100, "10 cm"], [500, "50 cm"]] as const, gridText = () => (viewer.grid ? grids.find(([v]) => v === viewer.grid)?.[1] ?? "" : "Raster aus"), shown = h("span", {}, gridText());
   const check = (text: string, on: boolean, change: (on: boolean) => void, more: { id?: string; desk?: boolean } = {}, title = "") => h("label", { title, ...(more.desk ? { className: "desk" } : {}) }, text, h("input", { type: "checkbox", checked: on, ...(more.id ? { id: more.id } : {}), onchange: (e: Event) => change((e.target as HTMLInputElement).checked) }));
   fillBar([!!inGroup && tool("raus", "Gruppe verlassen", { id: "bar-leave", title: "Gruppe verlassen (Escape oder Doppelklick daneben)", onclick: leaveGroup }), !inGroup && !!truss && tool("raus", "Zurück zum Plan", { id: "truss-leave", title: "Zurück zum Plan (Escape oder Doppelklick daneben)", onclick: () => leaveTruss() }), !!(inGroup || truss) && gap(),
-    lockTool(), phone() && (guarded || !(inGroup || truss)) && gap(), ...(guarded ? [] : [snap, panel("grid", shown, "Raster, Achsen und Verbinden", [
+    lockTool(), phone() && !watching && (guarded || !(inGroup || truss)) && gap(), ...(guarded ? [] : [snap, panel("grid", shown, "Raster, Achsen und Verbinden", [
       row("Raster", choice("Raster", grids.map(([value, text]) => ({ value, text })), viewer.grid, (v) => { viewer.grid = v; shown.textContent = gridText(); })),
       !rack && row("Achsen", choice("Achsen", [{ value: false, text: "Raum" }, { value: true, text: "Teil" }], viewer.local, (v) => { viewer.local = v; show(); }), "Pfeile und Bögen an der Auswahl folgen dem Raum oder dem Teil"),
       !rack && row("Verbinden", choice("Verbinden", (["fragen", "immer", "nie"] as Ask[]).map((value) => ({ value, text: value })), ask, (v) => { ask = v; try { localStorage.setItem("vision.link", v); } catch { /* gilt bis zum Neuladen */ } }), "Ob Teile nach dem Einrasten fest verbunden werden")]), gap()]),
@@ -1128,7 +1169,7 @@ function bar() {
     panel("display", [icon("auge"), h("span", { className: "t" }, "Anzeige")], "Was die Zeichenfläche zeigt", [
       !rack && check("Lichtkegel", viewer.beams, (on) => { viewer.beams = on; show(); }),
       !rack && check("Abstrahlwinkel", viewer.coverage, (on) => { viewer.coverage = on; show(); }, { id: "coverage" }, "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden"),
-      plan.level !== "komponente" && check("Live-Bild", mirror.beside, () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } }, { id: "mirror-on", desk: true }, "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster"),
+      plan.level !== "komponente" && !watching && check("Live-Bild", mirror.beside, () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } }, { id: "mirror-on", desk: true }, "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster"),
       h("label", {}, "Licht", light)]),
     fitTool(), !plan.level && !(inGroup || truss) && flyTool(), phone() && !guarded && arrangeSign()]);
 }
@@ -1230,7 +1271,7 @@ async function begin(key: string): Promise<void> {
   await booted; if (!home.open) { if (dragged) commit(); await save(); if (viewer.view === "live") setView(before); }
   if (!STARTS.some((s) => s.key === key)) { await openSample(key); return; }
   const group = (kind: Kind, name: string, folder: string) => { openSolo({ ...emptyPlan(name), level: "baugruppe", kind }, true); picker.show(folder); };
-  if (key === "design" || key === "venue") { area = key === "venue" ? "raum" : "design"; openSolo(emptyPlan(key === "venue" ? "Neue Venue" : "Neues Design"), true); if (key === "venue") viewer.fit(); return; }
+  if (key === "design" || key === "venue") { area = key === "venue" ? "raum" : "design"; openSolo(key === "venue" ? { ...emptyPlan("Neue Location"), venue: true } : emptyPlan("Neues Design"), true); if (key === "venue") viewer.fit(); return; }
   if (key === "rackblende") { shelfOn.panel(true); return; }
   await libReady;
   if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(true); }
@@ -1247,7 +1288,7 @@ function chooseNew() {
     if (key !== "rack") { dialog.close(); say("Wird geöffnet …"); }
     try { await begin(key); } catch (e) { if (key === "rack") { note.textContent = (e as Error).message; note.hidden = false; } else say((e as Error).message); }
   } }, h("b", {}, title), h("small", {}, text)));
-  frame("Was möchtest du planen?", h("h2", {}, "Alles zusammen"), h("ul", { className: "new-list" }, pick("design", "Großes Design", "Bühne, Traversen, Licht, Ton und Racks in einem Plan"), pick("venue", "Venue", "Räume nach Maß, in jedem lässt sich einzeln planen")),
+  frame("Was möchtest du planen?", h("h2", {}, "Alles zusammen"), h("ul", { className: "new-list" }, pick("design", "Großes Design", "Bühne, Traversen, Licht, Ton und Racks in einem Plan"), pick("venue", "Location", "Räume nach Maß mit Flugpunkten, für alle Projekte")),
     h("h2", {}, "Nur ein Teil"), h("p", { className: "muted" }, "Racks, Bühnen, Traversenkonstrukte, Gerüste und Rackblenden kannst du später in ein großes Design einsetzen."),
     h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("geruest", "Gerüst", "Turm, Regieplatz oder Delay-Tower nach Maß"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen"), pick("led-wand", "LED-Wand", "Aus Modulen bauen, Bildausschnitt wählen")), note);
 }
@@ -1280,17 +1321,18 @@ async function plans(message = "") {
       if (what === "konflikt" || (what === "behalten" && !mine!.dirty)) { const q = renew(p); q.name = `${p.name} (geöffnet)`; if (q.level === "komponente") partOf(q).name = q.name; openPlan(q); last = ""; touch(); await save(); }
       else if (what === "behalten") { openPlan(mine!.plan); say("Hier liegen schon neuere, nicht gespeicherte Änderungen an diesem Plan"); }
       else { await store.settle(p, handle ? "datei" : "download", handle ? { handle } : {}); openPlan(p); }
-      if (plan.level) await reload(); dialog.close();
+      if (plan.level) await reload(); else if (plan.venue) { await reloadVenues(); show(); } dialog.close();
     } catch (e) { await plans((e as Error).message); }
   };
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => { const f = file.files?.[0]; if (f) void read(f); } });
   const choose = async () => { if (!store.canFile) { file.click(); return; } try { const o = await store.open(); await read(o.file, o.handle); } catch (e) { if ((e as Error).name !== "AbortError") await plans((e as Error).message); } };
   const row = (r: Rec) => h("li", {}, h("span", {}, r.name, " ", h("small", { className: "muted" }, new Date(r.updated).toLocaleString("de", { dateStyle: "short", timeStyle: "short" }))), r.dirty && h("span", { className: "tag open" }, "nicht gespeichert"), r.id === plan.id ? h("span", { className: "tag jetzt" }, "offen") : h("button", { onclick: () => { openPlan(r.plan); dialog.close(); } }, "Öffnen"),
-    h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); if (r.id === plan.id) openPlan((await store.all()).find((x) => !x.example)?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen"));
+    h("button", { onclick: async (e: Event) => { const b = e.target as HTMLButtonElement; if (b.dataset.sure) { await store.remove(r.id); await reloadVenues(); if (r.id === plan.id) openPlan((await store.all()).find((x) => !x.example)?.plan ?? emptyPlan()); await plans(); } else { b.dataset.sure = "1"; b.textContent = r.file && store.ready ? "Wirklich löschen, auch die Datei?" : "Wirklich löschen?"; } } }, "Löschen"));
   const mvr = h("input", { type: "file", accept: ".mvr", hidden: true, id: "mvr-file", onchange: () => { const f = mvr.files?.[0]; if (f) void openMvr(f, mvrCtx()); } });
-  const own = all.filter((r) => !r.example), drafts = all.filter((r) => r.example);
+  const places = all.filter((r) => r.plan.venue && !r.example), own = all.filter((r) => !r.example && !r.plan.venue), drafts = all.filter((r) => r.example);
   frame("Dateien", message ? h("p", { className: "note" }, message) : null, h("h2", {}, "Ablage"), folder, h("h2", {}, "Pläne"),
     own.length ? h("ul", {}, ...own.map(row)) : h("p", { className: "muted" }, "Noch kein eigener Plan. Ein geändertes Beispiel wird mit „Speichern“ zu einem."),
+    places.length ? h("h2", {}, "Locations") : null, places.length ? h("ul", { id: "places" }, ...places.map(row)) : null,
     drafts.length ? h("h2", {}, "Nicht gespeicherte Änderungen an Beispielen") : null, drafts.length ? h("ul", {}, ...drafts.map(row)) : null,
     h("h2", {}, "Beispiele"), h("p", { className: "muted" }, "Öffnen immer im aktuellen Stand, mit den Daten der Library."), h("div", { className: "row" }, ...TEMPLATES.map(([f, t]) => h("button", { onclick: fromTemplate(f) }, t))),
     h("h2", {}, "Neu und Dateien"), h("div", { className: "row" }, h("button", { className: "main", id: "plan-new", onclick: chooseNew }, "Neuer Plan"), h("button", { onclick: () => void choose() }, "Datei öffnen"),
@@ -1359,7 +1401,8 @@ tabs(); bar(); listen(ctx); last = state();   // der leere Plan vor dem Laden is
 const query = new URLSearchParams(location.search), wish = known(query.get("start") ?? "") ? query.get("start")! : "", level = LEVELS.find(([a]) => a === query.get("ebene"));
 // Neu laden soll dort weitermachen, wo man ist, und nicht noch einmal beginnen
 if (query.has("start")) { query.delete("start"); history.replaceState(null, "", `${location.pathname}${query.size ? `?${query}` : ""}`); }
-if (cloud) {
+if (watch) { document.body.classList.add("watching"); watch.ready(); }
+else if (cloud) {
   document.body.classList.add("hosted");
   // Im Reiter von StageCraft ist wenig Platz. Das iPhone kann kein Vollbild, dort fehlt der Knopf
   if (document.fullscreenEnabled) {

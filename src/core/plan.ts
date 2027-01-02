@@ -247,6 +247,8 @@ export interface Plan {
   updated: string;
   level?: Level;
   kind?: Kind;
+  /** Location: Räume mit 3D-Modell und Flugpunkten, aus denen sich alle Projekte bedienen (src/core/location.ts) */
+  venue?: true;
   /** Verwendete Baugruppen mit ihrem Stand, nach Kennung der Vorlage */
   assemblies?: Record<string, Assembly>;
   /** Eigene 3D-Dateien (GLB, base64), nach Prüfsumme */
@@ -343,6 +345,7 @@ export function readPlan(text: string): Plan {
   if (p.lift !== undefined && !(Number.isFinite(p.lift) && p.lift >= 1 && p.lift <= 3)) throw new Error("Der Plan enthält einen unlesbaren Zuschlag für Motoren.");
   if (p.stock !== undefined && !validStock(p.stock)) throw new Error("Der Plan enthält einen unlesbaren Abgleich mit StageCraft.");
   if (p.items.some((i) => i.article !== undefined && typeof i.article !== "string")) throw new Error("Der Plan enthält ein unlesbares Objekt.");
+  if (p.venue !== undefined && (p.venue !== true || p.level)) throw new Error("Der Plan enthält eine unlesbare Location.");
   if (p.rooms !== undefined && !validRooms(p.rooms)) throw new Error("Der Plan enthält unlesbare Räume.");
   if (p.files && !Object.values(p.files).every((f) => typeof f === "string")) throw new Error("Der Plan enthält eine unlesbare 3D-Datei.");
   for (const a of Object.values(p.assemblies ?? {})) if (typeof a?.name !== "string" || typeof a.updated !== "string" || !Object.hasOwn(KINDS, a.kind) || !Array.isArray(a.items) || !a.items.every((i) => typeof i?.id === "string" && placed(i))) throw new Error("Der Plan enthält eine unlesbare Baugruppe.");

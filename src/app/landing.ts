@@ -14,7 +14,7 @@ export interface HomeCtx {
   back(): string; closed(): void;
 }
 const PLAIN = (e: MouseEvent) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.button);
-const WHAT = (p: Plan) => (p.level === "komponente" ? "Komponente" : p.level ? KINDS[p.kind ?? "sonstiges"] : "Design");
+const WHAT = (p: Plan) => (p.level === "komponente" ? "Komponente" : p.level ? KINDS[p.kind ?? "sonstiges"] : p.venue ? "Location" : "Design");
 
 export class Home {
   open = false;
@@ -48,7 +48,7 @@ export class Home {
         h("div", { className: "home-intro" }, h("h1", {}, "Bühnen, Racks und Venues in 3D planen"),
           h("p", {}, "Plane eine ganze Veranstaltung oder nur ein einzelnes Rack. Vision läuft im Browser, ohne Anmeldung, und deine Pläne bleiben auf deinem Gerät."),
           h("h2", {}, "Was möchtest du machen?"),
-          h("div", { className: "home-go" }, h("button", { className: "main", id: "home-new", onclick: () => this.c.create() }, "Neues Design anlegen"), this.link("venue", { className: "button" }, "Venue planen"), this.link("rack", { className: "button" }, "Rack bauen")),
+          h("div", { className: "home-go" }, h("button", { className: "main", id: "home-new", onclick: () => this.c.create() }, "Neues Design anlegen"), this.link("venue", { className: "button" }, "Location anlegen"), this.link("rack", { className: "button" }, "Rack bauen")),
           h("p", { className: "home-more" }, "Oder nur ein Teil: ", ...["line-array", "led-wand", "buehne", "traversen", "geruest", "rackblende"].flatMap((k, i) => [i ? ", " : "", h("a", { href: `#start-${k}`, onclick: (e: MouseEvent) => { e.preventDefault(); $(`start-${k}`).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, STARTS.find((s) => s.key === k)!.title)])), this.note)),
       h("div", { className: "home-body" }, ...this.last(recent),
         h("h2", {}, "Einzeln konfigurieren oder ein Beispiel öffnen"), h("p", { className: "home-lead" }, "Jeder Konfigurator geht für sich allein auf. Racks, Bühnen, Traversenkonstrukte, Gerüste und Rackblenden kannst du später in jedes Design einsetzen."),
@@ -72,7 +72,7 @@ export class Home {
     return h("section", { className: "home-files", id: "start-dateien" }, h("div", {}, h("h2", {}, "Wo deine Dateien liegen"),
       h("p", {}, "Vision lädt nichts in eine Cloud. Jede Änderung merkt sich zuerst dieser Browser. „Speichern“ schreibt den Plan als Datei in einen Ordner auf deinem Rechner, den du selbst auswählst."),
       h("ol", {}, h("li", {}, "Leg einen Ordner an oder nimm einen vorhandenen, zum Beispiel „Vision“ unter Dokumente."), h("li", {}, "Wähle ihn hier aus und erlaube dem Browser, darin zu lesen und zu speichern."), h("li", {}, "Nach einem Neustart fragt der Browser eventuell noch einmal nach der Erlaubnis.")), ...act),
-      h("div", {}, h("h3", {}, "So ist der Ordner aufgebaut"), h("ul", { className: "home-tree" }, line(0, f.name || "Dein Ordner", "frei wählbar"), line(1, "Projekte", "ganze Designs, gern in Unterordnern je Kunde"), line(1, "Baugruppen", "Racks, Bühnen, Traversenkonstrukte"), line(1, "Komponenten", "Rackblenden und andere eigene Teile")),
-        h("p", {}, "Dieselbe Ordnung ist für StageCraft vorgesehen: Designs gehören dort zu Projekten, Baugruppen sind Sets und Komponenten sind Artikel.")));
+      h("div", {}, h("h3", {}, "So ist der Ordner aufgebaut"), h("ul", { className: "home-tree" }, line(0, f.name || "Dein Ordner", "frei wählbar"), line(1, "Projekte", "ganze Designs, gern in Unterordnern je Kunde"), line(1, "Locations", "Räume mit Flugpunkten, für alle Projekte und Kunden"), line(1, "Baugruppen", "Racks, Bühnen, Traversenkonstrukte"), line(1, "Komponenten", "Rackblenden und andere eigene Teile")),
+        h("p", {}, "Dieselbe Ordnung ist für StageCraft vorgesehen: Designs gehören dort zu Projekten, Räume liegen bei der Location, Baugruppen sind Sets und Komponenten sind Artikel.")));
   }
 }

@@ -9,8 +9,8 @@ Stellt Vision neuen Nutzern vor, öffnet jeden Konfigurator einzeln und erklärt
 - Alle anderen landen wie bisher in dem Plan, der zuletzt offen war. Zur Startseite führt ein Klick auf „Vision“ oben links.
 
 ## Neues anlegen
-„Neues Design anlegen“ und unter „Dateien“ der Knopf „Neuer Plan“ fragen zuerst, was es werden soll: ein großes Design, eine Venue oder nur
-ein Teil (`chooseNew` in `main.ts`). „Venue planen“, „Rack bauen“ und die Knöpfe der einzelnen Bereiche öffnen direkt.
+„Neues Design anlegen“ und unter „Dateien“ der Knopf „Neuer Plan“ fragen zuerst, was es werden soll: ein großes Design, eine Location oder nur
+ein Teil (`chooseNew` in `main.ts`). „Location anlegen“, „Rack bauen“ und die Knöpfe der einzelnen Bereiche öffnen direkt.
 
 ## Einzeln öffnen
 Ein Rack, eine Bühne, ein Traversenkonstrukt oder eine Rackblende geht ohne Design darunter auf (`solo`). „Fertig“ führt zur

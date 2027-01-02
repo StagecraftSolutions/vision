@@ -22,7 +22,7 @@ export const STARTS: Start[] = [
     { key: "beispiel_delay", title: "Delay-Tower mit Line-Array" }, { key: "geruest-foh", title: "Regieplatz mit zwei Ebenen" }] },
   { key: "rackblende", title: "Rackblende", text: "Stecker und Beschriftung auf der Blende anordnen, dann die Bohrschablone als PDF oder DXF ausgeben.", fresh: "Neue Rackblende", samples: [
     { key: "rackblende-signal", title: "Signalblende, 1 HE" }, { key: "rackblende-strom", title: "Stromblende, 2 HE" }] },
-  { key: "venue", title: "Venue", text: "Saal, Foyer und Nebenräume nach Maß anlegen und in jedem Raum einzeln planen.", fresh: "Neue Venue", samples: [{ key: "venue-saal", title: "Saal mit Foyer" }] },
+  { key: "venue", title: "Venue", text: "Saal, Foyer und Nebenräume nach Maß anlegen, mit 3D-Modell und Flugpunkten. Als Location steht das Haus in allen Projekten bereit.", fresh: "Neue Location", samples: [{ key: "venue-saal", title: "Saal mit Foyer" }] },
   { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht. Lampen auch aus eigenen GDTF-Dateien, Austausch mit Lichtpulten über MVR.", fresh: "Neues Design", samples: [
     { key: "buehne_l", title: "Bühne L, 9 × 7 m" }, { key: "festival", title: "Festivalbühne, 12 × 10 m" }, { key: "beispiel_effekte", title: "Flammen, CO₂ und Nebel" }, { key: "beispiel_gabellift", title: "Traverse auf Gabelliften" }] },
 ];

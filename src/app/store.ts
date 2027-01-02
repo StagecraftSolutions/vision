@@ -4,10 +4,12 @@ import { classify, compare, stamp, type Filed } from "../core/filing.ts";
 import { readPlan, type Level, type Plan } from "../core/plan.ts";
 
 export interface Rec extends Filed { id: string; name: string; updated: string; plan: Plan }
-/** Unterordner im gewählten Ordner. Designs von früher liegen direkt darin und bleiben dort, neue kommen nach „Projekte“ (docs/speichern.md) */
-const PROJECTS = "Projekte", ROOMS = "Räume", DEPTH = 4;
+/** Unterordner im gewählten Ordner. Designs von früher liegen direkt darin und bleiben dort, neue kommen nach „Projekte“, Locations nach „Locations“ (docs/speichern.md) */
+const PROJECTS = "Projekte", LOCATIONS = "Locations", ROOMS = "Räume", DEPTH = 4;
 /** Hier dürfen Designs liegen. macOS liefert Umlaute teils zerlegt, daher der Vergleich in NFC */
-const DESIGNS = [PROJECTS, ROOMS];
+const DESIGNS = [PROJECTS, LOCATIONS, ROOMS];
+/** Was hier liegt, ist eine Location. „Räume“ war früher dafür vorgesehen */
+const housed = (path: string) => [LOCATIONS, ROOMS].includes(path.split("/")[0].normalize("NFC")) && path.includes("/");
 const SUB: Record<Level, string> = { komponente: "Komponenten", baugruppe: "Baugruppen" };
 const LEVELS = [undefined, "komponente", "baugruppe"] as const;
 
@@ -51,9 +53,9 @@ export class Store {
   private info = new Map<string, Filed>();
   filed(id: string): Filed { let f = this.info.get(id); if (!f) this.info.set(id, (f = { file: "", dirty: true })); return f; }
 
-  /** Ohne Angabe nur Designs */
+  /** Ohne Angabe Designs und Locations */
   async all(level?: Level) { return (await this.every()).filter((r) => r.plan.level === level); }
-  private async every() { return (await rq<Rec[]>("plans", "readonly", (s) => s.getAll())).sort((a, b) => b.updated.localeCompare(a.updated)); }
+  async every() { return (await rq<Rec[]>("plans", "readonly", (s) => s.getAll())).sort((a, b) => b.updated.localeCompare(a.updated)); }
   get(id: string) { return rq<Rec | undefined>("plans", "readonly", (s) => s.get(id)); }
   private put(p: Plan) { return rq<void>("plans", "readwrite", (s) => s.put({ ...this.filed(p.id), id: p.id, name: p.name, updated: p.updated, plan: p } satisfies Rec)); }
 
@@ -82,9 +84,9 @@ export class Store {
     const way = path.split("/"), name = way.pop()!; for (const s of way) at = await at.getDirectoryHandle(s, { create }); return [at, name];
   }
   private async readFile(at: FileSystemDirectoryHandle | null, path: string): Promise<Plan | null> {
-    try { if (!at) return null; const [dir, name] = await this.place(at, path); return readPlan(await (await (await dir.getFileHandle(name)).getFile()).text()); } catch { return null; }
+    try { if (!at) return null; const [dir, name] = await this.place(at, path); const p = readPlan(await (await (await dir.getFileHandle(name)).getFile()).text()); if (!p.level && housed(path)) p.venue = true; return p; } catch { return null; }
   }
-  /** Alle JSON-Dateien samt Unterordnern. Direkt im gewählten Ordner zählen nur Dateien, „Projekte“ und „Räume“ */
+  /** Alle JSON-Dateien samt Unterordnern. Direkt im gewählten Ordner zählen nur Dateien, „Projekte“, „Locations“ und „Räume“ */
   private async walk(at: FileSystemDirectoryHandle, root: boolean, way = "", depth = 0): Promise<string[]> {
     const out: string[] = []; for await (const [name, h] of at.entries()) {
       if (h.kind === "file") { if (/\.json$/i.test(name)) out.push(way + name); }
@@ -112,7 +114,7 @@ export class Store {
   private clash(there: Plan | null, plan: Plan) { const f = this.filed(plan.id); if (there && there.id === plan.id && there.updated !== f.base && stamp(there) !== stamp(plan)) throw new Conflict(there); }
   /** Schreibt in den Ordner. `force` überschreibt eine Fassung, die dieser Browser nicht kennt */
   async write(plan: Plan, force = false) {
-    const f = this.filed(plan.id), at = (await this.folder(plan.level, true))!, old = f.file, name = (old ? old.slice(0, old.lastIndexOf("/") + 1) : plan.level ? "" : `${PROJECTS}/`) + fileName(plan);
+    const f = this.filed(plan.id), at = (await this.folder(plan.level, true))!, old = f.file, name = (old ? old.slice(0, old.lastIndexOf("/") + 1) : plan.level ? "" : `${plan.venue ? LOCATIONS : PROJECTS}/`) + fileName(plan);
     if (!force) this.clash(await this.readFile(at, old || name), plan);
     const [dir, base] = await this.place(at, name, true), w = await (await dir.getFileHandle(base, { create: true })).createWritable();
     await w.write(text(plan)); await w.close();

@@ -36,6 +36,19 @@ Links in der App wechselt man zwischen den Ebenen. Format und Umzug der Rack-Man
 - Wer die Lage eines Raums ändert, nimmt den Inhalt mit. Beim Entfernen bleibt der Inhalt stehen. Die Gesamtfläche wächst mit.
 - Pläne ohne Räume verhalten sich wie bisher.
 
+## Locations
+![Projekt mit dem Saal aus der Location „Stadthalle“, das Foyer lässt sich links noch einsetzen](bilder/locations.png)
+
+Eine Location ist ein eigener Plan neben den Projekten (`Plan.venue`, Ordner `Locations`). Viele Projekte verschiedener Kunden nutzen dieselbe.
+- **Anlegen:** „Location anlegen“ auf der Startseite, oder im Projekt unter „Venue“ „Als Location speichern“. Das nimmt alle Räume, die noch zu keiner Location gehören.
+- **Nutzen:** „Projekt hier planen“ in der Location beginnt ein Design mit allen Räumen. Im Projekt steht sie unter „Venue“, einzelne Räume oder alle in ihrer Lage zueinander.
+- **Mit kommt**, was zur Venue gehört: Räume, Maße, 3D-Modelle, Flugpunkte und Traversen der Venue. Geplantes und was außerhalb aller Räume steht, bleibt zurück.
+  Ohne angelegte Räume ist die Gesamtfläche der Raum.
+- **Neuer Stand:** Das Projekt hat eine eigene Kopie. Ändert sich die Location, bietet die Liste „neuer Stand“ an, Geplantes und die Lage im Plan bleiben.
+- **Zurück:** „In „…“ speichern“ am offenen Raum schreibt Maße, 3D-Modell, Flugpunkte und Traversen in die Location. Liegt dort inzwischen ein anderer Stand, wird nichts gespeichert.
+- Im Plan steht der Verweis in `Room.source.ref` als `lokal:<Location>/<Raum>`, die Fassung `rev` ist eine Prüfsumme des Inhalts (`src/core/location.ts`).
+- In StageCraft liegen die Daten bei der Location dort, der Ordner spielt keine Rolle ([stagecraft.md](stagecraft.md)).
+
 ## Was die Venue mitbringt
 ![Halle aus einer OBJ-Datei, eine Traverse hängt an zwei Flugpunkten der Venue](bilder/venue-halle.png)
 
@@ -86,7 +99,7 @@ weiter gefunden.
   Projekte/      Designs
   Komponenten/   Sonderequipment, selbst angelegt
   Baugruppen/    Racks, Traversenkonstrukte, Bühnen (in StageCraft: Sets)
-  Räume/         wird gelesen, wenn vorhanden
+  Locations/     Räume mit Flugpunkten, für alle Projekte und Kunden (in StageCraft: Räume an der Location)
 ```
 
 ## Set am Artikel bearbeiten (StageCraft)

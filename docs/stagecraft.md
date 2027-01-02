@@ -33,8 +33,23 @@ Unter „Venue“ stehen die Räume, die am Projekt oder Unterprojekt eingetrage
 - **An der Location speichern** (am offenen Raum) legt Maße, 3D-Modell und alles „Von der Venue vorhanden“ am Raum in StageCraft ab. Geplantes bleibt im Projekt.
 - Ändert sich der Raum dort, steht er mit „neuer Stand“ in der Liste. Ein Klick holt ihn, die Lage im Plan und alles Geplante bleiben.
 - Hat jemand den Raum inzwischen geändert, wird nichts gespeichert, und der neue Stand steht bereit.
+- Ein hier gezeichneter Raum oder einer aus einer lokalen Location lässt sich einem Raum zuordnen, der in StageCraft noch ohne Maße liegt: „An der Location als … speichern“.
 - Räume speichert Vision im Namen der Person. Dafür verbindet sie Vision einmal in StageCraft unter Einstellungen, Mein Konto, Verbundene Dienste.
 - Aus Vision heraus dürfen 3D-Modelle höchstens 8 MB groß sein, an der Location in StageCraft 20 MB. Im Plan steht nur ein Verweis darauf (`src/core/location.ts`).
+
+## Ansehen auf der Venue-Seite
+![Ansicht eines Plans ohne Anmeldung](bilder/stagecraft-ansicht.webp)
+
+Die Seite `/ui/view` zeigt einen Plan nur zum Ansehen: Ansichten, Live-Ansicht, Messen und Fliegen, ohne Materialliste, Dokumente und Speichern (`src/app/watch.ts`).
+Das Plugin meldet sie als `viewer` im Manifest. Wer welchen Plan sieht, entscheidet StageCraft. **Die Venue-Seite dazu braucht StageCraft v0.6.0**, ein älterer Stand übergeht das Feld.
+
+| Richtung | Nachricht |
+|---|---|
+| Vision an StageCraft | `{type:"stagecraft:ready"}`, dann je 3D-Modell eines Raums `{type:"stagecraft:model", id}` |
+| StageCraft an Vision | `{type:"stagecraft:view", theme, title, data}` mit dem Plan, `{type:"stagecraft:model", id, data}` mit GLB oder `null` |
+
+Vision nimmt Nachrichten nur vom einbettenden Fenster an und hat hier keine Sitzung. Einkauf, Bestand, Projektangaben, Dokumente und Hinweise lässt StageCraft
+weg, Vision verwirft sie zusätzlich. Das Fenster braucht einen eigenen Ursprung, bei `sandbox` also `allow-same-origin`.
 
 ## Sets am Artikel
 Am Artikel eines Sets, Cases oder Racks steht der Bereich „Vision“ mit „Aufbau anlegen“ oder „In Vision öffnen“. „Vollbild“ gibt dort mehr Platz.

@@ -22,6 +22,8 @@ export const manifest = {
   // Räume gehören zu den Kontakten. Darauf soll das Plugin selbst keinen Zugriff haben, nur im Namen der Person, die speichert
   userAccess: { api: "write", permissions: ["contact.write"] },
   nav: [{ label: "Vision", url: "ui/", icon: "map", permission: "project.read" }],
+  // Nur ansehen, zum Beispiel auf der Venue-Seite: StageCraft schickt den Plan per postMessage, ohne Sitzung (src/app/watch.ts)
+  viewer: { url: "ui/view" },
   slots: [
     { slot: "project.tab", label: "Vision", url: "ui/project?id={id}", permission: "project.read" },
     { slot: "article.panel", label: "Vision", url: "ui/set?id={id}", permission: "catalog.read" },
@@ -270,7 +272,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if (PAGES[path]) return send(200, readFileSync(here(`./ui/${PAGES[path]}`)), "text/html; charset=utf-8", path.startsWith("/ui/"));
         if (SCRIPTS[path]) return send(200, readFileSync(here(`./ui/${SCRIPTS[path]}`)), "text/javascript; charset=utf-8");
         const font = /^\/assets\/fonts\/([\w.-]+\.(css|woff2))$/.exec(path);
-        if (path === "/ui/project") {
+        if (path === "/ui/project" || path === "/ui/view") {
           try {
             return send(200, readFileSync(join(DIST, "index.html")), "text/html; charset=utf-8", true, true);
           } catch {

@@ -170,4 +170,6 @@ test("Räume der Location und Sets", async (t) => {
   assert.equal((await call("set-save", { ...fill, baseRev: 1 }))[1].code, "content_conflict");
   const page = await fetch(`${p.vision}/ui/set?id=${SET}`);
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors http:\/\/127/);
+  const view = await fetch(`${p.vision}/ui/view`); assert.ok([200, 503].includes(view.status)); assert.match(view.headers.get("content-security-policy"), /frame-ancestors http:\/\/127/); // 503 ohne Bau
+  assert.equal(manifest.viewer.url, "ui/view");
 });

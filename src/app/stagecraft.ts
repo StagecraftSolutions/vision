@@ -147,6 +147,8 @@ export class StageCraft {
   private async look(): Promise<void> { const sub = this.sub; try { const l = await this.call<Place[]>("rooms"); if (sub === this.sub) { this.places = l; if (this.host.on()) this.host.redraw(); } } catch { /* ohne Räume geht alles andere */ } }
   /** Was im Plan fehlt oder in StageCraft neuer ist */
   offered(): { p: Place; old: boolean }[] { const rooms = this.host.plan().rooms ?? []; return this.places.flatMap((p) => { const r = rooms.find((x) => x.source?.ref === p.id); return !r || stale(this.atop(r), p) ? [{ p, old: !!r }] : []; }); }
+  /** Räume der Location, die in StageCraft noch keinen Stand haben und im Plan nicht vorkommen */
+  vacant(): Place[] { const rooms = this.host.plan().rooms ?? []; return this.places.filter((p) => !p.rev && !p.modelFileId && !rooms.some((r) => r.source?.ref === p.id)); }
   private atop(r: Room): Room { const rev = this.mine.get(r.source!.ref); return rev === undefined ? r : { ...r, source: { ...r.source!, rev } }; }
   /** 3D-Modell eines Raums, das nicht im Plan steckt */
   model(file: string): Promise<ArrayBuffer | null> | null {

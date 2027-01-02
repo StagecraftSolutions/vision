@@ -36,9 +36,9 @@ export function worldDocks(items: Item[], parts: Parts): World[] {
 }
 
 /** Gleiches System, aber nicht Stecker auf Stecker */
-/** Rohre, Zapfen und Gewinde gehen nur ineinander, Traversenhülsen auch mit Konusverbinder aneinander */
+/** Rohre, Zapfen und Gewinde gehen nur ineinander, ebenso Keilkopf und Rosette am Gerüst, Traversenhülsen auch mit Konusverbinder aneinander */
 export const PLUG = /^(stand|tv|thread-)/;
-export const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender && a.gender === b.gender && (a.gender === "m" || PLUG.test(a.system)));
+export const fit = (a: Dock, b: Dock) => a.system === b.system && !(a.gender && a.gender === b.gender && (a.gender === "m" || PLUG.test(a.system) || a.system.startsWith("allround-")));
 const near = (a: World, b: World) => fit(a.dock, b.dock) && a.at.distanceToSquared(b.at) < 4 && a.axis.dot(b.axis) < (a.dock.system === "hang" ? -0.5 : -0.99);   // ein hängender Flugrahmen neigt sich nach seinem Schwerpunkt
 
 /** Lampen, die an einer eigenen Klemme oder einem Zapfen sitzen. Ihre eingebaute Klemme gibt es dann nicht */
@@ -50,9 +50,12 @@ export function seated(items: Item[], parts: Parts, docks = worldDocks(items, pa
 /** Verbindungspunkte, an denen noch nichts sitzt */
 export function freeDocks(items: Item[], parts: Parts): World[] {
   const all = worldDocks(items, parts);
-  const taken = all.filter((a) => all.some((b) => b.item !== a.item && near(a, b)));
+  // Nach Lage vorsortiert: Ein Gerüst hat tausende Anschlüsse
+  const cells = new Map<string, World[]>(), c = (n: number) => Math.floor(n / 50), around = (w: World): World[] => { const out: World[] = []; for (let x = c(w.at.x - 2); x <= c(w.at.x + 2); x++) for (let y = c(w.at.y - 2); y <= c(w.at.y + 2); y++) for (let z = c(w.at.z - 2); z <= c(w.at.z + 2); z++) out.push(...(cells.get(`${x},${y},${z}`) ?? [])); return out; };
+  for (const d of all) { const k = `${c(d.at.x)},${c(d.at.y)},${c(d.at.z)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(d); }
+  const taken = new Set(all.filter((a) => around(a).some((b) => b.item !== a.item && near(a, b))));
   // Zwei Aufnahmen an derselben Stelle, etwa Hülse 28 mm und Zapfen 16 mm: belegt ist dann beides
-  return all.filter((a) => !taken.some((b) => b === a || (b.item === a.item && b.at.distanceToSquared(a.at) < 4 && b.axis.dot(a.axis) > 0.99)));
+  return all.filter((a) => !taken.has(a) && !around(a).some((b) => taken.has(b) && b.item === a.item && b.at.distanceToSquared(a.at) < 4 && b.axis.dot(a.axis) > 0.99));
 }
 
 /** Liegen Bügel und Bolzen gleich, greifen zwei starre Kettenglieder nicht ineinander */

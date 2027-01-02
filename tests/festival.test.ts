@@ -39,7 +39,8 @@ test("LED-Wand: andere Einstellung trennt, Lücke und Ecke verbinden nicht, Eins
 });
 
 test("Festivalbühne: je Seite 8 KSL8 am Kettenzug im eigenen Turm, Lasten belegt, Hinweis auf ArrayCalc", () => {
-  const p = load(), items = activeItems(p), frames = items.filter((i) => i.part === "dbaudio_z5721"); assert.equal(frames.length, 2);
+  const p = load(); p.choices!.find((c) => c.id === "delay")!.active = 1; // die Delay-Tower prüft scaffold.test.ts
+  const items = activeItems(p), frames = items.filter((i) => i.part === "dbaudio_z5721"); assert.equal(frames.length, 2);
   for (const f of frames) {
     const a = arrayOf(f.id, items, p.parts)!, to = setupOf(a, p.parts), side = sideOf([a.frame, ...a.modules], p.parts, to); assert.ok(a.free); assert.equal(a.modules.length, 8);
     assert.deepEqual(to.pins, [0, 1, 2, 3, 4, 5, 6, 7]); assert.equal(side.kg, 8 * 58 + 60); assert.equal(side.limit, 1440); assert.equal(side.open, 0); assert.ok(side.low > 4 && side.high < 8.3, `${side.low} bis ${side.high}`);

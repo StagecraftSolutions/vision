@@ -195,7 +195,7 @@ export function tiltTwo(a: LineArray, tilt: number, items: Item[], parts: Parts)
   const [front, rear] = [...a.hooks].sort((x, y) => y.at.dot(ahead) - x.at.dot(ahead)), turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...a.frame.rot)), (tilt - tiltOf(a.frame)) / DEG);
   const poses = moved(set, turn, front.at, front.at), way = rear.at.clone().sub(front.at).applyQuaternion(turn).add(front.at).sub(rear.at), rest = items.filter((i) => !mine.has(i.id)), joints = mates(rest, parts);
   // Vom hinteren Haken nach oben bis zur Traverse
-  const byId = new Map(rest.map((i) => [i.id, i])), fixed = (id: string) => parts[byId.get(id)!.part].docks.some((d) => d.system.startsWith("truss-")), strand = [up(rear)]; let motor: Item | null = null;
+  const byId = new Map(rest.map((i) => [i.id, i])), fixed = (id: string) => parts[byId.get(id)!.part].docks.some((d) => /^(truss|allround)-/.test(d.system)), strand = [up(rear)]; let motor: Item | null = null;
   for (const x of strand) { const i = byId.get(x)!; if (!motor && parts[i.part].strands?.length) motor = i; for (const m of joints) for (const [p, q] of [[m.a, m.b], [m.b, m.a]]) if (p.item === x && !strand.includes(q.item) && !fixed(q.item)) strand.push(q.item); }
   if (!motor) return { why: "Hinten hängt das Array an keinem Kettenzug. Mit fester Länge lässt sich die Neigung nicht einstellen" };
   if (strand.includes(up(front))) return { why: "Beide Aufhängungen hängen am selben Zug" };

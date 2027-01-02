@@ -63,7 +63,7 @@ export function deckDocks(w: number, h: number, d: number, system: string): Dock
   return out;
 }
 
-const LAYER: [RegExp, Layer][] = [[/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"]];
+const LAYER: [RegExp, Layer][] = [[/^buehne\/geruest/, "geruest"], [/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"]];
 /** Ohne eigenen Platz im Raum: Füße rechnet Vision später aus, Stecker und Kabel gehören nicht in den Plan */
 const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "hardware", "rail", "accessory"]);
 

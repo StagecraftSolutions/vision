@@ -4,7 +4,7 @@ import { canon, changedParts, type Part, type Plan } from "./plan.ts";
 
 /** Die frühere Bühne M steht nicht mehr zur Wahl, aus ihrer Datei entstehen Beispiele der Startseite (starts.ts). */
 /** Mitgelieferte Beispiele: Datei in public/vorlagen und Aufschrift. `einfach` entsteht im Code */
-export const TEMPLATES: [string, string][] = [["buehne_l", "Bühne L, 9 × 7 m"], ["festival", "Festivalbühne, 12 × 10 m"], ["beispiel_distanzstange", "Boxen auf Distanzstangen"], ["beispiel_gabellift", "Traverse auf Gabelliften"], ["beispiel_effekte", "Flammen, CO₂ und Nebel"], ["einfach", "Einfaches Beispiel"]];
+export const TEMPLATES: [string, string][] = [["buehne_l", "Bühne L, 9 × 7 m"], ["festival", "Festivalbühne, 12 × 10 m"], ["beispiel_delay", "Delay-Tower aus Layher-Gerüst"], ["beispiel_distanzstange", "Boxen auf Distanzstangen"], ["beispiel_gabellift", "Traverse auf Gabelliften"], ["beispiel_effekte", "Flammen, CO₂ und Nebel"], ["einfach", "Einfaches Beispiel"]];
 /** Beispiel, mit dem Vision ohne eigenen Plan beginnt */
 export const START = "buehne_l";
 
@@ -40,7 +40,7 @@ export function compare(file: Plan, mine?: Filed & { plan: Plan }): "nehmen" | "
   return file.updated >= mine.plan.updated ? "nehmen" : "behalten";
 }
 
-const NAMES: [RegExp, string][] = [[/^Bühne L: 9 × 7 m/, "buehne_l"], [/^Festivalbühne: 12 × 10 m/, "festival"], [/^Beispiel: Boxen auf Distanzstangen$/, "beispiel_distanzstange"], [/^Beispiel: Traverse auf zwei Gabelliften$/, "beispiel_gabellift"], [/^Beispiel: Flammen, CO₂ und Nebel$/, "beispiel_effekte"], [/^Beispiel: Bühne 6 × 4 m$/, "einfach"]];
+const NAMES: [RegExp, string][] = [[/^Bühne L: 9 × 7 m/, "buehne_l"], [/^Festivalbühne: 12 × 10 m/, "festival"], [/^Beispiel: Delay-Tower aus Layher-Gerüst$/, "beispiel_delay"], [/^Beispiel: Boxen auf Distanzstangen$/, "beispiel_distanzstange"], [/^Beispiel: Traverse auf zwei Gabelliften$/, "beispiel_gabellift"], [/^Beispiel: Flammen, CO₂ und Nebel$/, "beispiel_effekte"], [/^Beispiel: Bühne 6 × 4 m$/, "einfach"]];
 /** Einträge aus früheren Fassungen einordnen: Kopien der Beispiele lagen dort als eigene Pläne, ohne Kennzeichen */
 export function classify(r: Filed & { plan: Plan }): Filed {
   if (r.dirty !== undefined) return r;

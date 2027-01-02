@@ -2,6 +2,7 @@
 
 Unter „Dateien“ öffnet Vision die Bühne L (9 × 7 m, Podeste 8 × 6 m) und die Festivalbühne (12 × 10 m, Podeste 10 × 8 m) als eigenen Plan.
 Die frühere Bühne M (7 × 5 m) steht nicht mehr zur Wahl. Ihre Datei bleibt, aus ihr entstehen Beispiele der Startseite.
+Der [Delay-Tower aus Layher-Gerüst](geruest.md) ist ein eigenes Beispiel (`src/core/delay.ts`).
 Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass eine Traverse mit Lampen auf zwei Gabelliften und eine Bühne mit [Flammen, CO₂ und Nebel](effekte.md).
 Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 
@@ -31,6 +32,7 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - [LED-Wand](led-wand.md) 6 × 3 m an einem eigenen Tor, dazu zwei Bahnen 1 × 3,5 m an der hinteren Dachtraverse, umschaltbar auf 4 × 2,5 m oder keine (`choices`, `led`). Das Tor ist nötig, weil
   die Wand für die 12 m der Dachtraverse nach der Herstellertabelle zu schwer wäre.
 - Vier Flammenwerfer vor der Bühne, vier CO₂-Jets, zwei Nebelkanonen, siehe [effekte.md](effekte.md).
+- Zwei [Delay-Tower aus Layher-Gerüst](geruest.md) im Publikum, je 6 d&b KSL8 am Kettenzug, abschaltbar (`choices`, `delay`). Abstand, Höhe und Winkel sind ausgedacht.
 - Vier [Laser](laser.md) hinten auf der Bühne: außen grüne Fächer, innen blaue Wellen. Ein Test prüft nur, dass die Strahlen nach oben steigen.
 
 ## Podeste und Geländer

@@ -78,6 +78,8 @@ import { address } from "../core/patchgroups.ts";
 import { PlansView } from "./plans.ts";
 import { ROADMAP } from "./roadmap.ts";
 import { Home } from "./landing.ts";
+import { addScaffold, PRESETS, rebuild, scaffoldOf } from "../core/scaffold.ts";
+import { scaffoldPanel } from "./scaffoldpanel.ts";
 import { BASE, known, RACKS, sample, STARTS } from "../core/starts.ts";
 import { compare, freshen, plain, stamp, START, TEMPLATES } from "../core/filing.ts";
 import { describe, Notice, type News } from "./notice.ts";
@@ -475,6 +477,17 @@ function add(list: { part: Part; count: number; article?: string }[]) {
   }); berth = null;
   if (made.length > 1) say(`${made.length} Teile hinzugefügt`); offer(made);
 }
+/** Ein Gerüst nach Maß, neben das, was schon steht. Eingestellt wird es danach rechts */
+async function newScaffold() {
+  if (refused()) return; await libReady; const s = PRESETS[0].make();
+  try { edit(() => { const box = plan.items.length ? bounds(activeItems(plan), plan.parts) : null, x = box ? Math.ceil((box.max.x + 2500) / 100) * 100 : 0; sel = addScaffold(plan, s, [x, 0, 0], [0, 0, 0, 1], `Gerüst ${Object.values(plan.groups ?? {}).filter((g) => g.scaffold).length + 1}`, (id) => lib.parts.get(id), newId); }); viewer.fit(); }
+  catch (e) { say((e as Error).message); }
+}
+/** Einstellungen, wenn die Auswahl genau ein Gerüst enthält */
+function scaffolding(items: Item[]): Child[] {
+  const ids = [...new Set(items.flatMap((i) => (i.group && plan.groups?.[i.group]?.scaffold ? [i.group] : [])))], id = ids[0], now = ids.length === 1 && scaffoldOf(plan, id); if (!now || inGroup === id) return [];
+  return scaffoldPanel(now, { parts: plan.parts, locked: now.items.some((i) => i.locked), set: (s, view) => { edit(() => { const keep = sel.filter((x) => !now.items.some((i) => i.id === x)), made = rebuild(plan, id, s, (p) => lib.parts.get(p), newId); if (made) sel = [...keep, ...made]; else say("Dafür fehlen Teile aus der Library"); }); if (view) viewer.fit(); } });
+}
 function place(part: Part, near: (string | undefined)[]): Item {
   const item: Item = { id: newId(), part: part.id, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, all = activeItems(plan), first = near.map((id) => all.find((i) => i.id === id)).find((i) => i);
   if (units(part)) {   // in das Rack, an dem gerade gearbeitet wird, sonst in das einzige im Plan
@@ -560,7 +573,7 @@ function loadOf(one: Item, list: Load[]): Child[] {
   const l = list.find((x) => x.ids.includes(one.id)); if (!l) return [];
   const f = l.fields?.find((x) => x.ids.includes(one.id));
   if (f) return [h("p", { className: f.state === "fits" ? "note info" : f.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, f.state === "over" ? "Überlast. " : ""), `${fieldText(f)}.${f.why ? ` ${f.state === "over" ? "Das ist " : "Nicht geprüft: "}${f.why}.` : " Gilt für mittige Last, Einleitung an einzelnen Gurten ist nicht geprüft."}`)];
-  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : l.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : l.warn ? "Achtung. " : ""), `${l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : "Trägt"} ${carried(l)}.${l.lean ? ` Kraft im Strang bei ${l.lean}° Neigung.` : ""}${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
+  const why = gaps(l); return [h("p", { className: l.state === "fits" ? "note info" : l.state === "over" ? "note over" : "note", id: "load", title: PROOF }, h("b", {}, l.state === "over" ? "Überlast. " : l.warn ? "Achtung. " : ""), `${l.beam ? `„${nameOf(l.beam)}“ trägt als am stärksten belastetes Teil` : l.truss && l.ids.length > 1 ? "Die Konstruktion trägt" : l.scaffold ? "Das Gerüst trägt" : "Trägt"} ${carried(l)}.${l.lean ? ` Kraft im Strang bei ${l.lean}° Neigung.` : ""}${l.note ? ` Hersteller: ${l.note}.` : ""}${why ? ` Offen: ${why}.` : ""}`)];
 }
 /** Hält den Satz zur Last beim Ziehen am Regler aktuell */
 function reweigh(one: Item) { const old = document.getElementById("load"), now = loadOf(one, loads(activeItems(plan), plan.parts, plan.lift))[0]; if (old && now instanceof Node) old.replaceWith(now); }
@@ -601,10 +614,10 @@ function ropePanel(all: Hung[]): Child[] {
 }
 function loadPanel(list: Load[], g: Ground, act: Item[]): Child[] {
   const floor = g.standing.filter((s) => !s.deck && s.kg >= 1), hot = worst(g), motors = act.some((i) => plan.parts[i.part].strands?.length); if (!list.length && !floor.length && !g.decks.length) return [];
-  const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
+  const group = (state: Load["state"]) => { const m = new Map<string, Load[]>(); for (const l of list) if (l.state === state) { const k = l.scaffold ? "Gerüst" : l.truss ? "Traversenkonstruktion" : nameOf(l.ids[0]); (m.get(k) ?? m.set(k, []).get(k)!).push(l); } return [...m]; };
   const rows = (state: Load["state"]) => h("ul", { className: "loads" }, ...group(state).map(([name, ls]) => { const top = ls.reduce((a, b) => (b.limit ? b.kg / b.limit : b.kg) > (a.limit ? a.kg / a.limit : a.kg) ? b : a); return h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ls.flatMap((l) => l.ids); show(); } }, `${ls.length > 1 ? `${ls.length} × ` : ""}${name}`), h("small", { className: "muted" }, `${ls.length > 1 ? `${ls.some((l) => l.kg !== top.kg) ? "höchstens belastet: " : "je "}` : ""}${carried(top)}${gaps(top) ? `. ${state === "open" ? "Offen" : "Dazu"}: ${gaps(top)}` : ""}`)); }));
   const n = (s: Load["state"]) => list.filter((l) => l.state === s).length, over = n("over"), open = n("open"), fits = n("fits"), pick = (ids: string[], name: string, text: string) => h("li", {}, h("button", { className: "link", title: "Im Plan auswählen", onclick: () => { sel = ids; show(); } }, name), h("small", { className: "muted" }, text));
-  const what = (s: Standing) => (s.ids.some((x) => plan.parts[plan.items.find((i) => i.id === x)!.part].docks.some((d) => d.system.startsWith("truss-"))) ? "Traversenkonstruktion" : nameOf(s.ids[0])), same = new Map<string, Standing[]>(); for (const s of floor) { const k = `${what(s)}|${s.kg}`; (same.get(k) ?? same.set(k, []).get(k)!).push(s); }
+  const what = (s: Standing) => (s.ids.some((x) => plan.parts[plan.items.find((i) => i.id === x)!.part].layer === "geruest") ? "Gerüst" : s.ids.some((x) => plan.parts[plan.items.find((i) => i.id === x)!.part].docks.some((d) => d.system.startsWith("truss-"))) ? "Traversenkonstruktion" : nameOf(s.ids[0])), same = new Map<string, Standing[]>(); for (const s of floor) { const k = `${what(s)}|${s.kg}`; (same.get(k) ?? same.set(k, []).get(k)!).push(s); }
   return [h("h2", {}, "Lasten"), over ? h("div", { className: "note over", id: "overload" }, h("b", {}, over === 1 ? "Ein Teil ist überlastet" : `${over} Teile sind überlastet`), rows("over")) : null,
     hot.length ? h("div", { className: "note over", id: "ground-over" }, h("b", {}, "Am Boden"), h("ul", { className: "loads" }, ...hot.map((x) => pick(x.ids, nameOf(x.ids[0]), x.text)))) : null,
     open ? h("details", { open: loadsOpen, ontoggle: (e: Event) => { loadsOpen = (e.target as HTMLDetailsElement).open; } }, h("summary", {}, `${open} nicht beurteilbar`), rows("open")) : null,
@@ -917,7 +930,7 @@ function roomForm(r: Room): HTMLElement[] {
 function partsList(): HTMLElement[] {
   const text = { laden: "Library wird geladen …", aktuell: `Library-Stand ${lib.commit}${lib.date ? ` vom ${new Date(lib.date).toLocaleDateString("de")}` : ""}`, gemerkt: `Library nicht erreichbar, gemerkter Stand ${lib.commit}`, fehlt: "Library nicht erreichbar. Beispielteile gehen trotzdem." }[lib.state];
   return [...(guarded ? [] : [h("button", { className: "main wide", title: "Taste A", onclick: () => picker.show() }, icon("plus", 16, 2), "Teil hinzufügen"),
-    h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name)))]),
+    h("div", { className: "areas" }, ...(plan.level && plan.kind === "rack" ? RACK_AREAS : AREAS).map(([id, sign, name]) => h("button", { onclick: () => picker.show(id) }, icon(sign), name)), ...(plan.level && plan.kind === "rack" ? [] : [h("button", { id: "scaffold-add", title: "Gerüst nach Maß: Felder, Höhe, Beläge, Ballast. Einzelne Teile stehen unter „Teil hinzufügen“", onclick: () => void newScaffold() }, icon("geruest"), "Gerüst")]))]),
     ...(updates() ?? []), ...(inCloud() ? cloud!.shelf() : []),
     ...(isStage() ? planner.left().filter((c): c is HTMLElement => c instanceof HTMLElement) : []),
     h("div", { className: "tree-head" }, h("h2", {}, "Aufbau"), h("button", { id: "plane-add", title: "Ebene, Achse, Pfad oder Symmetrie anlegen", onclick: (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); planeMenu(r.left, r.bottom); } }, "+ Ebene, Achse, Pfad")),
@@ -993,6 +1006,7 @@ function right() {
     const one = items.length === 1 ? items[0] : null, p = one && plan.parts[one.part], decks = items.every((i) => plan.parts[i.part].origin === "top");
     const fixed = items.some((i) => i.locked), full = exactly(plan, items), together = !!full && groupsOf(items).includes(full);
     out.push(h("h2", {}, one && !together ? p!.name : together ? `${groupName(plan, full!)}, ${items.length} ${one ? "Teil" : "Teile"}` : `${items.length} Teile ausgewählt`));
+    out.push(...scaffolding(items));
     if (!planner.live && !isStage() && items.some((i) => isDeck(plan.parts[i.part]))) out.push(h("div", { className: "row" }, h("button", { className: "main", id: "decks-open", title: "Podeste in 2D setzen, schieben und belegen: von oben, vorn, der Seite und hinten", onclick: () => openDecks(items.map((i) => i.id)) }, "Als Bühne bearbeiten")));
     if (fixed) out.push(h("p", { className: "note" }, items.every((i) => i.locked) ? "Gesperrt: kein Verschieben, Drehen oder Löschen." : `${items.filter((i) => i.locked).length} davon gesperrt, deshalb bleibt die Auswahl stehen.`));
     if (one && faced(p!)) {
@@ -1220,6 +1234,7 @@ async function begin(key: string): Promise<void> {
   if (key === "rack") { if (!housings().length) throw new Error("Die Library ist nicht erreichbar, deshalb fehlen die Gehäuse. Bitte später noch einmal versuchen."); shelfOn.rack(true); }
   else if (key === "buehne") { openSolo({ ...emptyPlan("Neue Bühne"), level: "baugruppe", kind: "buehne" }, true); }
   else if (key === "traversen") group("traversen", "Neues Traversenkonstrukt", "rigging/traversen");
+  else if (key === "geruest") { openSolo({ ...emptyPlan("Neues Gerüst"), level: "baugruppe", kind: "geruest" }, true); await newScaffold(); }
   else if (key === "line-array") await openSample("line-array-6");
   else if (key === "led-wand") await openSample("led-wand-6x3");
 }
@@ -1231,8 +1246,8 @@ function chooseNew() {
     try { await begin(key); } catch (e) { if (key === "rack") { note.textContent = (e as Error).message; note.hidden = false; } else say((e as Error).message); }
   } }, h("b", {}, title), h("small", {}, text)));
   frame("Was möchtest du planen?", h("h2", {}, "Alles zusammen"), h("ul", { className: "new-list" }, pick("design", "Großes Design", "Bühne, Traversen, Licht, Ton und Racks in einem Plan"), pick("venue", "Venue", "Räume nach Maß, in jedem lässt sich einzeln planen")),
-    h("h2", {}, "Nur ein Teil"), h("p", { className: "muted" }, "Racks, Bühnen, Traversenkonstrukte und Rackblenden kannst du später in ein großes Design einsetzen."),
-    h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen"), pick("led-wand", "LED-Wand", "Aus Modulen bauen, Bildausschnitt wählen")), note);
+    h("h2", {}, "Nur ein Teil"), h("p", { className: "muted" }, "Racks, Bühnen, Traversenkonstrukte, Gerüste und Rackblenden kannst du später in ein großes Design einsetzen."),
+    h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("geruest", "Gerüst", "Turm, Regieplatz oder Delay-Tower nach Maß"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen"), pick("led-wand", "LED-Wand", "Aus Modulen bauen, Bildausschnitt wählen")), note);
 }
 async function openSample(key: string) {
   if (TEMPLATES.some(([k]) => k === key)) { const p = await fresh(key); area = "design"; home.close(); await template(key, p); return; }

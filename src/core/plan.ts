@@ -57,9 +57,9 @@ export interface Hitch { id: string; name: string; loadKg?: number; clamps: Clam
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
 export interface Rail { id: string; system: string; from: Vec3; to: Vec3 }
 
-export type Layer = "buehne" | "traversen" | "dach" | "licht" | "effekte" | "ton" | "video" | "racks" | "sonstiges";
+export type Layer = "buehne" | "geruest" | "traversen" | "dach" | "licht" | "effekte" | "ton" | "video" | "racks" | "sonstiges";
 export const LAYERS: Record<Layer, string> = {
-  buehne: "Bühne", traversen: "Traversen", dach: "Dach", licht: "Licht", effekte: "Effekte", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
+  buehne: "Bühne", geruest: "Gerüst", traversen: "Traversen", dach: "Dach", licht: "Licht", effekte: "Effekte", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
 };
 
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
@@ -161,8 +161,8 @@ export interface Part {
 
 /** Komponente und Baugruppe liegen im selben Format wie ein Design. Ohne Angabe ist es ein Design */
 export type Level = "komponente" | "baugruppe";
-export type Kind = "rack" | "traversen" | "buehne" | "sonstiges";
-export const KINDS: Record<Kind, string> = { rack: "Rack", traversen: "Traversensystem", buehne: "Bühne und Podeste", sonstiges: "Sonstiges" };
+export type Kind = "rack" | "traversen" | "geruest" | "buehne" | "sonstiges";
+export const KINDS: Record<Kind, string> = { rack: "Rack", traversen: "Traversensystem", geruest: "Gerüst", buehne: "Bühne und Podeste", sonstiges: "Sonstiges" };
 /** Stand einer Baugruppe, wie sie im Design gesetzt wurde. Bleibt, bis die Person eine Änderung übernimmt */
 export interface Assembly { name: string; kind: Kind; updated: string; items: Item[] }
 

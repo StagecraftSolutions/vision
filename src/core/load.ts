@@ -11,7 +11,7 @@ type Parts = Record<string, Part>;
 export type State = "over" | "open" | "fits";
 export interface Load {
   /** Das tragende Teil, bei einer Traversenkonstruktion alle ihre Teile */
-  ids: string[]; truss: boolean;
+  ids: string[]; truss: boolean; /** Gerüst: geprüft sind nur einzelne Riegel und Träger, nie der ganze Aufbau. `beam` ist das am stärksten belastete Teil, für das die Werte gelten */ scaffold?: true; beam?: string;
   /** Last ohne das Teil selbst. Fehlen Gewichte, ist es ein Mindestwert */
   kg: number; missing: number;
   limit?: number; note?: string;
@@ -35,7 +35,9 @@ export interface Load {
 export interface Stand { ids: string[]; kg: number; missing: number; guess: boolean; at: Vector3; low: number; bears: boolean }
 /** Grenzen für den Zuschlag beim Fahren der Motoren (`Plan.lift`) */
 export const LIFT: [number, number] = [1, 3];
-const STRUCTURE = /^(truss-|frame-|oeffnung-)/;
+const STRUCTURE = /^(truss-|frame-|oeffnung-|allround-)/;
+/** Gerüstteil: Keilköpfe, Stiele, Spindeln oder Krallen des Gerüstsystems */
+export const isScaffold = (p: Part) => p.layer === "geruest" || p.docks.some((d) => d.system.startsWith("allround-"));
 const rank = { over: 0, open: 1, fits: 2 }, tidy = (kg: number) => Math.round(kg * 10) / 10;
 /** Vergleicht mit der Angabe für einen Anschluss. `center`: Schwerpunkt der Last, `at`: der Anschluss */
 function judge(x: Rated, part: Part, item: Item, l: Load, center: Vector3, at: Vector3): Load {
@@ -119,11 +121,24 @@ export function weigh(items: Item[], parts: Parts, lift = 1, all = mates(items, 
   /** Schräger Strang: Die Kraft darin wächst mit dem Winkel zur Senkrechten */
   const lean = (id: string): number => { const under = (children.get(id) ?? []).filter((c) => strand.has(`${id}>${c}`)).flatMap((c) => holders.get(c)!.get(id)!); if (!under.length || bodies.get(id)!.length > 1) return 0; const s = slope(id, mean(under)), w = s ? Math.round((Math.atan2(Math.hypot(s.x, s.z), s.y) * 180) / Math.PI) : 0; return w >= 3 ? w : 0; };
   const strain = (id: string, kg: number) => tidy(kg / Math.cos((lean(id) * Math.PI) / 180));
+  /** Gerüst: Was an einem Riegel oder Träger hängt, gegen dessen Einzellast in Feldmitte. Das ist für ein einzelnes Teil der ungünstigste Platz. Alles Weitere bleibt offen */
+  const frame = (ids: string[], l: Load, kids: (Mass & { id: string })[]): Load => {
+    const mine = new Set(ids), on = new Map<string, number>(), hang = new Map<string, Set<string>>(), body = new Map(kids.map((k) => [k.id, k]));
+    for (const m of all) for (const [a, b] of [[m.a, m.b], [m.b, m.a]]) if (mine.has(a.item) && !mine.has(b.item) && body.has(root(b.item))) (hang.get(root(b.item)) ?? hang.set(root(b.item), new Set()).get(root(b.item))!).add(a.item);
+    for (const [k, by] of hang) for (const x of by) on.set(x, (on.get(x) ?? 0) + body.get(k)!.kg / by.size);
+    // Beläge und Ballast gehören zum Gerüst, drücken aber auf ihre beiden Auflager
+    const rests = all.filter((m) => m.system === "allround-auflage" && mine.has(m.a.item) && mine.has(m.b.item)), press = (x: string): number => (part(x).weightKg ?? 0) + rests.filter((m) => m.b.item === x).reduce((s, m) => s + press(m.a.item) / 2, 0);
+    for (const m of rests) if (part(m.b.item).loadKg) on.set(m.b.item, (on.get(m.b.item) ?? 0) + press(m.a.item) / 2);
+    const beams = [...on].map(([x, kg]) => ({ x, kg: tidy(kg), limit: part(x).loadKg })).sort((a, b) => b.kg / (b.limit ?? 1e9) - a.kg / (a.limit ?? 1e9) || b.kg - a.kg), worst = beams[0], over = !!worst?.limit && worst.kg > worst.limit;
+    const rest = "Stiele, Diagonalen, Spindeln, Ballast und Wind prüft Vision nicht"; if (!worst?.limit) return { ...l, scaffold: true, open: [rest], state: "open" };
+    return { ...l, scaffold: true, beam: worst.x, kg: worst.kg, limit: worst.limit, note: part(worst.x).loadNote, open: [rest], state: over ? "over" : "open" };
+  };
   const out: Load[] = [];
   for (const [id, ids] of bodies) {
-    if (!children.has(id)) continue;
-    const m = borne(id), i = byId.get(ids[0])!, p = parts[i.part], truss = ids.some((x) => part(x).docks.some((d) => d.system.startsWith("truss-"))) || (ids.length === 1 && p.rails.length > 0 && !p.clamps); if (ids.length > 1 && !truss) continue;
-    const kg = tidy(m.kg), base = { ids, truss, on: above(children.get(id)!), warn: false, kg: truss ? kg : strain(id, kg), missing: m.missing, guess: m.guess, tips: m.tips, ...(lean(id) && !truss ? { lean: lean(id) } : {}) }, vague = !!m.missing || m.guess || m.tips;
+    if (!children.has(id) && !ids.some((x) => part(x).clamps?.[0].system === "allround-auflage")) continue;
+    const m = borne(id), i = byId.get(ids[0])!, p = parts[i.part], scaffold = ids.some((x) => isScaffold(part(x))), truss = !scaffold && (ids.some((x) => part(x).docks.some((d) => d.system.startsWith("truss-"))) || (ids.length === 1 && p.rails.length > 0 && !p.clamps)); if (ids.length > 1 && !truss && !scaffold) continue;
+    const kg = tidy(m.kg), base = { ids, truss, on: above(children.get(id) ?? []), warn: false, kg: truss ? kg : strain(id, kg), missing: m.missing, guess: m.guess, tips: m.tips, ...(lean(id) && !truss ? { lean: lean(id) } : {}) }, vague = !!m.missing || m.guess || m.tips;
+    if (scaffold) { out.push(frame(ids, { ...base, kg, open: [], state: "open" }, (children.get(id) ?? []).map((c) => ({ id: c, ...share(c, id) })))); continue; }
     if (truss) {
       const found = fields(ids, byId, parts, all, [...(holders.get(id)?.values() ?? [])].map(mean), children.get(id)!.map((c) => { const s = share(c, id); return { at: mean(holders.get(c)!.get(id)!), kg: s.kg, sure: !s.missing && !s.guess }; }));
       const over = found.some((f) => f.state === "over"), fits = found.length > 0 && !vague && found.every((f) => f.state === "fits");

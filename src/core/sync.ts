@@ -84,7 +84,7 @@ export function shelve(plan: Plan, ids: Set<string>, x: Index): number {
 }
 
 /** Name der Materialgruppe je Ebene. Ohne Eintrag gilt die Standardgruppe des Artikels */
-const GROUP: Partial<Record<Layer, string>> = { buehne: "Bühne", dach: "Bühne", traversen: "Traversen", licht: "Licht", ton: "Ton", video: "Video" };
+const GROUP: Partial<Record<Layer, string>> = { buehne: "Bühne", geruest: "Gerüst", dach: "Bühne", traversen: "Traversen", licht: "Licht", ton: "Ton", video: "Video" };
 export interface Step { article: string; name: string; from: number; to: number; /** lässt sich nicht senken, weil es in einem Set steckt */ stuck: number }
 /** Was sich in der Liste ändern muss, damit sie zum Plan passt */
 export function steps(plan: Plan, m: Material, x: Index): { rows: Step[]; changes: Change[] } {
@@ -118,7 +118,7 @@ export function strangers(plan: Plan, x: Index): { name: string; count: number }
 }
 export const unpriced = (m: Material): Line[] => m.lines.filter((l) => l.pricedQty !== null && l.pricedQty !== l.qty);
 
-const LAYER: [RegExp, Layer][] = [[/bühne|podest/i, "buehne"], [/travers|rigging/i, "traversen"], [/dach/i, "dach"], [/licht|beleucht/i, "licht"], [/\bton\b|audio|tontechnik/i, "ton"], [/video|led/i, "video"], [/rack/i, "racks"]];
+const LAYER: [RegExp, Layer][] = [[/gerüst/i, "geruest"], [/bühne|podest/i, "buehne"], [/travers|rigging/i, "traversen"], [/dach/i, "dach"], [/licht|beleucht/i, "licht"], [/\bton\b|audio|tontechnik/i, "ton"], [/video|led/i, "video"], [/rack/i, "racks"]];
 /** Welche Maße fehlen, damit sich der Artikel als Kasten setzen lässt */
 export const gaps = (a: Article): string[] => ([["Länge", a.lengthCm], ["Breite", a.widthCm], ["Höhe", a.heightCm]] as const).filter(([, v]) => !v || v <= 0).map(([n]) => n);
 /** Artikel ohne Gerät in der Library: ein Kasten nach den Maßen in StageCraft */

@@ -21,6 +21,7 @@ const ICON: Record<string, string> = {
   strom: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
   rigging: '<path d="M12 3v6M8 21l4-12 4 12M6 21h12"/>',
   buehne: '<path d="M3 8h18v3H3zM6 11v9M18 11v9M6 18l12-6"/>',
+  geruest: '<path d="M5 3v18M19 3v18M5 7h14M5 14h14M5 21 19 14M3 21h4M17 21h4"/>',
   kabel: '<path d="M6 3v5a3 3 0 0 0 6 0V5M9 3v2M18 21v-5a3 3 0 0 0-6 0v3M15 21v-2M12 8v8"/>',
   ordner: '<path d="M3 6.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V8.5A1.5 1.5 0 0 0 19.5 7H12L9.8 5H4.5A1.5 1.5 0 0 0 3 6.5Z"/>',
   suche: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',

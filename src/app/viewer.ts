@@ -260,6 +260,12 @@ export class Viewer {
   private reach(): Box3 {
     const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible && !this.pale?.has(id)) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
   }
+  /** Die Bühne mit dem, was unmittelbar zu ihr gehört. Delay-Tower, Regieplatz oder Umgebung weiter draußen schieben den Platz im Publikum nicht weg */
+  private nearby(all: Box3): Box3 {
+    const list = [...this.objs].filter(([, o]) => o.visible).map(([id, o]) => { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; return { p, box: new Box3().setFromPoints(corners(p)).applyMatrix4(o.matrixWorld) }; });
+    const near = new Box3(), b = new Box3(); for (const x of list) if (x.p.layer === "buehne" || x.p.layer === "licht" || x.p.layer === "video") near.union(x.box); if (near.isEmpty()) return all;
+    near.expandByVector(new Vector3(5000, 5000, 4000)); for (const x of list) if (near.containsPoint(x.box.getCenter(new Vector3()))) b.union(x.box); b.min.y = Math.min(b.min.y, 0); return b;
+  }
   /** Zeigt Aufbau und Raum passend im Bild. `near`: ein hohes Rack beginnt oben und füllt die Breite, der Rest folgt beim Rollen */
   fit(near = false) {
     const b = this.reach();
@@ -267,7 +273,7 @@ export class Viewer {
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), asp = this.persp.aspect;
-    if (this.view === "live") return this.seat(b);
+    if (this.view === "live") return this.seat(this.nearby(b));
     if (this.view === "3d") {
       const back = this.plan.level === "baugruppe" && this.plan.kind === "rack" ? 1.4 : 1, d = (back * Math.max(s.y, Math.max(s.x, s.z) / asp, this.small(200, 1500))) / 2 / Math.tan((this.persp.fov * Math.PI) / 360);
       this.persp.position.copy(c).add(new Vector3(0.45, 0.42, 0.95).normalize().multiplyScalar(d * 1.1 + s.z / 2)); this.c3.target.copy(c); this.c3.update();

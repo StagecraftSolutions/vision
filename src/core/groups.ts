@@ -1,8 +1,9 @@
 // Gruppen, auch ineinander, und Spiegelebenen. Ein Teil nennt nur seine innerste Gruppe, `Plan.groups` kennt Namen und die Gruppe darüber.
 // Beschreibung: docs/bedienung.md
+import type { Scaffold } from "./scaffold.ts";
 import { newId, type Item, type Plan, type Vec3 } from "./plan.ts";
 
-export interface Group { name?: string; /** liegt in dieser Gruppe */ in?: string }
+export interface Group { name?: string; /** liegt in dieser Gruppe */ in?: string; /** Die Gruppe ist ein Gerüst aus diesen Angaben (docs/geruest.md) */ scaffold?: Scaffold }
 /** Unbegrenzte Fläche durch `at` mit der Richtung `by`. Mehrere Gruppen können daran gespiegelt sein */
 export interface MirrorPlane { name: string; at: Vec3; by: Vec3; hidden?: true; /** Achse statt Ebene: `by` ist ihre Richtung, Kreise liegen darum */ axis?: true }
 export type Groups = Record<string, Group>;
@@ -49,12 +50,12 @@ export function tidy(plan: Plan): void {
 export function regroup(plan: Plan, items: Item[], fresh: (id: string) => string, name = (n: string) => n, stays = (id: string) => { const on = new Set(items.map((i) => i.id)); return !membersOf(plan, id).every((i) => on.has(i.id)); }): (id: string | undefined) => string | undefined {
   const to = new Map<string, string>(), own = new Set(items.flatMap((i) => chain(plan.groups, i.group)));
   for (const id of own) to.set(id, stays(id) ? id : fresh(id));
-  for (const id of own) { const now = to.get(id)!; if (now === id) continue; const g = plan.groups?.[id], up = g?.in && to.get(g.in), have = plan.groups?.[now]; if (g || have) { const title = have?.name ?? (g?.name && name(g.name)); (plan.groups ??= {})[now] = { ...(title ? { name: title } : {}), ...(up ? { in: up } : {}) }; } }
+  for (const id of own) { const now = to.get(id)!; if (now === id) continue; const g = plan.groups?.[id], up = g?.in && to.get(g.in), have = plan.groups?.[now]; if (g || have) { const title = have?.name ?? (g?.name && name(g.name)); (plan.groups ??= {})[now] = { ...(g?.scaffold ? { scaffold: structuredClone(g.scaffold) } : {}), ...(title ? { name: title } : {}), ...(up ? { in: up } : {}) }; } }
   return (id) => id && (to.get(id) ?? id);
 }
 
 // ---------- Ebenen und Achsen ----------
-export const validGroups = (g: unknown) => !!g && typeof g === "object" && Object.values(g as Groups).every((x) => !!x && typeof x === "object" && [x.name, x.in].every((s) => s === undefined || typeof s === "string"));
+export const validGroups = (g: unknown) => !!g && typeof g === "object" && Object.values(g as Groups).every((x) => !!x && typeof x === "object" && [x.name, x.in].every((s) => s === undefined || typeof s === "string") && (x.scaffold === undefined || typeof x.scaffold === "object"));
 const vec = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
 export const validPlanes = (p: unknown) => !!p && typeof p === "object" && Object.values(p as Record<string, MirrorPlane>).every((x) => typeof x?.name === "string" && vec(x.at) && vec(x.by) && x.by.some((k) => k) && (x.axis === undefined || x.axis === true));
 export function addPlane(plan: Plan, at: Vec3, by: Vec3): string {

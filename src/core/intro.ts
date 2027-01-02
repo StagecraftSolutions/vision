@@ -7,7 +7,7 @@ export const PATIENCE = 6;
 export interface Pace { flight: number; spread: number; limit: number; fog: number; clear: number; drift: number }
 /** Beim Laden der Seite und, deutlich kürzer, bei jedem weiteren Plan */
 export const START: Pace = { flight: 0.65, spread: 0.6, limit: 2, fog: 1, clear: 2.2, drift: 0.6 }, AGAIN: Pace = { flight: 0.4, spread: 0.22, limit: 1, fog: 0.6, clear: 2.4, drift: 0.9 };
-const ORDER: Layer[] = ["buehne", "traversen", "dach", "ton", "licht", "video", "racks", "sonstiges"];
+const ORDER: Layer[] = ["buehne", "geruest", "traversen", "dach", "ton", "licht", "video", "racks", "sonstiges"];
 
 export interface Arrival { id: string; layer: Layer; at: Vec3 }
 /** `shift` in mm und `turn` in Radiant gegenüber dem Platz, `scale` 0 bis 1 */

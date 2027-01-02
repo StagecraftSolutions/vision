@@ -9,7 +9,7 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt
   auch `src/core/bounds.ts`: Ausdehnung der Modelle, für die der Artikel keine vollständigen Maße hat.
 - Lautsprecher, Flugrahmen und Schwenkbügel kommen aus der Library (`dbtechnologies_*`) und rasten an ihren Verbindungspunkten ein.
-- Vision öffnet beim ersten Start die Festivalbühne als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
+- Vision öffnet beim ersten Start die Bühne L als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
   wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
 - Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
   Die Elemente hängen an ihren Punkten mit 1, 2, 3 und dann 4° Winkel, das Loch am Flugrahmen ist so gewählt, dass er fast waagerecht hängt.

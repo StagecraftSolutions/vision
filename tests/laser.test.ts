@@ -24,8 +24,8 @@ test("Laser: Neigung hebt Strahl und Austritt, Farben, Grenzen des Geräts", () 
   for (const tint of Object.keys(TINTS) as LaserTint[]) for (const u of [0, 0.4, 1]) assert.ok(tone({ ...FIRST, tint }, [0, 1, 0.2], u, 3).every((v) => v >= 0 && v <= 1));
   assert.ok(validLaser({ show: "welle", dim: 4 })); for (const bad of [{ show: "rund" }, { dim: NaN }, { foo: 1 }, { tint: "toString" }]) assert.ok(!validLaser(bad as never));
 });
-test("Festivalbühne: ist das Startbeispiel, ihre Laser steigen ins Publikum, Unlesbares wird abgelehnt", () => {
-  assert.equal(START, "festival");
+test("Vision startet mit der Bühne L und ihrem VIO-Line-Array. Festivalbühne: Laser steigen ins Publikum, Unlesbares wird abgelehnt", () => {
+  assert.equal(START, "buehne_l"); const l = readPlan(readFileSync(new URL("../public/vorlagen/buehne_l.json", import.meta.url), "utf8")); assert.equal(activeItems(l).filter((i) => i.part === "dbtechnologies_vio_l208").length, 12);
   const p = load(), list = activeItems(p).filter((i) => p.parts[i.part].laser); assert.equal(list.length, 4); assert.ok(list.every((i) => isLamp(p.parts[i.part])));
   // Am vorderen Bühnenrand (z = 4 m) mindestens 2 m über dem Publikumsboden, zu jeder Zeit des Musters
   for (const i of list) { const s = laser(i, p.parts[i.part]), l = p.parts[i.part].laser!, q = new Quaternion(...i.rot), from = new Vector3(...outlet(l, s.tilt)).applyQuaternion(q).add(new Vector3(...i.pos));

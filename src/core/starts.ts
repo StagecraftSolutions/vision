@@ -20,7 +20,7 @@ export const STARTS: Start[] = [
     { key: "rackblende-signal", title: "Signalblende, 1 HE" }, { key: "rackblende-strom", title: "Stromblende, 2 HE" }] },
   { key: "venue", title: "Venue", text: "Saal, Foyer und Nebenräume nach Maß anlegen und in jedem Raum einzeln planen.", fresh: "Neue Venue", samples: [{ key: "venue-saal", title: "Saal mit Foyer" }] },
   { key: "design", title: "Ganzes Design", text: "Bühne, Traversen, Licht, Ton und Racks zusammen in einem Plan, mit beleuchteter Live-Ansicht. Lampen auch aus eigenen GDTF-Dateien, Austausch mit Lichtpulten über MVR.", fresh: "Neues Design", samples: [
-    { key: "festival", title: "Festivalbühne, 12 × 10 m" }, { key: "buehne_l", title: "Bühne L, 9 × 7 m" }, { key: "beispiel_effekte", title: "Flammen, CO₂ und Nebel" }, { key: "beispiel_gabellift", title: "Traverse auf Gabelliften" }] },
+    { key: "buehne_l", title: "Bühne L, 9 × 7 m" }, { key: "festival", title: "Festivalbühne, 12 × 10 m" }, { key: "beispiel_effekte", title: "Flammen, CO₂ und Nebel" }, { key: "beispiel_gabellift", title: "Traverse auf Gabelliften" }] },
 ];
 /** Name in public/vorlagen/racks.json */
 export const RACKS: Record<string, string> = { "rack-side": "Side-Rack mit Stagebox", "rack-endstufen": "Endstufen-Rack", "rack-funk": "Funk-Rack", "rack-lichtnetz": "Lichtnetz-Rack" };

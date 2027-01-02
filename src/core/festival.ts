@@ -68,16 +68,19 @@ export function festival({ put, turn }: Pick<Kit, "put" | "turn">, deck: number,
   for (const x of [-1500, -500, 500, 1500]) strip(x, g.y, g.z, [1000, 1000, 500], 1, main);
   // Flammen mit Abstand vor den Bässen und der vorderen Dachtraverse, CO2 auf der Vorderkante, Nebel von hinten
   for (const s of both) {
-    for (const x of [1000, 2900, 4800]) put("flamme", [s * x, 0, D + 2800]);
+    for (const x of [2000, 4800]) put("flamme", [s * x, 0, D + 2800]);
     for (const x of [1400, 4300]) put("co2", [s * x, deck, D - 300]);
-    put("nebel", [s * 4200, deck, -D + 600], { rot: turn([0, 1, 0], -s * 0.6) });
+    put("nebel", [s * 3500, deck, -D + 600], { rot: turn([0, 1, 0], -s * 0.6) });
+    // Laser hinten auf der Bühne, alle Strahlen steigen über das Publikum: außen grüne Fächer, neben der Wand blaue Wellen
+    put("laser", [s * 4600, deck, -D + 500], { rot: turn([0, 1, 0], -s * 0.22), laser: { show: "faecher", wide: 46, high: 8, rays: 10, tilt: 17 } });
+    put("laser", [s * 1600, deck, -D + 500], { rot: turn([0, 1, 0], s * 0.1), color: "#1f7bff", laser: { show: "welle", wide: 40, high: 8, tilt: 15, dim: 55 } });
   }
 }
 export const CHOICE = { id: "led", name: "LED-Wand", options: ["6 × 3 m, dazu zwei Bahnen 1 × 3,5 m", "4 × 2,5 m", "Keine"], active: 0 };
 export const NOTES = [
   "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Dach, Ballast, Wind, Lasten und das Tor der LED-Wand sind hier nicht geprüft.",
   "Die LED-Wand hängt an einem eigenen Tor mit 6,5 m lichter Weite. Über die 12 m der hinteren Dachtraverse wäre sie nach der Tabelle des Traversenherstellers zu schwer. Das Tor muss gegen Kippen gesichert werden, das ist nicht gezeichnet.",
-  "Angenommen: Bühnenhöhe 1 m, Größe und Aufbau des Dachs, Dachträger, Zahl und Lage der Lampen, Aufhängung der Flybars mit Half Couplern, Flammenwerfer, CO₂-Jets und Nebelkanonen samt Maßen. Offen ist, wie viele LED-Module untereinander hängen dürfen.",
-  "Flammen, CO₂ und Nebel sind nur für das Bild da. Sicherheitsabstände, Brandschutz, Gaskonzentration und Genehmigungen prüft Vision nicht.",
+  "Angenommen: Bühnenhöhe 1 m, Größe und Aufbau des Dachs, Dachträger, Zahl und Lage der Lampen, Aufhängung der Flybars mit Half Couplern, Flammenwerfer, CO₂-Jets, Nebelkanonen und Laser samt Maßen. Offen ist, wie viele LED-Module untereinander hängen dürfen.",
+  "Flammen, CO₂, Nebel und Laser sind nur für das Bild da. Sicherheitsabstände, Brandschutz, Gaskonzentration, Lasersicherheit und Genehmigungen prüft Vision nicht.",
   "Füße nach der Nivtec-Regel 4-2-2-1. Ab 80 cm Bühnenhöhe gehören Diagonalen unter die Podeste. Sie sind nicht gezeichnet.",
 ];

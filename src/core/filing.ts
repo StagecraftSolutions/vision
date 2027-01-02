@@ -4,9 +4,9 @@ import { canon, changedParts, type Part, type Plan } from "./plan.ts";
 
 /** Die frühere Bühne M steht nicht mehr zur Wahl, aus ihrer Datei entstehen Beispiele der Startseite (starts.ts). */
 /** Mitgelieferte Beispiele: Datei in public/vorlagen und Aufschrift. `einfach` entsteht im Code */
-export const TEMPLATES: [string, string][] = [["buehne_l", "Bühne L, 9 × 7 m"], ["festival", "Festivalbühne, 12 × 10 m"], ["beispiel_distanzstange", "Boxen auf Distanzstangen"], ["beispiel_gabellift", "Traverse auf Gabelliften"], ["beispiel_effekte", "Flammen, CO₂ und Nebel"], ["einfach", "Einfaches Beispiel"]];
+export const TEMPLATES: [string, string][] = [["festival", "Festivalbühne, 12 × 10 m"], ["buehne_l", "Bühne L, 9 × 7 m"], ["beispiel_distanzstange", "Boxen auf Distanzstangen"], ["beispiel_gabellift", "Traverse auf Gabelliften"], ["beispiel_effekte", "Flammen, CO₂ und Nebel"], ["einfach", "Einfaches Beispiel"]];
 /** Beispiel, mit dem Vision ohne eigenen Plan beginnt */
-export const START = "buehne_l";
+export const START = "festival";
 
 /** Was die Ablage über einen Plan weiß, neben dem Plan selbst */
 export interface Filed {

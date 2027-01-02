@@ -9,7 +9,7 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - Neu erzeugen: `node scripts/vorlagen.mjs <Library-Ordner>`. In der Library muss `public/api/v1` gebaut sein. Das Skript schreibt
   auch `src/core/bounds.ts`: Ausdehnung der Modelle, für die der Artikel keine vollständigen Maße hat.
 - Lautsprecher, Flugrahmen und Schwenkbügel kommen aus der Library (`dbtechnologies_*`) und rasten an ihren Verbindungspunkten ein.
-- Vision öffnet beim ersten Start die Bühne L als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
+- Vision öffnet beim ersten Start die Festivalbühne als eigenen Plan. Eigene Pläne öffnen sich wie zuletzt, das frühere Startbeispiel
   wird nur abgelöst, wenn es unverändert ist, und bleibt in der Liste.
 - Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m, durch den Ausleger über beide Obergurte, mit Schäkel am DRK-208.
   Die Elemente hängen an ihren Punkten mit 1, 2, 3 und dann 4° Winkel, das Loch am Flugrahmen ist so gewählt, dass er fast waagerecht hängt.
@@ -26,7 +26,8 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - Alle Lampen mit Gerätedaten in der Library: ZENIT W600 SMD und W300, AURO SPOT Z300, AZOR S2, MAC Aura, PIX Strobe, Blinder UNO PRO, ARRI 650 Plus.
 - [LED-Wand](led-wand.md) 6 × 3 m an einem eigenen Tor, dazu zwei Bahnen 1 × 3,5 m an der hinteren Dachtraverse, umschaltbar auf 4 × 2,5 m oder keine (`choices`, `led`). Das Tor ist nötig, weil
   die Wand für die 12 m der Dachtraverse nach der Herstellertabelle zu schwer wäre.
-- Sechs Flammenwerfer vor der Bühne, vier CO₂-Jets, zwei Nebelkanonen, siehe [effekte.md](effekte.md).
+- Vier Flammenwerfer vor der Bühne, vier CO₂-Jets, zwei Nebelkanonen, siehe [effekte.md](effekte.md).
+- Vier [Laser](laser.md) hinten auf der Bühne: außen grüne Fächer, innen blaue Wellen. Ein Test prüft nur, dass die Strahlen nach oben steigen.
 
 ## Podeste und Geländer
 
@@ -58,5 +59,6 @@ ob und ab welcher Höhe ein Geländer nötig ist, entscheidet Vision nicht.
 | `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |
 | `item.shot`, `part.effect` | Effektgeräte, siehe [effekte.md](effekte.md) |
 | `item.play`, `part.screen` | LED-Wand, siehe [led-wand.md](led-wand.md) |
+| `item.laser`, `part.laser` | Laser, siehe [laser.md](laser.md) |
 | `notes` | Hinweise und Annahmen, immer sichtbar |
 | `part.box` | Ausdehnung um den Ursprung, wenn sie nicht aus `size` folgt |

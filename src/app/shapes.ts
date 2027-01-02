@@ -1,11 +1,12 @@
 // Formen für Teile ohne Modelldatei: Kasten nach Maß und die Beispielteile.
-import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Form } from "./forms.ts";
 import type { Face } from "../core/panel.ts";
 import { isSys } from "../core/sysboxx.ts";
 import { holes, made, sysboxx } from "./made.ts";
 import { shot } from "../core/effects.ts";
+import { direction, GREEN, laser, rays, SHEETS, tone } from "../core/laser.ts";
 import { extent, type Item, type Joint, type Part, type Shape, type Vec3 } from "../core/plan.ts";
 import { HOOK } from "../core/gear.ts";
 import { colour, cut, DOOR, optics, outline, panTilt, settings, SIDES, type Cut, headsOf, type Light } from "../core/light.ts";
@@ -109,6 +110,21 @@ function jet(p: Part, kind: Shape): Group {
   if (p.clamp) { body.rotation.x = Math.PI; body.position.y = -HOOK; g.add(new Mesh(mergeGeometries([box(60, HOOK + 20, 50, [0, -HOOK / 2 + 10, 0])]), BLACK)); }
   const beam = new Mesh(BEAM_SHAPE, BEAM); beam.name = "beam"; beam.raycast = () => {}; g.add(body, beam); return g;
 }
+/** Laser: Gehäuse im Bügel, kippt um `pivot`. Im Plan stehen kurze Linien für das Muster */
+function laserBox(p: Part): Group {
+  const g = new Group(), [w, h, d] = p.size, [x, y, z] = p.laser!.pivot, hangs = !!p.clamp, far = hangs ? -HOOK : 0, box = (a: number, b: number, c: number, at: Vec3) => new BoxGeometry(a, b, c).translate(...at);
+  g.add(new Mesh(mergeGeometries([...[-1, 1].map((s) => box(8, Math.abs(y - far) + 20, 40, [s * (w / 2 - 4), (y + far) / 2, z])), box(w, 8, 60, [0, far + (hangs ? -4 : 4), z]), ...(hangs ? [box(60, HOOK + 20, 50, [0, -HOOK / 2 + 10, 0])] : [])]), BLACK));
+  const tilt = new Group(); tilt.name = "tilt"; tilt.position.set(x, y, z); tilt.add(new Mesh(mergeGeometries([box(w - 30, h - 80, d, [0, 0, 0]), box(w - 60, 8, d - 60, [0, h / 2 - 36, 0])]), CASE), new Mesh(mergeGeometries([box(90, 60, 4, [0, 0, d / 2 + 1]), ...[-1, 1].map((s) => new CylinderGeometry(14, 14, 24, 16).rotateZ(Math.PI / 2).translate(s * (w / 2 - 6), 0, 0))]), ALU));
+  const beam = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false })); beam.name = "beam"; beam.raycast = () => {}; tilt.add(beam); g.add(tilt); return g;
+}
+/** Stellt Neigung und Linien eines Lasers ein. Ein Blatt zeigt im Plan nur jeden achten Punkt */
+function aimLaser(o: Object3D, p: Part, item: Pick<Item, "color" | "laser">, show: boolean) {
+  const tilt = o.getObjectByName("tilt"), beam = tilt?.getObjectByName("beam") as LineSegments | undefined; if (!tilt || !beam) return; const s = laser(item, p), own = new Color(item.color ?? GREEN);
+  tilt.rotation.x = (-s.tilt * Math.PI) / 180; beam.visible = show && s.dim > 0; const key = JSON.stringify([s, item.color]); if (beam.userData.key === key) return; beam.userData.key = key;
+  const list = rays(s, 0.6).filter((_, i) => !SHEETS.has(s.show) || i % 8 === 0), pos: number[] = [], col: number[] = [];
+  for (const r of list) { const d = direction(r), c = tone(s, own.toArray() as Vec3, r.u, 0.6); pos.push(0, 0, p.laser!.out, ...d.map((x, k) => x * 5000 + (k === 2 ? p.laser!.out : 0))); col.push(...c, ...c.map((x) => x * 0.15)); }
+  beam.geometry.dispose(); beam.geometry = new BufferGeometry(); beam.geometry.setAttribute("position", new Float32BufferAttribute(pos, 3)); beam.geometry.setAttribute("color", new Float32BufferAttribute(col, 3));
+}
 const TINT = { flamme: new Color(1, 0.45, 0.1), co2: new Color(0.7, 0.85, 1), nebel: new Color(0.75, 0.78, 0.82) };
 /** Lautsprecher: Gehäuse und dunkles Gitter an der Vorderseite */
 function speaker(p: Part): Group {
@@ -144,6 +160,7 @@ export function shape(p: Part, face?: Face): Group {
   } else if (m?.shape === "lamp" || m?.shape === "movinghead" || m?.shape === "blinder") g.add(lamp(p, m.shape));
   else if (p.rig) g.add(lamp(p, p.rig.pan.max > 180 ? "movinghead" : "lamp"));   // bis das Modell geladen ist und ohne Netz
   else if (m?.shape === "flame" || m?.shape === "jet" || m?.shape === "fogger") g.add(jet(p, m.shape));
+  else if (m?.shape === "laser") g.add(laserBox(p));
   else if (m?.shape === "speaker" || m?.shape === "sub") g.add(speaker(p));
   else if (m?.shape === "shackle") {   // Bügel oben in der Schlinge, Bolzen unten durch das Loch
     const y = e.min[1] + 12, r = 36, bow: Vec3[] = [[r, y, 0], ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => [r * Math.cos((k / 8) * Math.PI), 7 - r + r * Math.sin((k / 8) * Math.PI), 0] as Vec3), [-r, y, 0]];
@@ -158,7 +175,8 @@ export function shape(p: Part, face?: Face): Group {
 }
 
 /** Dreht eine Lampe auf ihr Ziel oder ihre Kopfstellung und stellt Länge, Breite, Farbe und Helligkeit des Kegels ein */
-export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot" | "shot">, show: boolean) {
+export function aimLamp(o: Object3D, p: Part, item: Pick<Item, "aim" | "color" | "light" | "rot" | "shot" | "laser">, show: boolean) {
+  if (p.laser) return aimLaser(o, p, item, show);
   if (p.effect) {
     const cone = o.getObjectByName("beam") as Mesh | undefined, r = shot(item, p).reach * 1000; if (!cone) return;
     cone.position.set(...p.effect.origin); cone.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...p.effect.axis).normalize()); cone.scale.set(r * 0.13, r, r * 0.13); cone.visible = show; cone.material = light(TINT[p.effect.kind], 0.22); return;

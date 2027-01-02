@@ -360,9 +360,12 @@ export class Viewer {
   /** Effekte auslösen, solange `by` gedrückt ist. Nur in der Live-Ansicht */
   press(ids: string[], by: string) { if (this.view !== "live") return; this.live!.effects.press(ids, by); this.draw(); }
   release(by: string) { this.live?.effects.release(by); if (this.view === "live") this.draw(); }
+  get laserOff() { return !!this.live?.lasers.off; }
+  /** Alle Laser an oder aus, nur für die Live-Ansicht */
+  switchLasers() { if (this.view !== "live") return; this.live!.lasers.off = !this.live!.lasers.off; this.live!.reset(); this.draw(); }
   /** Neue Lichtwerte zeigen, ohne die Oberfläche neu zu bauen (während an einem Regler gezogen wird) */
   relight() {
-    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if ((p.beam || p.effect) && o) this.pose(o, i, p); }
+    for (const i of this.plan.items) { const p = this.plan.parts[i.part], o = this.objs.get(i.id); if ((p.beam || p.effect || p.laser) && o) this.pose(o, i, p); }
     if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)])));
     this.style(); this.draw();
   }
@@ -947,7 +950,7 @@ export class Viewer {
       if (ringFrom) { ringFrom = null; controls(true); if (ringNow) this.on.aim(ringNow, true); return; }
       if (this.view === "live") {
         if (e.type !== "pointerup" || e.button !== 0 || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) >= 4) return;
-        aim(e); const h = pick(), hp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part], lamp = hp && (hp.beam || hp.effect) ? h!.id : null;
+        aim(e); const h = pick(), hp = h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part], lamp = hp && (hp.beam || hp.effect || hp.laser) ? h!.id : null;
         if (lamp) this.on.select(e.shiftKey ? (this.sel.has(lamp) ? [...this.sel].filter((x) => x !== lamp) : [...this.sel, lamp]) : [lamp]);
         return;
       }

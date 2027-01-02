@@ -22,7 +22,7 @@ export const withMode = (p: Patch, m: Mode): Patch => ({ mode: m.name, n: m.n, m
 export interface Fixture { item: Item; part: Part; patch: Patch; state: "ok" | "same" | "bad" | "open"; text: string }
 /** Alles, was über DMX gesteuert sein kann. Reihenfolge: Nummer, dann Modell, dann von hinten nach vorn und von links nach rechts */
 export function fixtures(items: Item[], parts: Record<string, Part>): Fixture[] {
-  const list: Fixture[] = items.filter((i) => parts[i.part].beam || parts[i.part].effect).map((item) => ({ item, part: parts[item.part], patch: item.patch ?? {}, state: "ok", text: "" }));
+  const list: Fixture[] = items.filter((i) => parts[i.part].beam || parts[i.part].effect || parts[i.part].laser).map((item) => ({ item, part: parts[item.part], patch: item.patch ?? {}, state: "ok", text: "" }));
   const row = (i: Item) => Math.round(i.pos[2] / 250);
   list.sort((x, y) => (x.patch.no ?? Infinity) - (y.patch.no ?? Infinity) || x.part.name.localeCompare(y.part.name, "de", { numeric: true }) || row(x.item) - row(y.item) || x.item.pos[0] - y.item.pos[0] || 0);
   const name = (f: Fixture) => (f.patch.no ? `Nr. ${f.patch.no}` : f.part.name), numbers = new Map<number, number>(); for (const f of list) if (f.patch.no) numbers.set(f.patch.no, (numbers.get(f.patch.no) ?? 0) + 1);

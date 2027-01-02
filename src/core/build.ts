@@ -98,7 +98,7 @@ export function outdated(plan: Plan, docs: Plan[]): { doc: Plan; count: number }
   });
 }
 /** Was am einzelnen Exemplar im Design eingestellt sein kann */
-const OWN = ["finish", "aim", "color", "light", "joints", "hitch", "rail", "face", "shot", "patch", "safety"] as const;
+const OWN = ["finish", "aim", "color", "light", "joints", "hitch", "rail", "face", "shot", "play", "laser", "patch", "safety"] as const;
 /** Bringt alle Exemplare auf den Stand der Vorlage. Lage im Design und dort Eingestelltes (Licht, Farbe …) bleiben */
 export function update(plan: Plan, doc: Plan): void {
   const old = plan.assemblies?.[doc.id]; if (!old) return;

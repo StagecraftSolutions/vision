@@ -12,7 +12,7 @@ const led = (p: Plan, n: number) => { p.choices!.find((c) => c.id === "led")!.ac
 test("Festivalbühne: alle eigenen Lampen, Flammen, CO₂, Nebel und Hinweis", () => {
   const p = load(), n = count(p);
   for (const id of ["cameo_zenit_w600_smd", "cameo_zenit_w300", "cameo_auro_spot_z300", "cameo_azor_s2", "martin_mac_aura", "eurolite_led_ip_pix_strobe_mk2", "fos_blinder_uno_pro", "arri_650_plus"]) assert.ok(n[id] >= 4, id);
-  assert.deepEqual([n.form_flamme, n.form_co2, n.form_nebel], [6, 4, 2]); assert.match(p.notes![0], /keinen Standsicherheitsnachweis/);
+  assert.deepEqual([n.form_flamme, n.form_co2, n.form_nebel, n.form_laser], [4, 4, 2, 4]); assert.match(p.notes![0], /keinen Standsicherheitsnachweis/);
 });
 
 test("Festivalbühne: LED-Wand in drei Größen, Module ergeben je eine Fläche", () => {

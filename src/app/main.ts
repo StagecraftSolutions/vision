@@ -65,6 +65,7 @@ import { bringRoom } from "../core/location.ts";
 import { addPoint, furnish, isPoint, ours, ratePoint, UNITS } from "../core/house.ts";
 import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts";
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
+import { laserBar, laserKey, laserList, laserPanel } from "./laserpanel.ts";
 import { screenList, screenPanel } from "./screenpanel.ts";
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
@@ -838,7 +839,7 @@ function drawLeft() {
   if (planner.live && !isStage() && !cabling.on && viewer.view !== "live") { fill([h("button", { className: "main wide", id: "stage-end", onclick: closeDecks }, "Fertig"), ...planner.left()], "left"); return; }
   newParts();   // die Leiste gilt in jeder Ansicht, der Hinweis links nur im Design
   if (cabling.on && viewer.view !== "live") { const at = $("left").scrollTop; fill(cabling.left(), "left"); $("left").scrollTop = at; return; }
-  if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...screenList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
+  if (viewer.view === "live") { $("left").replaceChildren(...[...effectList(ctx), ...laserList(ctx), ...screenList(ctx), ...lampList(ctx)].filter((c): c is Node => c instanceof Node)); return; }
   if (trail.length || plan.level) {
     const up = trail.at(-1)?.plan, back = h("button", { className: "main wide", id: "back", onclick: () => void leave() }, !up && cloud?.set ? "Schließen" : !up && solo ? "Fertig, zur Startseite" : `${up && trail.at(-1)!.of ? "Fertig, zurück" : "Zurück"} ${up ? `zu „${trail.at(-1)!.room ? roomOf(up, trail.at(-1)!.room) : up.name}“` : "zum Design"}`);
     const head = [back, h("h2", {}, peek ? "Rack ansehen" : plan.level === "komponente" ? "Komponente bearbeiten" : plan.kind === "rack" ? "Rack bearbeiten" : !up && cloud?.set ? "Aufbau des Sets" : "Baugruppe bearbeiten"), h("p", { className: "muted" }, peek ? "Zum Ändern unten „Entsperren“ antippen." : trail.at(-1)?.of ? "„Fertig“ übernimmt die Änderung im Design und bringt dich an dieselbe Stelle zurück." : !up && cloud?.set ? "Speichern legt den Aufbau am Set in StageCraft ab. Danach lässt er sich in Projekten als Ganzes setzen." : solo && !up ? `Steht danach unter „${plan.level === "komponente" ? "Komponenten" : "Baugruppen"}“ bereit und lässt sich in jedes Design einsetzen.` : "Gesetzte Exemplare bleiben, wie sie sind, bis du die Änderung im Design übernimmst.")];
@@ -959,7 +960,7 @@ function right() {
   if (inCloud() && !items.length && !plane && viewer.view !== "live") out.push(...cloud!.panel());
   for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
   if (viewer.view === "live") {
-    const l = [...effectPanel(ctx, true), ...screenPanel(ctx), ...lampPanel(ctx)]; out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
+    const l = [...effectPanel(ctx, true), ...laserPanel(ctx), ...screenPanel(ctx), ...lampPanel(ctx)]; out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
     $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node)); return;
   }
   if (cabling.on) { fill([...out, ...cabling.right()]); return; }
@@ -1006,8 +1007,8 @@ function right() {
     out.push(h("div", { className: "row" }, !fixed && h("button", { title: "Taste P: erst einen Punkt am Teil, dann den Zielpunkt anklicken", onclick: pointToPoint }, "Punkt zu Punkt"), together && h("button", { id: "group-enter", title: "Auch per Doppelklick", onclick: () => enterGroup(full!) }, "Gruppe öffnen"), items.length > 1 && !together && h("button", { title: "Taste G", onclick: group }, "Gruppieren"), groupsOf(items).length > 0 && h("button", { title: "Umschalt G", onclick: ungroup }, "Gruppe auflösen"),
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), arranging.can(items) && h("button", { id: "arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: arrangeTool }, "Anordnen"), inCloud() && cloud!.canShelve(items) && h("button", { id: "shelve", title: "Nimmt es aus dem Plan, in der Materialliste bleibt es", onclick: () => { const ids = items.map((i) => i.id); edit(() => { cloud!.shelve(ids); sel = []; }); } }, "Zurücklegen"), !items.every((i) => i.locked) && h("button", { title: inCloud() ? "Entf: senkt auch die Menge in der Materialliste" : "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
-    if (one && !plan.level && (p!.beam || p!.effect)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: () => openPatch("patch") }, "Patch")));
-    out.push(...effectPanel(ctx, false), ...screenPanel(ctx), ...lampPanel(ctx), gdtfButton());
+    if (one && !plan.level && (p!.beam || p!.effect || p!.laser)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: () => openPatch("patch") }, "Patch")));
+    out.push(...effectPanel(ctx, false), ...laserPanel(ctx), ...screenPanel(ctx), ...lampPanel(ctx), gdtfButton());
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
   } else out.push(...(plan.level || area === "raum" ? [] : inRoom && inRoom !== NONE ? [h("h2", {}, roomName(inRoom))] : [h("h2", {}, plan.rooms ? "Venue" : "Raum"), roomFields()]),
@@ -1072,7 +1073,7 @@ function bar() {
   if (planner.on) return fillBar(guarded ? [lockTool(), gap(), ...planner.bar().slice(-2)] : planner.bar());
   if (patchOn) return fillBar([lockTool(), ...sheets.bar(), sheets.page === "patch" && dmxButton()]);
   if (flatNow() && flat.sheet) return fillBar([lockTool(), ...flatBar(flat)]);
-  if (viewer.view === "live") { const fire = fireBar(ctx), line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), dmxButton()]); }
+  if (viewer.view === "live") { const fire = [...fireBar(ctx), ...laserBar(ctx)], line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), dmxButton()]); }
   if (viewer.measuring) return fillBar([
     choice("Art der Messung", WAYS.map(([w, n, t]) => ({ value: w, text: n, title: t, icon: w })), viewer.measuring, (w) => { viewer.measure(w); bar(); }), gap(),
     tool("weg", "Maße löschen", { disabled: !viewer.measured, onclick: () => { viewer.clearTapes(); bar(); } }), fitTool(),
@@ -1297,7 +1298,7 @@ addEventListener("keydown", (e) => {
   if (mod && k === "a" && viewer.view !== "live") { e.preventDefault(); selectAll(); return; }
   if (mod || e.altKey) return;
   if (k === "l") { e.preventDefault(); setView(viewer.view === "live" ? before : "live"); return; }
-  if (viewer.view === "live" && fireKey(ctx, e)) { e.preventDefault(); return; }
+  if (viewer.view === "live" && (fireKey(ctx, e) || laserKey(ctx, e))) { e.preventDefault(); return; }
   if (viewer.view === "live") { if (k === "f") viewer.fit(); else if (k === "escape") { if (sel.length) { sel = []; show(); } else setView(before); } else if (VIEWS[+k - 1]) setView(VIEWS[+k - 1][0]); else return; e.preventDefault(); return; }
   if (planner.on && !(mod || e.altKey) && planner.key(e)) { e.preventDefault(); bar(); return; }
   if (planner.on && (k === "delete" || k === "backspace")) { e.preventDefault(); planner.remove(); bar(); return; }

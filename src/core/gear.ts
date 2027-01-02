@@ -24,4 +24,6 @@ export const GEAR: Part[] = [
   make("co2", "CO₂-Jet, stehend, Modell offen", "effekte", "jet", GUESS, { size: [220, 330, 220], origin: "bottom", weightKg: 5, effect: { kind: "co2", origin: [0, 330, 0], axis: [0, 1, 0] } }),
   make("co2_hang", "CO₂-Jet, hängend, Modell offen", "effekte", "jet", GUESS, { ...hung(220, 330, 220), weightKg: 5.5, effect: { kind: "co2", origin: [0, -HOOK - 330, 0], axis: [0, -1, 0] } }),
   make("nebel", "Nebelkanone, Modell offen", "effekte", "fogger", GUESS, { size: [340, 300, 620], origin: "bottom", weightKg: 17, effect: { kind: "nebel", origin: [0, 175, 318], axis: [0, 0.17, 0.985] } }),
+  make("laser", "Showlaser, stehend, Modell offen", "effekte", "laser", GUESS, { size: [300, 260, 340], origin: "bottom", weightKg: 15, laser: { pivot: [0, 150, 0], out: 172, angle: 60 } }),
+  make("laser_hang", "Showlaser, hängend, Modell offen", "effekte", "laser", GUESS, { ...hung(300, 260, 340), weightKg: 15, laser: { pivot: [0, -HOOK - 150, 0], out: 172, angle: 60 } }),
 ];

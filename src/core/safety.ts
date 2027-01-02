@@ -27,7 +27,7 @@ export interface Hung {
 const de = (n: number, d = 1) => n.toLocaleString("de", { maximumFractionDigits: d });
 /** Alle Geräte, die an Traversen hängen. Was selbst an einem Gerät hängt, zählt zu diesem */
 export function hanging(items: Item[], parts: Parts, loads: Load[]): Hung[] {
-  const gear = (i: Item) => { const p = parts[i.part]; return p.layer === "licht" || p.layer === "ton" || !!p.beam || !!p.effect; };
+  const gear = (i: Item) => { const p = parts[i.part]; return p.layer === "licht" || p.layer === "ton" || !!p.beam || !!p.effect || !!p.laser; };
   const by = new Map(items.map((i) => [i.id, i])), on = new Map<string, string[]>(); for (const l of loads) if (!l.truss) for (const id of l.ids) on.set(id, l.on);
   const bearer = new Map<string, Set<string>>(); for (const l of loads) if (l.truss) for (const id of l.on) for (const t of l.ids) (bearer.get(id) ?? bearer.set(id, new Set()).get(id)!).add(t);
   const all = [...bearer.keys()].map((id) => by.get(id)!).filter(gear), below = new Set(all.flatMap((i) => on.get(i.id) ?? [])), out: Hung[] = [];

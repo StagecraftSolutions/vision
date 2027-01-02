@@ -3,6 +3,7 @@
 //   2. je Lampe: Licht auf den Flächen mit Schatten, Gobo und Prisma
 //   3. je Lampe: Lichtkegel im Nebel, abgetastet entlang des Blickstrahls, ebenfalls mit Schatten
 //   2b. Bild der LED-Wände (screens.ts), ihr Licht auf die Umgebung steckt in Schritt 1
+//   2c. Laser (lasers.ts) mit eigenen Tiefenkarten
 //   3b. Flammen, CO2 und Nebelstöße (effects.ts), eigenes Bild mit Durchlässigkeit
 //   4. Bilder aufsummieren (glättet Kanten und Rauschen, solange nichts verändert wird), Überstrahlung, Belichtung
 import {
@@ -13,6 +14,7 @@ import { colour, cut, GOBOS, headsOf, LOOK, motifs, optics, lumens, passed, sett
 import type { Item, Part } from "../core/plan.ts";
 import { Effects, FIRES } from "./effects.ts";
 import { GoboSheet } from "./gobos.ts";
+import { Lasers } from "./lasers.ts";
 import { PANELS, Screens } from "./screens.ts";
 import { lit, type Lit } from "./shapes.ts";
 
@@ -218,7 +220,7 @@ export class Live {
   private depthOnly = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
   private quad: Mesh; private qScene = new Scene(); private qCam = new PerspectiveCamera(); private cone: BufferGeometry;
   private u: U; private base: ShaderMaterial; private add: ShaderMaterial; private down: ShaderMaterial; private upM: ShaderMaterial; private final: ShaderMaterial; private over: ShaderMaterial; private blend: ShaderMaterial;
-  readonly effects: Effects; readonly screens: Screens;
+  readonly effects: Effects; readonly screens: Screens; readonly lasers: Lasers;
   private r: WebGLRenderer; private gobos: GoboSheet; private image: (file: string, name: string) => Uint8Array | null; private again = () => {};
 
   static usable(r: WebGLRenderer) { return !!r.getContext().getExtension("EXT_color_buffer_float") && r.capabilities.maxTextureSize >= ATLAS; }
@@ -229,7 +231,7 @@ export class Live {
     this.atlas.depthTexture = new DepthTexture(ATLAS, ATLAS, FloatType); this.atlas.scissorTest = true;
     this.gobos = new GoboSheet(Math.min(512, (r.getContext() as WebGL2RenderingContext).getParameter(0x88ff) as number), (t) => { this.u.tGobo.value = t; this.again(); });   // MAX_ARRAY_TEXTURE_LAYERS
     this.u = { tDepth: { value: this.g.depthTexture }, tA: { value: this.g.textures[0] }, tN: { value: this.g.textures[1] }, tShadow: { value: this.atlas.depthTexture }, tGobo: { value: this.gobos.texture }, tNoise: { value: fogNoise() }, uInv: { value: new Matrix4() }, uCam: { value: new Vector3() }, uFrame: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 0 }, uHaze: { value: 0 }, uAmbient: { value: 0 }, uBounce: { value: new Vector3() }, uCount: { value: 0 }, uHit: { value: Array.from({ length: MAX }, () => new Vector4()) }, uMid: { value: Array.from({ length: MAX }, () => new Vector3()) }, uFlux: { value: Array.from({ length: MAX }, () => new Vector3()) }, uSteps: { value: 10 } };
-    this.effects = new Effects(this.u); Object.assign(this.u, this.effects.u); this.screens = new Screens(this.u, this.size); Object.assign(this.u, this.screens.u);
+    this.effects = new Effects(this.u); Object.assign(this.u, this.effects.u); this.screens = new Screens(this.u, this.size); Object.assign(this.u, this.screens.u); this.lasers = new Lasers(this.u, this.size);
     const full = (fragmentShader: string, uniforms: U) => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V_FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending }), v = (value: unknown) => ({ value });
     this.base = full(F_BASE, this.u);
     this.add = full(F_SUM, { tLight: v(this.rLight.texture), tFog: v(this.rFog.texture), tDepth: this.u.tDepth, tOld: v(null), uFogRes: v(new Vector2()), uNF: v(new Vector2()), uAlpha: v(1) });
@@ -263,7 +265,7 @@ export class Live {
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
   show(objs: Iterable<Group>, items: Map<string, Lit<Item>>) {
-    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [], leds: Item[] = [], ledParts: Record<string, Part> = {};
+    const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [], beams: { item: Item; part: Part; o: Group }[] = [], leds: Item[] = [], ledParts: Record<string, Part> = {};
     this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
       if (!o.visible) continue;
@@ -271,6 +273,7 @@ export class Live {
       if (roof) { this.roofY = Math.max(this.roofY, o.position.y); this.roofLow = Math.min(this.roofLow, o.position.y); }
       if (part.origin === "top") this.decks.push({ y: o.position.y, w: part.size[0] / 2 + 2, d: part.size[2] / 2 + 2, inv: o.matrixWorld.clone().invert(), to: new Vector3() });
       if (part.screen) { const i = items.get(o.userData.id)!; leds.push(i); ledParts[i.part] = part; }
+      if (part.laser) beams.push({ item: items.get(o.userData.id)!, part, o });
       if (part.effect) jets.push({ item: items.get(o.userData.id)!, part, o });
       const bare = o.userData.bare ? o.getObjectByName("klammer") : null;   // hängt an einer eigenen Klemme
       o.traverse((x: Object3D) => {
@@ -286,8 +289,8 @@ export class Live {
       let i = this.inst.get(k); if (!i) { i = new InstancedMesh(l.geo, l.mat, l.m.length); i.frustumCulled = false; this.inst.set(k, i); (l.roof ? this.roof : this.solid).add(i); }
       l.m.forEach((m, n) => i.setMatrixAt(n, m)); i.instanceMatrix.needsUpdate = true;
     }
-    const moved = `${hash}|${lists.size}`; if (moved !== this.sum) { this.sum = moved; for (const l of this.lamps.values()) l.dirty = true; }
-    this.effects.show(jets, this.fogSize); this.screens.show(leds, ledParts);
+    const moved = `${hash}|${lists.size}`; if (moved !== this.sum) { this.sum = moved; for (const l of this.lamps.values()) l.dirty = true; this.lasers.touch(); }
+    this.effects.show(jets, this.fogSize); this.screens.show(leds, ledParts); this.lasers.show(beams);
     for (const f of found) { seen.add(f.key); this.lamp(f); }
     let gone = false; for (const [id, l] of this.lamps) if (!seen.has(id)) { for (const m of [l.surf, l.fog, l.lens]) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); } this.lamps.delete(id); gone = true; }
     // Schattenkarten: gleich große Felder in einer Textur
@@ -343,10 +346,10 @@ export class Live {
   private fogSize = new Vector2(1, 1);
   reset() { this.n = 0; }
   /** Dreht sich, blitzt oder zieht etwas? */
-  private get moving() { return this.look.motion && (this.look.haze > 0 || this.spinning || this.screens.moving); }
+  private get moving() { return this.look.motion && (this.look.haze > 0 || this.spinning || this.screens.moving || this.lasers.moving); }
   private get spinning() { return [...this.lamps.values()].some((l) => l.base.lengthSq() > 0 && (l.strobe || (l.gobo[1] && l.u.uGobo.value.x) || (l.prism[1] && l.u.uPrism.value.x))); }
   /** Muss weiter gezeichnet werden? */
-  get busy() { return this.effects.busy || this.moving || this.n < 64 || [...this.lamps.values()].some((l) => l.dirty); }
+  get busy() { return this.effects.busy || this.moving || this.n < 64 || this.lasers.waiting || [...this.lamps.values()].some((l) => l.dirty); }
 
   private resize(w: number, h: number, scale: number, fine: boolean) {
     const a = Math.max(1, Math.round(w * scale)), b = Math.max(1, Math.round(h * scale));
@@ -374,6 +377,7 @@ export class Live {
       const t = l.u.uTile.value as Vector4; this.atlas.viewport.set(t.x * ATLAS, t.y * ATLAS, t.w, t.w); this.atlas.scissor.copy(this.atlas.viewport);
       this.gScene.overrideMaterial = this.depthOnly; r.autoClear = true; r.setRenderTarget(this.atlas); r.render(this.gScene, l.cam); this.gScene.overrideMaterial = null; l.dirty = false; this.n = Math.min(this.n, 2);
     }
+    if (this.lasers.shadows((to, eye) => { this.gScene.overrideMaterial = this.depthOnly; r.autoClear = true; r.setRenderTarget(to); r.render(this.gScene, eye); this.gScene.overrideMaterial = null; }, fixed ? Infinity : 4)) this.n = Math.min(this.n, 2);
     // Werte dieses Bilds
     const bounce = this.u.uBounce.value as Vector3; bounce.set(0, 0, 0); let count = 0;
     for (const l of this.lamps.values()) {
@@ -388,7 +392,7 @@ export class Live {
     let glow = ""; for (const l of this.lamps.values()) if (l.surf.visible) glow += `${l.key}|${(l.u.uColor.value as Vector3).toArray().map((x) => x.toFixed(2))}|${l.u.uGobo.value.x ? 1 : 0};`;
     fx.step(fixed ? 0 : Math.min(dt, 100) / 1000, this.at.setFromMatrixPosition(cam.matrixWorld), glow, this.gather, !!fixed);
     if (was && !fx.active) this.n = Math.min(this.n, 6);
-    const haze = Math.min(100, this.look.haze + fx.haze) / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096; this.screens.step(this.time);
+    const haze = Math.min(100, this.look.haze + fx.haze) / 100; this.u.uHaze.value = haze ** 1.5 * 0.075; this.u.uAmbient.value = (this.look.ambient / 100) ** 1.7 * 0.3; this.u.uDrift.value = this.time * 0.012; this.u.uTime.value = this.time; this.u.uFrame.value = this.frame % 4096; this.screens.step(this.time); this.lasers.step(this.time, haze, (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.size.y);
 
     // Kamera um Bruchteile eines Pixels versetzt, das glättet beim Aufsummieren die Kanten
     cam.updateMatrixWorld(); const p = cam.projectionMatrix.elements, k8 = p[8], k9 = p[9], h = (i: number, b: number) => { let f = 1, x = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; x += f * (i % b); } return x - 0.5; }, j = (this.frame % 64) + 1;
@@ -397,7 +401,7 @@ export class Live {
     this.roof.visible = cam.position.y < this.roofLow || this.roofLow === Infinity;   // von oben sieht man durch die Plane hinein
 
     r.autoClear = true; r.setRenderTarget(this.g); r.render(this.gScene, cam);
-    r.autoClear = false; this.pass(this.base, this.rLight); r.render(this.surf, cam); r.render(this.screens.scene, cam); r.render(this.lensScene, cam);
+    r.autoClear = false; this.pass(this.base, this.rLight); r.render(this.surf, cam); r.render(this.screens.scene, cam); r.render(this.lasers.scene, cam); r.render(this.lensScene, cam);
     r.setRenderTarget(this.rFog); r.clear(); if (haze) r.render(this.fog, cam);
     if (fx.active) {
       r.setRenderTarget(this.rFx); r.setClearColor(0x000000, 1); r.clear(); r.render(fx.scene, cam); r.setClearColor(0x000000, 0);
@@ -407,7 +411,7 @@ export class Live {
     p[8] = k8; p[9] = k9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 
     this.n++; const [now_, old] = [this.acc[this.frame % 2], this.acc[(this.frame + 1) % 2]], a = this.add.uniforms;
-    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.spinning ? 0.22 : this.screens.moving ? 0.12 : this.moving ? 0.06 : 0) : 0, fixed ? 0 : fx.burning ? 0.4 : fx.busy ? 0.08 : 0); this.pass(this.add, now_);
+    a.tOld.value = old.texture; a.uFogRes.value.copy(this.fogSize); a.uNF.value.set(cam.near, cam.far); a.uAlpha.value = Math.max(1 / this.n, this.look.motion && !fixed ? (this.lasers.moving ? Math.min(0.9, 1 - 0.65 ** (dt / 16)) : this.spinning ? 0.22 : this.screens.moving ? 0.12 : this.moving ? 0.06 : 0) : 0, fixed ? 0 : fx.burning ? 0.4 : fx.busy ? 0.08 : 0); this.pass(this.add, now_);
     let shown = now_.texture; if (this.wild) { const o = this.over.uniforms; o.tIn.value = shown; o.uNF.value.set(cam.near, cam.far); this.pass(this.over, this.rOver); shown = this.rOver.texture; }
     let src = shown, w = this.size;
     this.bloom.forEach((t, i) => { const d = this.down.uniforms; d.tIn.value = src; d.uPx.value.set(1 / w.x, 1 / w.y); d.uFirst.value = i ? 0 : 1; this.pass(this.down, t); src = t.texture; w = new Vector2(t.width, t.height); });

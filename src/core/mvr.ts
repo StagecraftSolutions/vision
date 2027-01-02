@@ -43,7 +43,7 @@ export function fromCie(s: string): string | undefined {
 }
 /** Name wie bei GDTF: Hersteller@Modell. Der Hersteller ist das erste Wort des Namens */
 export const specOf = (name: string) => `${name.replace(/[\\/:*?"<>|@]+/g, " ").trim().replace(/\s+/, "@")}.gdtf`;
-export const isLamp = (p: Part) => !!p.beam || !!p.effect;
+export const isLamp = (p: Part) => !!p.beam || !!p.effect || !!p.laser;
 
 /** Abstand vom Ursprung des Teils nach unten bis zum Bezugspunkt im Austausch: bei GDTF die Grundplatte, in Vision die Mitte des Rohrs */
 export const dropOf = (p: Part): number => {

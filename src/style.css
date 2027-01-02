@@ -261,7 +261,7 @@ body.home .stage { position: fixed; inset: 0 0 auto 36%; height: min(78vh, 680px
 .home-tree li { display: grid; grid-template-columns: 17px auto 1fr; gap: 8px; align-items: center; justify-content: start; border: 0 } .home-tree .in { padding-left: 25px } .home-tree b { font-weight: 500 } .home-tree span { color: var(--sc-muted); font-size: 13px } .home-tree svg { color: var(--sc-faint) }
 h1 button { padding: 0; border: 0; background: none; font-weight: inherit } h1 button:hover:not(:disabled) { background: none; color: var(--sc-accent) }
 @media (max-width: 900px) {
-  body.home .stage { display: none } .home-top { min-height: 0; padding-bottom: 20px; background: linear-gradient(var(--vis-stage), transparent 50%) bottom / 100% 62.5vw no-repeat, url("/start/buehne_l.webp") bottom / 100% auto no-repeat var(--vis-stage) } .home-intro { margin: 36px 0 52vw }
+  body.home .stage { display: none } .home-top { min-height: 0; padding-bottom: 20px; background: linear-gradient(var(--vis-stage), transparent 50%) bottom / 100% 62.5vw no-repeat, url("/start/festival.webp") bottom / 100% auto no-repeat var(--vis-stage) } .home-intro { margin: 36px 0 52vw }
   .home-row, .home-files { grid-template-columns: minmax(0, 1fr) } .home-samples { grid-template-columns: repeat(2, minmax(0, 1fr)) } .home-body { padding-top: 28px } #home .button, #home button:not(.link) { padding: 10px 14px }
 }
 /* LOOK:START 7cd9abd3d319 – generated from StageCraft apps/web/src/tokens.css by scripts/look.mjs, do not edit */

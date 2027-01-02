@@ -12,9 +12,9 @@ const v = (a: Vec3) => new Vector3(...a);
 const spots = (p: Part, i: Item) => [...docksOf(p, i).map((d) => ({ id: d.id, system: d.system, at: v(d.origin), axis: v(d.axis), both: false })), ...clampsOf(p, i).map((c) => ({ id: c.id, system: c.system, at: v(c.origin), axis: v(c.along), both: true }))];
 /** Was nur zum alten Modell gehört, fällt weg */
 function clean(i: Item, part: Part): void {
-  delete i.joints; delete i.hitch; delete i.face; delete i.rail; delete i.drawer; delete i.lids; delete i.extra; if (!part.effect) delete i.shot; if (!part.screen) delete i.play;
-  if (!part.beam) { delete i.aim; if (!part.screen) delete i.color; delete i.light; }
-  if (part.beam || part.effect) setPatch(i, { mode: undefined, n: undefined, a: undefined }); else delete i.patch;
+  delete i.joints; delete i.hitch; delete i.face; delete i.rail; delete i.drawer; delete i.lids; delete i.extra; if (!part.effect) delete i.shot; if (!part.screen) delete i.play; if (!part.laser) delete i.laser;
+  if (!part.beam) { delete i.aim; if (!part.screen && !part.laser) delete i.color; delete i.light; }
+  if (part.beam || part.effect || part.laser) setPatch(i, { mode: undefined, n: undefined, a: undefined }); else delete i.patch;
 }
 /** Tiefster Punkt im Raum */
 const floor = (i: Item, p: Part) => { const e = extent(p), q = new Quaternion(...i.rot); let y = Infinity; for (let k = 0; k < 8; k++) y = Math.min(y, new Vector3(k & 1 ? e.max[0] : e.min[0], k & 2 ? e.max[1] : e.min[1], k & 4 ? e.max[2] : e.min[2]).applyQuaternion(q).y); return i.pos[1] + y; };

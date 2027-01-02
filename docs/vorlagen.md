@@ -1,6 +1,7 @@
 # Vorlagen
 
-Unter „Dateien“ öffnet Vision die Bühnen M (7 × 5 m, Podeste 6 × 4 m) und L (9 × 7 m, Podeste 8 × 6 m) als eigenen Plan.
+Unter „Dateien“ öffnet Vision die Bühne L (9 × 7 m, Podeste 8 × 6 m) und die Festivalbühne (12 × 10 m, Podeste 10 × 8 m) als eigenen Plan.
+Die frühere Bühne M (7 × 5 m) steht nicht mehr zur Wahl. Ihre Datei bleibt, aus ihr entstehen Beispiele der Startseite.
 Dazu kommen kleine Beispiele aus `src/core/small.ts`: X206 auf Distanzstangen am Bass eine Traverse mit Lampen auf zwei Gabelliften und eine Bühne mit [Flammen, CO₂ und Nebel](effekte.md).
 Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheitsnachweis. Der Hinweis steht in jedem Plan unter `notes`.
 
@@ -16,6 +17,16 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.
+
+## Festivalbühne
+
+![Festivalbühne in der Live-Ansicht](bilder/festival.webp)
+
+- Dach aus denselben Teilen wie Bühne L, weiter und höher gesetzt (`festivalRoof` in `src/core/festival.ts`). Ein solches Dach ist nicht nachgewiesen.
+- Alle Lampen mit Gerätedaten in der Library: ZENIT W600 SMD und W300, AURO SPOT Z300, AZOR S2, MAC Aura, PIX Strobe, Blinder UNO PRO, ARRI 650 Plus.
+- [LED-Wand](led-wand.md) 6 × 3 m an einem eigenen Tor, dazu zwei Bahnen 1 × 3,5 m an der hinteren Dachtraverse, umschaltbar auf 4 × 2,5 m oder keine (`choices`, `led`). Das Tor ist nötig, weil
+  die Wand für die 12 m der Dachtraverse nach der Herstellertabelle zu schwer wäre.
+- Sechs Flammenwerfer vor der Bühne, vier CO₂-Jets, zwei Nebelkanonen, siehe [effekte.md](effekte.md).
 
 ## Podeste und Geländer
 
@@ -46,5 +57,6 @@ ob und ab welcher Höhe ein Geländer nötig ist, entscheidet Vision nicht.
 | `item.aim`, `item.color` | Zielpunkt einer Lampe im Raum und Lichtfarbe |
 | `item.light`, `look` | Einstellung der Lampe und Bild der Live-Ansicht, siehe [licht.md](licht.md) |
 | `item.shot`, `part.effect` | Effektgeräte, siehe [effekte.md](effekte.md) |
+| `item.play`, `part.screen` | LED-Wand, siehe [led-wand.md](led-wand.md) |
 | `notes` | Hinweise und Annahmen, immer sichtbar |
 | `part.box` | Ausdehnung um den Ursprung, wenn sie nicht aus `size` folgt |

@@ -16,6 +16,7 @@ import { validWires, type Wire } from "./wiring.ts";
 import type { Sound } from "./sound.ts";
 import { validMake, type Make } from "./make.ts";
 import { validPatch, type Patch } from "./patch.ts";
+import { validPlay, validScreen, type Play, type Screen } from "./screen.ts";
 import { validSafety, type Safety } from "./safety.ts";
 import { validLight, validLook, type Light, type Look, type Optics, type Side } from "./light.ts";
 
@@ -132,6 +133,8 @@ export interface Part {
   sound?: Sound;
   /** Effektgerät: was austritt, wo und wohin (docs/effekte.md) */
   effect?: Emitter;
+  /** LED-Modul: Leuchtfläche (docs/led-wand.md) */
+  screen?: Screen;
   /** Lage des Ursprungs: Oberkante (Podest), Unterkante oder Mitte */
   origin: "top" | "bottom" | "center";
   /** Zulässige Flächenlast eines Podests in kN/m² laut Hersteller */
@@ -168,6 +171,8 @@ export interface Item {
   light?: Light;
   /** Einstellung des Effektgeräts: Reichweite, Dauer, Taste */
   shot?: Shot;
+  /** Bild und Helligkeit eines LED-Moduls. Die Farbe tönt das Muster */
+  play?: Play;
   /** DMX: Nummer, Modus, Universum und Adresse (src/core/patch.ts) */
   patch?: Patch;
   /** Fangseil des hängenden Geräts (src/core/safety.ts) */
@@ -315,6 +320,7 @@ export function readPlan(text: string): Plan {
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.extra !== undefined && !validExtras(i.extra)))) throw new Error("Der Plan enthält unlesbares Kleinmaterial.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => (i?.drawer !== undefined && !validDrawer(i.drawer)) || (i?.lids !== undefined && !validLids(i.lids))))) throw new Error("Der Plan enthält ein unlesbares Rack.");
   if (Object.values(p.parts).some((x) => x.effect !== undefined && !validEmitter(x.effect)) || p.items.some((i) => i.shot !== undefined && !validShot(i.shot))) throw new Error("Der Plan enthält ein unlesbares Effektgerät.");
+  if (Object.values(p.parts).some((x) => x.screen !== undefined && !validScreen(x.screen)) || [p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.play !== undefined && !validPlay(i.play)))) throw new Error("Der Plan enthält eine unlesbare LED-Wand.");
   if ([p.items, ...Object.values(p.assemblies ?? {}).map((a) => a?.items)].some((l) => l?.some?.((i) => i?.safety !== undefined && !validSafety(i.safety)))) throw new Error("Der Plan enthält ein unlesbares Fangseil.");
   if (p.items.some((i) => i.patch !== undefined && !validPatch(i.patch))) throw new Error("Der Plan enthält unlesbare DMX-Adressen.");
   if ((p.mvr !== undefined && !validMvr(p.mvr)) || p.items.some((i) => i.mvr !== undefined && !validMeta(i.mvr)) || Object.values(p.parts).some((x) => x.gdtf !== undefined && !([x.gdtf?.file, x.gdtf?.root, x.gdtf?.spec].every((t) => typeof t === "string") && Number.isFinite(x.gdtf.drop)))) throw new Error("Der Plan enthält unlesbare Angaben aus MVR oder GDTF.");
@@ -362,7 +368,7 @@ export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count
 export const canon = (x: unknown): string => JSON.stringify(x, (_, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 /** Teile, deren Stand im Plan nicht mehr dem der Library entspricht, mit den geänderten Angaben */
 export function changedParts(plan: Plan, current: Map<string, Part>): { old: Part; now: Part; fields: string[] }[] {
-  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", loadKnM2: "Flächenlast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
+  const label: Partial<Record<keyof Part, string>> = { name: "Name", size: "Maße", weightKg: "Gewicht", docks: "Verbindungspunkte", rails: "Rohre", model: "3D-Modell", layer: "Ebene", clamp: "Klammer", clamps: "Klammern", motion: "Beweglichkeit", hitches: "Anschlagarten", strands: "Ketten", loadKg: "Traglast", loadNote: "Hinweis zur Traglast", loads: "Traglast je Anschluss", loadKnM2: "Flächenlast", legInset: "Beinlage", origin: "Ursprung", box: "Ausdehnung", optics: "Lichtdaten", sound: "Abstrahlung", screen: "Leuchtfläche", rig: "Gelenke der Lampe", make: "Aufbau", bay: "Einbauraum", rack: "Rackeinbau" };
   const used = new Set(plan.items.map((i) => i.part));
   return Object.values(plan.parts).flatMap((old) => {
     const now = current.get(old.id);

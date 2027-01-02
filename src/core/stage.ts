@@ -3,13 +3,15 @@
 import { Quaternion, Vector3 } from "three";
 import type { Item, Part, Plan, Quat, Vec3 } from "./plan.ts";
 import { EXAMPLES, fromArticle, type Article } from "./parts.ts";
+import { CHOICE, festival, NOTES } from "./festival.ts";
+import { LOOK } from "./light.ts";
 import { feet } from "./feet.ts";
 import { hungBy, link as join, swing } from "./axes.ts";
 import { controls, docksOf, hitchOf, setValue } from "./joints.ts";
 import { attach, mates } from "./snap.ts";
 
-export type Size = "m" | "l";
-interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
+export type Size = "m" | "l" | "f";
+export interface Roof { parts: { article: string; pos: Vec3; rot: Quat }[]; open: { name: string; article: string; variant: string; from: Vec3; to: Vec3 }[] }
 
 /** Oberkante Bühne */
 export const DECK = 1000;
@@ -21,6 +23,8 @@ const MID = { wash: "cameo_zenit_w300", spot: "cameo_auro_spot_z300", blinder: "
 const S = {
   m: { name: "Bühne M: 7 × 5 m, Podeste 6 × 4 m", w: 6000, d: 4000, room: [16000, 14000, 7000], stairs: -500, right: [850, 0, 1850], mid: -311, back: 700,
     midRow: [["wash", 2900], ["spot", 2200], ["blinder", 1500], ["wash", 700]], arri: [2600, 900], front: [1800], subs: [700, 2100], line: 4, tops: 1 },
+  f: { name: "Festivalbühne: 12 × 10 m, Podeste 10 × 8 m", w: 10000, d: 8000, room: [24000, 26000, 11000], stairs: -2500, right: [850, 0, 1850, 1850, 1850], mid: 1600, back: 1000,
+    midRow: [], arri: [4800, 2700, 900], front: [3800, 1800], subs: [700, 2100, 3500, 4900], line: 6, tops: 2 },
   l: { name: "Bühne L: 9 × 7 m, Podeste 8 × 6 m", w: 8000, d: 6000, room: [18000, 17000, 7000], stairs: -1500, right: [850, 0, 1850, 850, 850], mid: -426, back: 1000,
     midRow: [["wash", 3900], ["spot", 3100], ["blinder", 2300], ["wash", 1500], ["spot", 700]], arri: [3700, 2200, 700], front: [2900, 1500], subs: [700, 2100, 3500], line: 6, tops: 2 },
 } as const;
@@ -60,7 +64,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
   const LIFT = 60;
   for (const o of roof.open) {
     const a = new Vector3(...o.from), d = new Vector3(...o.to).sub(a), len = Math.round(d.length()), up = new Vector3(0, d.z, -d.y).normalize().multiplyScalar(LIFT), base = articles.find((x) => x.id === o.article);
-    put({ id: `form_${o.article}_${len}`, name: `${base?.name ?? o.name}, ausgezogen auf ${(len / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, layer: "traversen", size: [len, 50, 50], docks: [], rails: [], model: { shape: "tube" }, origin: "center", source: "beispiel", info: "Länge zwischen den Rohrmitten aus der Lage gerechnet" },
+    put({ id: `form_${o.article}_${len}`, name: `${base ? `${base.name}, ausgezogen auf` : `${o.name},`} ${(len / 1000).toLocaleString("de", { maximumFractionDigits: 2 })} m`, layer: "traversen", size: [len, 50, 50], docks: [], rails: [], model: { shape: "tube" }, origin: "center", source: "beispiel", info: "Länge zwischen den Rohrmitten aus der Lage gerechnet" },
       a.addScaledVector(d, 0.5).add(up).toArray(), { rot: round(new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), d.clone().normalize())) });
   }
   const o = roof.open[0], run = new Vector3(...o.to).sub(new Vector3(...o.from)), x0 = Math.abs(o.from[0]), corner = roof.parts[0].pos;   // corner: Steher hinten links
@@ -105,7 +109,8 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
 
   // Licht. Frontlicht sind ARRI 650 Plus, der obere Flügel hält Rückwand und Dach dunkel. Alles hängt an unteren Gurten, Abstand zu den Traversenstößen mindestens 50 mm
   const high = Math.max(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), low = Math.min(...roof.parts.filter((p) => p.article.includes("boxcorner")).map((p) => p.pos[1])), midY = roof.parts.find((p) => Math.abs(p.pos[2] - c.mid) < 1 && p.article.startsWith("hofkon"))!.pos[1];
-  for (let i = -4; i <= 4; i++) {
+  if (size === "f") festival({ put, turn }, DECK, Z);
+  else for (let i = -4; i <= 4; i++) {
     const x = i * c.back, aura = i % 2 === 0;
     put(aura ? "martin_mac_aura" : "cameo_azor_s2", [x, low - CHORD, corner[2] + CHORD], aura ? { color: "#1f4dff", aim: [x * 0.9, DECK, 0], light: { zoom: 24 } } : { color: "#cfe4ff", aim: [x * 1.15, DECK, Z * 0.45], light: { dim: 70, zoom: 15, gobo: 2 } });
   }
@@ -150,7 +155,7 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     }
   }
   // Demo neben der Bühne: links X206 im Schwenkbügel mit TV-Zapfen im Kurbelstativ, rechts X205 mit Boxenadapter auf dem Boxenstativ, ausgezogen und fest verbunden
-  for (const [s, foot, up, ...rest] of [[-1, "manfrotto_087nwb", 140, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
+  if (size !== "f") for (const [s, foot, up, ...rest] of [[-1, "manfrotto_087nwb", 140, "globaltruss_472", "dbtechnologies_vb_2x6_buegel", "dbtechnologies_vio_x206"], [1, "km_21436", 360, "dbtechnologies_sa_viox205", "dbtechnologies_vio_x205"]] as [number, string, number, ...string[]][]) {
     const stand = part(foot), high = controls(stand)[0], beside = { option: { choice: "stativ", value: 0 } };
     put(stand, [s * (x0 + 1900), 0, front + 500], { ...beside, joints: setValue(high, {}, up) });
     chain(rest, beside);
@@ -159,9 +164,10 @@ export function stage(size: Size, roof: Roof, articles: Article[]): Plan {
     format: "stagecraft-vision", version: 1, id: `vorlage-${size}`, name: c.name, updated: "2026-12-31T00:00:00.000Z",
     room: { width: c.room[0], depth: c.room[1], height: c.room[2] }, items, parts,
     choices: [{ id: "pa", name: "Beschallung an den Auslegern", options: ["Line-Array VIO L208", "Topteile VIO X206"], active: 0 },
-      { id: "stativ", name: "Lautsprecher neben der Bühne", options: ["Auf Stativ, VIO X206 und X205", "Keine"], active: 0 },
+      size === "f" ? CHOICE : { id: "stativ", name: "Lautsprecher neben der Bühne", options: ["Auf Stativ, VIO X206 und X205", "Keine"], active: 0 },
       { id: "ecke", name: "Eckverbinder je Geländerecke", options: ["1 Stück", "2 Stück, wie in der Nivtec-Anleitung"], active: 0 }],
-    notes: [
+    ...(size === "f" ? { look: { ...LOOK, haze: 30 } } : {}),
+    notes: size === "f" ? NOTES : [
       "Planungsvorlage. Sie ersetzt keinen Standsicherheitsnachweis: Lasten, Ballast und Wind sind hier nicht geprüft.",
       "Angenommen: Bühnenhöhe 1 m, Höhe der Spindelfüße, Zahl und Modell der nicht genannten Lampen, Lichtdaten der ARRI 650 Plus, Schäkel und C-Klammern der Lautsprecher.",
       "Das Line-Array hängt an einer Steelflex-Rundschlinge mit 1 m Nutzlänge, durch die Traverse über beide Obergurte gelegt. Zwischen den vorderen Stehern und den Auslegern sitzen keine Eckaussteifungen.",

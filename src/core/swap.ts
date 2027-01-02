@@ -12,8 +12,8 @@ const v = (a: Vec3) => new Vector3(...a);
 const spots = (p: Part, i: Item) => [...docksOf(p, i).map((d) => ({ id: d.id, system: d.system, at: v(d.origin), axis: v(d.axis), both: false })), ...clampsOf(p, i).map((c) => ({ id: c.id, system: c.system, at: v(c.origin), axis: v(c.along), both: true }))];
 /** Was nur zum alten Modell gehört, fällt weg */
 function clean(i: Item, part: Part): void {
-  delete i.joints; delete i.hitch; delete i.face; delete i.rail; delete i.drawer; delete i.lids; delete i.extra; if (!part.effect) delete i.shot;
-  if (!part.beam) { delete i.aim; delete i.color; delete i.light; }
+  delete i.joints; delete i.hitch; delete i.face; delete i.rail; delete i.drawer; delete i.lids; delete i.extra; if (!part.effect) delete i.shot; if (!part.screen) delete i.play;
+  if (!part.beam) { delete i.aim; if (!part.screen) delete i.color; delete i.light; }
   if (part.beam || part.effect) setPatch(i, { mode: undefined, n: undefined, a: undefined }); else delete i.patch;
 }
 /** Tiefster Punkt im Raum */

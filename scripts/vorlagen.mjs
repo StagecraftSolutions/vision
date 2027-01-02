@@ -40,6 +40,8 @@ ${rows.join("\n")}
 
 const { stage } = await import("../src/core/stage.ts");
 for (const size of ["m", "l"]) writeFileSync(`public/vorlagen/buehne_${size}.json`, dated(stage(size, read(`data/templates/buehne_${size}.json`), articles)));
+const { festivalRoof } = await import("../src/core/festival.ts");
+writeFileSync("public/vorlagen/festival.json", dated(stage("f", festivalRoof(read("data/templates/buehne_l.json")), articles)));
 const { small } = await import("../src/core/small.ts");
 for (const which of ["distanzstange", "gabellift", "effekte"]) writeFileSync(`public/vorlagen/beispiel_${which}.json`, dated(small(which, articles)));
-console.log(`${rows.length} Ausdehnungen, 5 Vorlagen`);
+console.log(`${rows.length} Ausdehnungen, 6 Vorlagen`);

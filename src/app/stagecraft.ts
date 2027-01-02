@@ -215,7 +215,7 @@ export class StageCraft {
     if (this.error) out.push(h("div", { className: "note" }, this.error, h("br"), h("button", { onclick: () => void this.refresh() }, "Noch einmal")));
     if (!plan.items.length && this.write) {
       const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, id: "sc-file", onchange: () => { const f = file.files?.[0]; if (f) this.host.fill(f); } });
-      out.push(h("p", { className: "muted" }, this.set ? "Noch leer. Der Inhalt des Sets steht links bereit." : "Noch leer. Fang links an, oder nimm eine Vorlage:"), h("div", { className: "row" }, ...(this.set ? [] : [["buehne_m", "Bühne M"], ["buehne_l", "Bühne L"]] as const).map(([k, n]) => h("button", { "data-template": k, onclick: () => this.host.fill(k) }, n)), h("button", { onclick: () => file.click() }, "Plan aus Datei"), file));
+      out.push(h("p", { className: "muted" }, this.set ? "Noch leer. Der Inhalt des Sets steht links bereit." : "Noch leer. Fang links an, oder nimm eine Vorlage:"), h("div", { className: "row" }, ...(this.set ? [] : [["buehne_l", "Bühne L"], ["festival", "Festivalbühne"]] as const).map(([k, n]) => h("button", { "data-template": k, onclick: () => this.host.fill(k) }, n)), h("button", { onclick: () => file.click() }, "Plan aus Datei"), file));
     }
     if (!this.material || !this.x) { if (!this.error) out.push(h("p", { className: "muted" }, "Material wird geladen …")); return out; }
     const { rows, changes } = steps(plan, this.material, this.x), over = Object.entries(plan.stock ?? {}).filter(([, c]) => c.over > 0), lacks = shortages(plan, this.x), odd = strangers(plan, this.x), open = this.material.openPrices ?? unpriced(this.material).length, name = (id: string) => this.x!.names.get(id) ?? "Artikel";

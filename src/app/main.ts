@@ -54,6 +54,7 @@ import { orderPanel } from "./order.ts";
 import { bytes, stripPdf } from "../core/drill.ts";
 import { cableList, renumber, rows as cableRows, wiresOf } from "../core/wiring.ts";
 import { $, h, type Child } from "./dom.ts";
+import { Flight } from "./fly.ts";
 import { Flat, type Sheet } from "./flat.ts";
 import { isStrip } from "./plugs.ts";
 import { fromBase64, readModel, readShell, readLamp } from "./own.ts";
@@ -822,6 +823,9 @@ const mirror = new Mirror($("mirror"), { state: () => ({ plan: { ...plan, files:
   select(ids) { sel = grab(ids); show(); }, aim(points, done) { drag(() => { for (const i of plan.items) { const a = points.get(i.id); if (a) i.aim = a; } }); if (done) commit(); } });
 /** Lampen nach Art-Net und sACN */
 const dmx = new DmxIn({ plan: () => plan, modes, apply(on) { viewer.drive(on); mirror.drive(on); }, changed: () => bar(), dialog: (t, ...kids) => frame(t, ...kids) });
+/** Mit der FPV-Fernbedienung durch den Plan. Geht auch gesperrt, denn geändert wird nichts */
+const flight = new Flight($("stage"), { viewer, bar: () => bar(), say, dialog: (t, ...kids) => frame(t, ...kids), close: () => dialog.close(), sel: () => sel, select: (ids) => { sel = ids; show(); }, light(on) { setView(on ? "live" : before); } });
+const flyTool = () => { const b = tool("drohne", "Fliegen", { id: "fly-start", title: "Mit der FPV-Fernbedienung oder der Tastatur durch den Plan fliegen", onclick: () => { if (dragged) commit(); flight.start(); } }); b.classList.add("desk"); return b; };
 const dmxButton = () => tool("pult", dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", on: dmx.state === "an", keep: dmx.state !== "aus", onclick: () => dmx.open() });
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
 /** Eigener Inhalt der LED-Wände. Kamera und Fenster gehören diesem Fenster, das Live-Bild leiht sie sich */
@@ -1072,12 +1076,13 @@ const fitNow = () => tool("alles", "Alles zeigen", { title: "Alles zeigen (Taste
 const fitTool = (label = "Alles zeigen") => tool("alles", label, { title: `${label} (Taste F)`, onclick: () => viewer.fit() });
 /** Leiste unter der Zeichenfläche: je Ansicht wenige Werkzeuge, alles Einstellbare liegt in Feldern (bar.ts) */
 function bar() {
+  if (flight.on) return fillBar(flight.bar());
   if (trace) { const t = trace; return fillBar([t.kind === "path" && choice("Nächstes Stück", [{ value: "gerade", text: "Gerade", icon: "pfad" }, { value: "bogen", text: "Bogen", icon: "bogen" }, { value: "rund", text: "Kurve", icon: "kurve" }] as { value: Piece; text: string; icon: string }[], t.piece, (v) => { t.piece = v; viewer.trace(t); planner.trace(t); }), t.kind === "path" && tool("zurueck", "Letzten Punkt löschen", { id: "trace-back", disabled: !t.pts.length, onclick: () => t.back() }), fitNow(), gap(),
     h("button", { id: "trace-stop", title: "Escape", onclick: endTrace }, "Abbrechen"), t.kind === "path" && h("button", { className: "main", id: "trace-done", disabled: !t.ready, title: "Enter", onclick: () => t.finish() }, "Fertig")]); }
   if (planner.on) return fillBar(guarded ? [lockTool(), gap(), ...planner.bar().slice(-2)] : planner.bar());
   if (patchOn) return fillBar([lockTool(), ...sheets.bar(), sheets.page === "patch" && dmxButton()]);
   if (flatNow() && flat.sheet) return fillBar([lockTool(), ...flatBar(flat)]);
-  if (viewer.view === "live") { const fire = [...fireBar(ctx), ...laserBar(ctx)], line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), dmxButton()]); }
+  if (viewer.view === "live") { const fire = [...fireBar(ctx), ...laserBar(ctx)], line = gap(); line.classList.add("line"); return fillBar([...fire, !!fire.length && line, lockTool(), ...lookBar(looks, (t) => { $("hint").textContent = t; }), flyTool(), dmxButton()]); }
   if (viewer.measuring) return fillBar([
     choice("Art der Messung", WAYS.map(([w, n, t]) => ({ value: w, text: n, title: t, icon: w })), viewer.measuring, (w) => { viewer.measure(w); bar(); }), gap(),
     tool("weg", "Maße löschen", { disabled: !viewer.measured, onclick: () => { viewer.clearTapes(); bar(); } }), fitTool(),
@@ -1101,7 +1106,7 @@ function bar() {
       !rack && check("Abstrahlwinkel", viewer.coverage, (on) => { viewer.coverage = on; show(); }, { id: "coverage" }, "Öffnungswinkel der Lautsprecher laut Datenblatt, gezeichnet bis 20 m oder bis zum Boden"),
       plan.level !== "komponente" && check("Live-Bild", mirror.beside, () => { if (mirror.beside) mirror.close(); else if (Viewer.live(viewer)) mirror.open(); else { say("Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen"); bar(); } }, { id: "mirror-on", desk: true }, "Beleuchtete Bühne neben dem Plan, auch in einem eigenen Fenster"),
       h("label", {}, "Licht", light)]),
-    fitTool(), phone() && !guarded && arrangeSign()]);
+    fitTool(), !plan.level && !(inGroup || truss) && flyTool(), phone() && !guarded && arrangeSign()]);
 }
 
 // ---------- Fenster ----------

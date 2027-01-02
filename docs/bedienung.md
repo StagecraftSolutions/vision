@@ -2,7 +2,7 @@
 
 ## Leiste unter der Zeichenfläche
 - Je Ansicht stehen dort nur die Werkzeuge, die man gerade braucht, alles Einstellbare liegt in Feldern darüber. Blau hinterlegt heißt eingeschaltet.
-  Im Plan: **Einrasten** an oder aus, daneben das **Raster** (mit Achsen und Verbinden), **Messen**, **Anzeige** und **Alles zeigen**.
+  Im Plan: **Einrasten** an oder aus, daneben das **Raster** (mit Achsen und Verbinden), **Messen**, **Anzeige**, **Alles zeigen** und am Rechner **Fliegen** ([fliegen.md](fliegen.md)).
 - Auf dem Handy und neben dem Live-Bild bleiben nur die Symbole. Bewegt ein Finger das Bild oder ein Teil, verschwindet die Leiste, bis er loslässt.
 - Ein Klick daneben oder Escape schließt ein offenes Feld. Bausteine dafür: `src/app/bar.ts`. Neue Einstellungen gehören in ein Feld, nicht in die Leiste.
 - Die Kopfzeile hat auf dem Handy zwei Zeilen: Name mit Speicherstand, Rückgängig und Speichern, darunter die Ansichten und die Live-Ansicht (Lampe).

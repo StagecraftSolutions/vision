@@ -266,7 +266,7 @@ export class Live {
   }
 
   /** Übernimmt Aufbau und Lampen. Gleiche Netze werden zusammen gezeichnet. */
-  show(objs: Iterable<Group>, items: Map<string, Lit<Item>>) {
+  show(objs: Iterable<Group>, items: Map<string, Lit<Item>>, halls: Object3D[] = []) {
     const lists = new Map<string, { geo: BufferGeometry; mat: ShaderMaterial; roof: boolean; m: Matrix4[] }>(), seen = new Set<string>(), found: { key: string; item: Item; part: Part; lens: Mesh }[] = [], jets: { item: Item; part: Part; o: Group }[] = [], beams: { item: Item; part: Part; o: Group }[] = [], leds: Item[] = [], ledParts: Record<string, Part> = {};
     this.roofY = -Infinity; this.roofLow = Infinity; let hash = 0; this.decks = [];
     for (const o of objs) {
@@ -286,6 +286,8 @@ export class Live {
         if (lens && part.beam) { const k = (m.userData.k as number | undefined) ?? 0; found.push({ key: k ? `${o.userData.id}|${k}` : o.userData.id, item: lit(items.get(o.userData.id)!, k), part: headsOf(part)[k] ?? part, lens: m }); }
       });
     }
+    for (const o of halls) { o.updateMatrixWorld(true); o.traverse((x) => {
+      const m = x as Mesh; if (!m.isMesh || Array.isArray(m.material)) return; const mat = this.surface(m.material as MeshStandardMaterial), k = m.geometry.uuid + mat.uuid + false; let l = lists.get(k); if (!l) lists.set(k, (l = { geo: m.geometry, mat, roof: false, m: [] })); l.m.push(m.matrixWorld); hash = (hash * 31 + m.matrixWorld.elements[12] + 7) % 1e9; }); }
     for (const [k, i] of this.inst) if (lists.get(k)?.m.length !== i.count) { i.removeFromParent(); i.dispose(); this.inst.delete(k); }
     for (const [k, l] of lists) {
       let i = this.inst.get(k); if (!i) { i = new InstancedMesh(l.geo, l.mat, l.m.length); i.frustumCulled = false; this.inst.set(k, i); (l.roof ? this.roof : this.solid).add(i); }

@@ -8,6 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Need } from "../core/docs.ts";
 import type { Pic } from "../core/paper.ts";
 import { slicer } from "../core/floor.ts";
+import { type Body, Hull, pushOut } from "../core/hull.ts";
 import { settleShell, type Shell } from "../core/house.ts";
 import type { Room } from "../core/rooms.ts";
 import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
@@ -62,6 +63,7 @@ type Look = "on" | "locked" | "snap" | "pair" | Alarm;
 const MIRROR = { on: line(0x3fd0d8, 2.6), off: line(0x3fd0d8, 1.2, 0.5) };
 /** Linien, an denen etwas angeordnet ist oder werden kann */
 const TRACE = { now: line(0x4fcf83, 4), may: line(0xffd34d, 1.6, 0.55), way: line(0xffd34d, 2.6), own: line(0x3fd0d8, 2.2), read: line(0x4fcf83, 1.8) };
+const HALL = new LineBasicMaterial({ color: 0x2b3446, transparent: true, opacity: 0.7 });
 const CHAIN = new CylinderGeometry(1, 1, 1, 8), STEEL = new MeshStandardMaterial({ color: 0x8d9299, metalness: 0.7, roughness: 0.4 });
 const BALL = new SphereGeometry(1, 12, 8), WAY = ["links/rechts", "Höhe", "vorn/hinten"], FLAT = ["Senkrecht, von der Seite gesehen", "Waagerecht", "Senkrecht, von vorn gesehen"];
 const signed = (mm: number) => `${mm < 0 ? "−" : "+"}${(Math.abs(mm) / 1000).toLocaleString("de", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m`;
@@ -191,7 +193,7 @@ export class Viewer {
   private get deep() { return this.view === "3d" || this.view === "live"; }
   private get cam() { return this.deep ? this.persp : this.ortho; }
   private scaleSigns() { const k = this.deep ? 0.028 : (0.068 * this.ortho.top) / this.ortho.zoom; for (const g of [this.room, this.tapes, this.planes, this.guide]) for (const s of g.children) if (s.userData.sign) s.scale.set(k * s.userData.sign, k, 1); else if (s.userData.knob) s.scale.setScalar(k * 1.2); }
-  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.paint(); } for (const f of this.after) f(); }); }
+  draw() { if (this.queued) return; this.queued = true; requestAnimationFrame((t) => { this.queued = false; if (this.pilot) { this.pilot(t); this.draw(); } if (this.view === "live") { if (!this.saving) this.drawLive(t); } else if (this.scaleSigns(), !this.playIntro(t)) { if (this.stale) this.refresh(); this.scaleGizmo(); this.paint(); } for (const f of this.after) f(); }); }
   private veil: { scene: Scene; cam: OrthographicCamera; mat: MeshBasicMaterial } | null = null;
   /** Ist eine Gruppe geöffnet, kommt erst alles andere ins Bild, dann ein Schleier, dann die Gruppe */
   private paint() {
@@ -247,7 +249,7 @@ export class Viewer {
     if (live !== (from === "live")) { const now = { pos: this.persp.position.clone(), target: this.c3.target.clone() }; if (this.kept) { this.persp.position.copy(this.kept.pos); this.c3.target.copy(this.kept.target); fit = false; } this.kept = now; }
     this.view = v; this.c3.enabled = this.deep; this.c3.maxPolarAngle = live ? Math.PI * 0.8 : Math.PI / 2 + 0.1; this.c2?.dispose(); this.c2 = null; if (this.deep) this.c3.update();
     if (!live) this.live?.effects.clear();
-    if (live) this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); else this.scene.add(this.marks);
+    if (live) this.showLive(); else this.scene.add(this.marks);
     if (v !== "3d" && v !== "live") { this.ortho.up.set(...DIR[v].up); this.c2 = this.controls(this.ortho); this.c2.enableZoom = !this.lane; }
     if (fit) this.fit(true); this.style(); this.draw();
   }
@@ -322,7 +324,7 @@ export class Viewer {
     if (this.c2 && s.look) { this.ortho.top = s.half; this.ortho.bottom = -s.half; this.ortho.zoom = s.zoom; this.ortho.position.copy(s.flat); this.c2.target.copy(s.look); this.resize(); this.c2.update(); }
     this.draw();
   }
-  private keepAbove() { if (this.persp.position.y < 300) this.persp.position.y = 300; }
+  private keepAbove() { if (!this.pilot && this.persp.position.y < 300) this.persp.position.y = 300; }
   /** Netze einer Lampe für eine GDTF-Datei, getrennt nach Boden, Bügel und Kopf, ohne die Klemme */
   async bodies(part: Part): Promise<Bodies> {
     const o = await this.object(part), rig = part.rig && o.getObjectByName(part.rig.tilt.id) ? part.rig : null, pan = o.getObjectByName(rig?.pan.id ?? "pan"), tilt = o.getObjectByName(rig?.tilt.id ?? "tilt"), out: Bodies = { base: [], yoke: [], head: [], down: !rig }; o.updateMatrixWorld(true);
@@ -452,7 +454,44 @@ export class Viewer {
   private awaits(o: Group, p: Promise<unknown>) { const n = (d: number) => { const k = (this.pending.get(o) ?? 0) + d; if (k) this.pending.set(o, k); else this.pending.delete(o); }; n(1); void p.catch(() => {}).then(() => { n(-1); this.draw(); if (!this.pending.size) this.complete?.(); }); }
   /** Alle Modelle sind da */
   complete?: () => void; get loading() { return this.pending.size > 0; }
-  private refresh() { this.stale = false; if (this.view === "live") this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)]))); this.style(); this.draw(); }
+  private refresh() { this.stale = false; this.solid = null; if (this.view === "live") this.showLive(); this.style(); this.draw(); }
+  /** Das Modell der Halle gehört nur beim Fliegen dazu: Von außen gesehen stünde es vor der Bühne */
+  private showLive() { this.live!.show(this.objs.values(), new Map(this.plan.items.map((i) => [i.id, this.as(i)])), this.pilot ? this.shells : []); }
+  private get shells() { return this.room.children.filter((g) => g.userData.shell); }
+
+  // ---------- Fliegen (src/app/fly.ts) ----------
+  private pilot: ((t: number) => void) | null = null; private ground: { pos: Vector3; quat: Quaternion; fov: number } | null = null; private solid: Body[] | null = null; private hulls = new WeakMap<BufferGeometry, Hull>();
+  /** Gibt die Kamera an `pilot` ab, der vor jedem Bild gerufen wird. null: zurück an den Platz davor */
+  fly(pilot: ((t: number) => void) | null) {
+    if (!!pilot === !!this.pilot) { this.pilot = pilot; return; }
+    if (pilot) { this.abort(); this.measure(null); this.endIntro(); this.ground = { pos: this.persp.position.clone(), quat: this.persp.quaternion.clone(), fov: this.persp.fov }; }
+    else { this.persp.position.copy(this.ground!.pos); this.persp.quaternion.copy(this.ground!.quat); this.persp.fov = this.ground!.fov; this.persp.updateProjectionMatrix(); this.ground = null; }
+    this.pilot = pilot; this.c3.enabled = !pilot && this.deep; for (const g of [this.marks, this.gizmo, this.rings, this.planes]) g.visible = !pilot;
+    this.buildRoom(); this.refresh(); if (!pilot && this.deep) this.c3.update();
+  }
+  /** Kamera der Drohne, Ort in Metern */
+  look(pos: Vector3, quat: Quaternion, fov: number) { const c = this.persp; c.position.copy(pos).multiplyScalar(1000); c.quaternion.copy(quat); if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); }
+  /** Startplatz in Metern: am Boden vor dem Aufbau, im selben Raum, mit Blick darauf */
+  pad(): Vector3 {
+    const b = this.reach(); if (b.isEmpty()) b.set(new Vector3(-1, 0, -1), new Vector3(1, 1, 1)); const c = b.getCenter(new Vector3()), at = new Vector3(c.x, 0, b.max.z + 5000);
+    const rooms = this.plan.rooms ?? [], r = rooms.find((x) => x.id === this.inside?.room) ?? rooms.find((x) => boxOf(x).containsPoint(c)) ?? rooms.find((x) => x.shell);
+    if (r) { const in_ = boxOf(r), edge = (v: number, k: "x" | "z") => Math.max(in_.min[k] + 1000, Math.min(in_.max[k] - 1000, v)); at.set(edge(at.x, "x"), in_.min.y, edge(at.z, "z")); }
+    return at.multiplyScalar(0.001);
+  }
+  private solids(): Body[] {
+    if (this.solid) return this.solid; const list: Body[] = []; this.room.updateMatrixWorld(true);
+    for (const o of [...this.objs.values(), ...this.shells]) o.traverseVisible((n) => {
+      const m = n as Mesh; if (!m.isMesh || m.name === "beam" || m.name === "lens") return; const g = m.geometry, p = g.getAttribute("position"); if (!p) return; if (!g.boundingBox) g.computeBoundingBox();
+      list.push({ matrix: m.matrixWorld, inverse: m.matrixWorld.clone().invert(), box: g.boundingBox!.clone().applyMatrix4(m.matrixWorld), hull: () => { let h = this.hulls.get(g); if (!h) { let at: ArrayLike<number> = p.array; if (!(at instanceof Float32Array) || p.itemSize !== 3 || "data" in p) { const f = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { f[i * 3] = p.getX(i); f[i * 3 + 1] = p.getY(i); f[i * 3 + 2] = p.getZ(i); } at = f; } this.hulls.set(g, (h = new Hull({ at, index: g.index?.array ?? null }))); } return h; } });
+    });
+    return (this.solid = list);
+  }
+  /** Stößt eine Kugel (Meter) am Boden und mit `solid` an allem Sichtbaren an */
+  bump(p: Vector3, r: number, solid: boolean): Vector3 | null {
+    const at = p.clone().multiplyScalar(1000); let n = solid ? pushOut(this.solids(), at, r * 1000) : null, floor = 0;
+    for (const x of this.plan.rooms ?? []) { const b = boxOf(x); if (!x.shell && b.min.y > floor && at.y > b.min.y - 500 && at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z) floor = b.min.y; }
+    if (at.y < floor + r * 1000 && !(solid && at.y < floor - 1000)) { at.y = floor + r * 1000; n = n ? n.add(new Vector3(0, 1, 0)).normalize() : new Vector3(0, 1, 0); } if (n) p.copy(at).multiplyScalar(0.001); return n;
+  }
   private walls = "";
   private active() { const l = activeItems(this.plan); return this.inside ? l.filter((i) => this.inside!.ids.has(i.id)) : l; }
   /** Füße hängen von den Nachbarn ab, deshalb nach jeder Änderung für alle Podeste */
@@ -519,8 +558,10 @@ export class Viewer {
   private async shell(r: Room & { shell: Shell }) {
     const now = this.walls, x = await this.model(r.shell.file, true); if (!x || now !== this.walls) return;
     const o = new Group(), body = x.clone(); body.scale.multiplyScalar(r.shell.unit); o.add(body); o.position.set(...settleShell(r)); o.userData.shell = true;
-    if (!r.shell.solid) body.traverse((m) => { if (m instanceof Mesh) m.material = [m.material].flat().map((c: MeshStandardMaterial) => new MeshStandardMaterial({ color: c.color, roughness: 1, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }))[0]; });
-    this.room.add(o); this.draw();
+    if (this.pilot) body.traverse((m) => { if (!(m instanceof Mesh)) return; const g = m.geometry as BufferGeometry; if ((g.index ?? g.getAttribute("position")).count < 300000) queueMicrotask(() => m.add(new LineSegments(new EdgesGeometry(g, 30), HALL)));   // Kanten geben beim Fliegen Halt
+      m.material = [m.material].flat().map((c: MeshStandardMaterial) => { const k = c.clone(); k.side = DoubleSide; return k; })[0]; });
+    else if (!r.shell.solid) body.traverse((m) => { if (m instanceof Mesh) m.material = [m.material].flat().map((c: MeshStandardMaterial) => new MeshStandardMaterial({ color: c.color, roughness: 1, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }))[0]; });
+    this.room.add(o); if (this.pilot) this.refresh(); this.draw();
   }
   private style() {
     wipe(this.glows); wipe(this.guide); this.gizmo.visible = false; this.rings.visible = false;

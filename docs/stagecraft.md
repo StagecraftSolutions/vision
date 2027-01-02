@@ -46,6 +46,14 @@ Am Artikel eines Sets, Cases oder Racks steht der Bereich „Vision“ mit „Au
 - **Als neues Set anlegen** macht aus dem Aufbau einen eigenen Artikel mit Nummer und Name. Das alte Set bleibt.
 - Im Projekt steht ein Set mit Aufbau unter „Nicht zugeordnet“ als „als Ganzes“ und lässt sich in einem Stück setzen. Positionen in bestehenden Projekten ändern sich nicht.
 
+## Dokumente für die Crew
+Unter „Pläne“ legt „Ins Projekt“ das offene Dokument als PDF zu den Dateien des Projekts. Mit dem Haken „Für die Crew freigeben“ finden Freelancer es in ihrer
+Einladung nach der Zusage, über „Link für Crew“, im Crew-Plan und mit eigenem Zugang unter „Mein Kalender“.
+
+- Noch einmal ablegen ersetzt den alten Stand desselben Dokuments (gleicher Name, gleiches Unterprojekt), der Link bleibt. Von selbst aktualisiert sich nichts: Nach Änderungen im Plan neu ablegen.
+- Zurücknehmen geht im Projekt unter „Dateien“.
+- Das braucht StageCraft ab v0.5.0. Ein älteres legt das PDF nur ab, Vision sagt das dann. Ein PDF darf etwa 17 MB groß sein.
+
 ## Regeln (`src/core/sync.ts`)
 Je Artikel merkt sich der Plan unter `stock` vier Zahlen: `list` (Liste beim letzten Abgleich), `placed` (gesetzt), `aside` (nicht zugeordnet) und `over` (zu viel).
 Gebraucht wird `placed - over + aside`. So lassen sich Änderungen auf beiden Seiten auseinanderhalten, und keine überschreibt die andere.

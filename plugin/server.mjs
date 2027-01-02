@@ -106,11 +106,11 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
    * Aufruf der StageCraft-API mit dem Token des Plugins und der Sitzung der Person. Mit dem zweiten Kopf lässt
    * StageCraft nur zu, was beide dürfen, und merkt sich die Person statt des Plugins.
    */
-  async function request(who, method, path, body) {
+  async function request(who, method, path, body, type = "model/gltf-binary") {
     let res;
     const raw = Buffer.isBuffer(body);
     try {
-      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, ...who, ...(body ? { "content-type": raw ? "model/gltf-binary" : "application/json" } : {}) }, ...(body ? { body: raw ? body : JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
+      res = await fetch(`${url}/api/v1${path}`, { method, headers: { authorization: `Bearer ${access.token}`, ...who, ...(body ? { "content-type": raw ? type : "application/json" } : {}) }, ...(body ? { body: raw ? body : JSON.stringify(body) } : {}), redirect: "error", signal: AbortSignal.timeout(timeout) });
     } catch {
       throw new Refused(502, { error: "StageCraft ist nicht erreichbar." });
     }
@@ -172,6 +172,15 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if (!may && e.body?.details?.canForce) e.body.details.canForce = false;
         throw e;
       }
+    } },
+    // Fertiges PDF in die Dateien des Projekts. `slot` ersetzt den vorigen Stand desselben Dokuments, der Link der Crew bleibt
+    file: { right: "project.write", id: "project", max: 23_000_000, tooBig: "Das PDF ist zu groß, möglich sind etwa 17 MB.", run: async (id, b, claims, api) => {
+      const pdf = Buffer.from(String(b.pdf ?? ""), "base64"), name = String(b.name ?? "").trim();
+      if (!name || name.length > 200 || pdf.subarray(0, 5).toString() !== "%PDF-") throw new Refused(400, { error: "Anfrage ungültig" });
+      const q = new URLSearchParams({ name: `${name}.pdf`, crew: String(b.crew === true), slot: `vision:${uuid(b.subproject)}:${String(b.doc ?? name).slice(0, 100)}` });
+      const f = await api("POST", `/projects/${id}/files?${q}`, pdf, "application/pdf");
+      // Ein älteres StageCraft legt die Datei ab, kennt aber keine Freigabe für die Crew
+      return { name: f.name, crew: f.crewVisible ?? null };
     } },
     rooms: { right: "project.read", id: "subproject", run: (id, _, claims, api) => api("GET", `/subprojects/${id}/vision-rooms`) },
     room: { right: "project.read", id: "subproject", run: (id, b, claims, api) => api("GET", `/subprojects/${id}/vision-rooms/${uuid(b.room)}`) },
@@ -241,7 +250,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
       });
       res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
-    const json = async (max = 16_384) => {
+    const json = async (max = 16_384, tooBig = "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien.") => {
       const parts = [];
       let size = 0;
       for await (const c of req) {
@@ -249,7 +258,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         if ((size += c.length) > 24_000_000) req.destroy();
         else if (size <= max) parts.push(c);
       }
-      if (size > max) throw new Refused(413, { error: "Der Plan ist zu groß für StageCraft, möglich sind 2 MB. Meist liegt es an eigenen 3D-Dateien." });
+      if (size > max) throw new Refused(413, { error: tooBig });
       return JSON.parse(Buffer.concat(parts).toString("utf8") || "{}") ?? {};
     };
     try {
@@ -283,7 +292,7 @@ export function service({ url, dataDir, log = console, timeout = 15_000 }) {
         }
         const action = Object.hasOwn(actions, path.slice(8)) && path.startsWith("/ui/api/") ? actions[path.slice(8)] : null;
         if (action) {
-          const body = await json(action.max ?? 2_100_000);
+          const body = await json(action.max ?? 2_100_000, action.tooBig);
           const claims = verifySession(access?.secret, body.session);
           if (!claims) return send(401, { error: "Die Anmeldung aus StageCraft ist abgelaufen.", code: "session" });
           if (!state.context) await check();

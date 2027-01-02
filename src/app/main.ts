@@ -171,7 +171,7 @@ const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, sa
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); endTrace(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
 /** Patch und Dokumente statt der 3D-Ansicht, nur im Design */
 let patchOn = false;
-const sheets = new PlansView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, guarded: () => guarded, refused, dialog: (t, ...kids) => frame(t, ...kids), close: () => dialog.close(), paper: (n) => viewer.paper(n), loading: () => viewer.loading, bar: () => bar() }, () => { show(); bar(); }, saveAs);
+const sheets = new PlansView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, guarded: () => guarded, refused, dialog: (t, ...kids) => frame(t, ...kids), close: () => dialog.close(), paper: (n) => viewer.paper(n), loading: () => viewer.loading, bar: () => bar(), file: () => (cloud?.files ? (name, doc, pdf, crew) => cloud.file(name, doc, pdf, crew) : null) }, () => { show(); bar(); }, saveAs);
 viewer.complete = () => { if (patchOn && sheets.page === "docs") sheets.show(true); };
 function openPatch(page?: "patch" | "docs") { if (page) sheets.page = page; endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */

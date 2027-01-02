@@ -11,7 +11,7 @@ import { h, type Child } from "./dom.ts";
 import { draw, supply } from "./paperdraw.ts";
 import { icon } from "./picker.ts";
 
-export interface DocCtx { plan(): Plan; edit(f: () => void): void; say(t: string): void; save(name: string, data: BlobPart, type: string): void; dialog(title: string, ...kids: Child[]): void; close(): void; refused(): boolean; guarded(): boolean; /** Bild einer Ansicht, null solange Modelle laden */ paper(n: Need): Pic | null; loading(): boolean; redraw(): void; bar(): void }
+export interface DocCtx { plan(): Plan; edit(f: () => void): void; say(t: string): void; save(name: string, data: BlobPart, type: string): void; dialog(title: string, ...kids: Child[]): void; close(): void; refused(): boolean; guarded(): boolean; /** Bild einer Ansicht, null solange Modelle laden */ paper(n: Need): Pic | null; loading(): boolean; redraw(): void; bar(): void; /** Legt ein PDF ins Projekt von StageCraft, null ohne Verbindung */ file(): ((name: string, doc: string, pdf: Uint8Array, crew: boolean) => Promise<{ crew: boolean | null }>) | null }
 type Sel = { block: number } | { free: string } | null;
 const OWN = "vision.dokumentvorlagen", round = (x: number) => Math.round(x * 2) / 2, uid = () => newId().slice(0, 8);
 const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "Dokument";
@@ -47,10 +47,20 @@ export class DocView {
     const next = () => { const q = this.queue.shift(); if (!q) { this.busy = false; return; } if (!this.box.isConnected || !q.at.isConnected) { next(); return; } const p = this.pics.get(q.n.key) ?? this.c.paper(q.n); if (p) { this.pics.set(q.n.key, p); supply(this.box, q.n.key, p); } requestAnimationFrame(next); }; requestAnimationFrame(next);
   }
   private supply(d: Doc, out: Composed) { for (const e of d.layout.free ?? []) if (e.type === "image" && e.text) { const p = jpeg(e.text); if (p) this.pics.set(`frei:${e.id}`, p); } return out; }
-  private pdf(d: Doc) {
-    if (this.c.loading()) { this.c.say("Die 3D-Modelle laden noch, gleich noch einmal versuchen"); return; }
+  private made(d: Doc): { name: string; pages: number; data: Uint8Array } | null {
+    if (this.c.loading()) { this.c.say("Die 3D-Modelle laden noch, gleich noch einmal versuchen"); return null; }
     const out = this.supply(d, compose(d, this.src)); for (const n of out.needs) if (!this.pics.has(n.key)) { const p = this.c.paper(n); if (p) this.pics.set(n.key, p); }
-    this.c.save(`${clean(`${this.c.plan().name} ${d.name}`)}.pdf`, bytes(pdf(out.sheets, this.pics, `${this.c.plan().name}, ${d.name}`)) as BlobPart, "application/pdf"); this.c.say(`PDF mit ${out.sheets.length} ${out.sheets.length === 1 ? "Seite" : "Seiten"} gesichert`);
+    return { name: clean(`${this.c.plan().name} ${d.name}`), pages: out.sheets.length, data: bytes(pdf(out.sheets, this.pics, `${this.c.plan().name}, ${d.name}`)) };
+  }
+  private pdf(d: Doc) { const p = this.made(d); if (!p) return; this.c.save(`${p.name}.pdf`, p.data as BlobPart, "application/pdf"); this.c.say(`PDF mit ${p.pages} ${p.pages === 1 ? "Seite" : "Seiten"} gesichert`); }
+  /** Legt das Dokument als PDF ins Projekt. Die Crew sieht es nur mit dem Haken */
+  private hand(d: Doc) {
+    const send = this.c.file(); if (!send) return; const crew = h("input", { type: "checkbox", checked: true, id: "file-crew" }), ok = h("button", { className: "main", id: "file-ok" }, "Ablegen"), note = h("p", { className: "muted", role: "status" });
+    this.c.dialog("Ins Projekt legen", h("form", { className: "doc-hand", onsubmit: async (e: Event) => {
+      e.preventDefault(); const p = this.made(d); if (!p) return; ok.disabled = true; note.textContent = "Wird abgelegt";
+      try { const r = await send(p.name, d.name, p.data, crew.checked); this.c.close(); this.c.say(!crew.checked ? `„${d.name}“ liegt bei den Dateien des Projekts` : r.crew ? `„${d.name}“ liegt im Projekt, die Crew kann es abrufen` : `„${d.name}“ liegt im Projekt. Für die Freigabe an die Crew ist StageCraft noch zu alt`); } catch (x) { note.textContent = (x as Error).message; ok.disabled = false; }
+    } }, h("p", {}, `„${d.name}“ kommt als PDF zu den Dateien des Projekts. Lag es dort schon, ersetzt der neue Stand den alten.`), h("label", { className: "doc-check" }, crew, "Für die Crew freigeben"),
+      h("p", { className: "muted" }, "Freelancer finden es dann in ihrer Einladung nach der Zusage und über den Link für die Crew. Zurücknehmen geht jederzeit im Projekt unter „Dateien“."), note, h("div", { className: "row" }, ok)));
   }
 
   // ---------- Liste ----------
@@ -188,6 +198,6 @@ export class DocView {
   /** Knöpfe unter der Seite */
   bar(): HTMLElement[] {
     const d = this.open ? this.doc : null; if (!d) return []; const own = this.open.startsWith("eigen-");
-    return [h("button", { className: "main", id: "doc-pdf", onclick: () => this.pdf(this.doc!) }, "PDF sichern"), ...(this.c.guarded() ? [] : this.editing ? [h("button", { id: "doc-done", onclick: () => { this.editing = false; this.sel = null; this.c.redraw(); } }, "Fertig")] : [h("button", { id: "doc-edit", onclick: () => this.adopt() }, this.mine ? "Bearbeiten" : "Anpassen")]), ...(own ? [h("button", { onclick: () => { if (this.keep(this.own().filter((x) => `eigen-${x.id}` !== this.open))) { this.leave(); this.c.redraw(); } } }, "Vorlage löschen")] : [])];
+    return [h("button", { className: "main", id: "doc-pdf", onclick: () => this.pdf(this.doc!) }, "PDF sichern"), ...(this.c.file() ? [h("button", { id: "doc-file", title: "Als PDF zu den Dateien des Projekts, auch für die Crew", onclick: () => this.hand(this.doc!) }, "Ins Projekt")] : []), ...(this.c.guarded() ? [] : this.editing ? [h("button", { id: "doc-done", onclick: () => { this.editing = false; this.sel = null; this.c.redraw(); } }, "Fertig")] : [h("button", { id: "doc-edit", onclick: () => this.adopt() }, this.mine ? "Bearbeiten" : "Anpassen")]), ...(own ? [h("button", { onclick: () => { if (this.keep(this.own().filter((x) => `eigen-${x.id}` !== this.open))) { this.leave(); this.c.redraw(); } } }, "Vorlage löschen")] : [])];
   }
 }

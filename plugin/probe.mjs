@@ -32,6 +32,7 @@ export function fake() {
     lines: [],
     plan: { rev: 0, data: null, syncMode: "warn", alwaysAsk: false, updatedAt: null, updatedBy: null },
     calls: [],
+    files: [],
     rooms: [{ id: id(31), name: "Saal", modelFileId: null, rev: 1, updatedAt: "2030-04-01T08:00:00Z", updatedBy: "Kim Muster", data: hall() }, { id: id(32), name: "Foyer", modelFileId: null, rev: 0, updatedAt: null, updatedBy: null, data: null }],
     set: { id: SET, code: "S-1", name: "Lichtset", kind: "set", ownPrice: false, rev: 0, data: null, contentRev: "c1", updatedAt: null, updatedBy: null, content: new Map([[id(104), 2]]) },
     connected: true,
@@ -50,6 +51,13 @@ export function fake() {
   const routes = {
     [`GET /plugin-api`]: () => [200, { id: "p1", key: "vision", publicUrl: db.publicUrl, organization: { id: "o1", name: "Testfirma" } }],
     [`GET /projects/${PROJECT}`]: () => [200, { name: "Sommerfest", customerName: "geht Vision nichts an", subprojects: [{ id: SUB, name: "Hauptbühne" }, { id: id(12), name: "Foyer" }] }],
+    // Dateien des Projekts: derselbe Platz ersetzt den alten Stand
+    [`POST /projects/${PROJECT}/files`]: (pdf, q) => {
+      const slot = q.get("slot"), old = db.files.find((f) => f.slot === slot), f = Object.assign(old ?? { id: randomUUID(), slot }, { name: q.get("name"), crewVisible: q.get("crew") === "true", size: pdf.length });
+      if (!old) db.files.push(f);
+      const { crewVisible, ...bare } = f;
+      return [old ? 200 : 201, db.oldFiles ? bare : f];
+    },
     [`GET /articles`]: () => [200, { items: db.articles.map((a) => ({ id: a.id, name: a.name, libraryId: a.libraryId, rentalPrice: 1 })), total: db.articles.length }],
     [`GET /subprojects/${SUB}/vision-plan`]: () => [200, db.plan],
     [`PUT /subprojects/${SUB}/vision-plan`]: (b) => {
@@ -104,7 +112,7 @@ export function fake() {
     // Räume speichert das Plugin im Namen der Person, alles andere mit ihrer Sitzung
     const behalf = req.headers["x-stagecraft-user"], locations = / \/rooms\//.test(key);
     const person = key === "GET /plugin-api" || (locations && behalf) || (!db.expired && verifySession(SECRET, req.headers["x-stagecraft-session"]));
-    const [status, body] = !ok ? [401, { error: "unauthorized" }] : !person ? [401, { error: "plugin_session_invalid" }] : locations && !(behalf && db.connected) ? [403, { error: "user_not_connected" }] : Object.hasOwn(routes, key) ? routes[key](parts.length ? JSON.parse(Buffer.concat(parts).toString("utf8")) : {}) : [404, { error: "not_found" }];
+    const [status, body] = !ok ? [401, { error: "unauthorized" }] : !person ? [401, { error: "plugin_session_invalid" }] : locations && !(behalf && db.connected) ? [403, { error: "user_not_connected" }] : Object.hasOwn(routes, key) ? routes[key](!parts.length ? {} : req.headers["content-type"] === "application/pdf" ? Buffer.concat(parts) : JSON.parse(Buffer.concat(parts).toString("utf8")), new URL(req.url, "http://probe").searchParams) : [404, { error: "not_found" }];
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   });

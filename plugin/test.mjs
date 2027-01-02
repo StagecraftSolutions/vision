@@ -113,6 +113,32 @@ test("Planer im Projekt: Rechte aus der Sitzung, Plan, Konflikt, Material und Pr
   assert.equal((await fetch(`${p.vision}/assets/..%2f..%2fplugin/server.mjs`)).status, 404);
 });
 
+test("Dokumente ins Projekt legen, auch für die Crew", async (t) => {
+  const p = await probe();
+  t.after(p.close);
+  const call = async (body, claims = {}) => {
+    const res = await fetch(`${p.vision}/ui/api/file`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: session2(claims), project: PROJECT, subproject: SUB, ...body }) });
+    return [res.status, await res.json()];
+  };
+  const pdf = Buffer.from("%PDF-1.4 Probe").toString("base64"), doc = { name: "Sommerfest Patchplan", doc: "Patchplan", pdf };
+  assert.deepEqual(await call({ ...doc, crew: true }), [200, { name: "Sommerfest Patchplan.pdf", crew: true }]);
+  // Der neue Stand ersetzt den alten, ohne Haken sieht ihn die Crew nicht mehr
+  assert.deepEqual(await call({ ...doc, name: "Anders Patchplan" }), [200, { name: "Anders Patchplan.pdf", crew: false }]);
+  assert.deepEqual(p.db.files.map((f) => [f.name, f.slot, f.size]), [["Anders Patchplan.pdf", `vision:${SUB}:Patchplan`, 14]]);
+  await call({ ...doc, doc: "Bühnenbauplan" });
+  assert.equal(p.db.files.length, 2);
+  assert.equal((await call({ ...doc, crew: true }, { permissions: ["project.read"] }))[0], 403);
+  assert.equal((await call({ ...doc, pdf: Buffer.from("<html>").toString("base64") }))[0], 400);
+  assert.equal((await call({ ...doc, subproject: "x" }))[0], 400);
+  // Mehr als der Plan darf, aber nicht beliebig viel
+  const big = (mb) => Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(mb * 1e6)]).toString("base64");
+  assert.equal((await call({ ...doc, pdf: big(5) }))[0], 200);
+  assert.deepEqual(await call({ ...doc, pdf: big(17.5) }), [413, { error: "Das PDF ist zu groß, möglich sind etwa 17 MB." }]);
+  // Ein älteres StageCraft meldet keine Freigabe zurück
+  p.db.oldFiles = true;
+  assert.equal((await call({ ...doc, crew: true }))[1].crew, null);
+});
+
 test("Räume der Location und Sets", async (t) => {
   const p = await probe();
   t.after(p.close);

@@ -19,6 +19,9 @@ Projektmappe, Bühnenbauplan, Patchplan, Patch nach Adresse, Line-Array-Blatt, A
 ## Bedienung
 Wie im Vorlageneditor von StageCraft: Baustein anklicken und daneben einstellen, auf der Seite ziehen. Der linke und rechte Rand eines Bausteins setzt daneben, oben und unten darüber und darunter. Am Handy liegt die Einstellung unten, verschoben wird dort mit den Pfeilen in der Liste. Die Handysperre gilt auch hier.
 
+## Ins Projekt legen
+In StageCraft legt „Ins Projekt“ das offene Dokument als PDF zu den Dateien des Projekts, auf Wunsch für die Crew freigegeben. Mehr dazu in [stagecraft.md](stagecraft.md#dokumente-für-die-crew).
+
 ## Technik
 - Der Aufbau der Bausteine (Breite, Reihen, freie Elemente, Variablen in geschweiften Klammern) folgt StageCraft. Der Code ist eigener: StageCraft nutzt React und einen Druckdienst auf dem Server, Vision läuft ohne beides im Browser.
 - `src/core/docs.ts` setzt die Seiten in Millimetern, `src/core/paper.ts` schreibt das PDF, `src/app/paperdraw.ts` zeigt dieselben Seiten als Vorschau. Die Ansichten rendert `Viewer.paper`.

@@ -179,6 +179,13 @@ export class StageCraft {
     } catch (e) { return (e as Error).message; } finally { this.busy = false; this.host.redraw(); }
   }
 
+  /** Ob sich Dokumente ins Projekt legen lassen */
+  get files() { return this.write && !this.set && this.host.on(); }
+  /** Legt ein PDF in die Dateien des Projekts, auf Wunsch für die Crew freigegeben. Derselbe Name ersetzt den vorigen Stand */
+  async file(name: string, doc: string, pdf: Uint8Array, crew: boolean): Promise<{ crew: boolean | null }> {
+    let s = ""; for (let k = 0; k < pdf.length; k += 0x8000) s += String.fromCharCode(...pdf.subarray(k, k + 0x8000)); return this.call("file", { name, doc, crew, pdf: btoa(s) });
+  }
+
   private async prices() {
     if (this.busy) return; if (!this.sure) { this.sure = true; this.host.redraw(); return; } this.sure = false; this.busy = true;
     try { await this.call("prices"); await this.refresh(); this.host.say("Preise übernommen"); } catch (e) { this.error = (e as Error).message; } finally { this.busy = false; this.host.redraw(); }

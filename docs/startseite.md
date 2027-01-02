@@ -15,7 +15,7 @@ ein Teil (`chooseNew` in `main.ts`). „Venue planen“, „Rack bauen“ und di
 ## Einzeln öffnen
 Ein Rack, eine Bühne, ein Traversenkonstrukt oder eine Rackblende geht ohne Design darunter auf (`solo`). „Fertig“ führt zur
 Startseite, das Ergebnis liegt unter „Baugruppen“ oder „Komponenten“ und lässt sich in jedes Design einsetzen. Auch nach dem
-Neuladen geht es dort weiter. Ein Line-Array braucht Bühne und Aufhängung, deshalb öffnet es sich in einem kleinen Design.
+Neuladen geht es dort weiter. Ein Line-Array und eine LED-Wand brauchen ihre Aufhängung, deshalb öffnen sie sich in einem kleinen Design.
 
 Jeder Eintrag hat eine Adresse, zum Beispiel für Verweise von außen:
 

@@ -10,17 +10,20 @@ export const SOURCES = { bild: "Bild", video: "Video", kamera: "Kamera", fenster
 /** Wie eigener Inhalt auf die Wand passt: bis an den Rand und beschnitten, ganz zu sehen mit schwarzem Rand, oder verzerrt */
 export const FITS = { voll: "Füllen", ganz: "Einpassen", strecken: "Strecken" } as const;
 export type Fit = keyof typeof FITS;
-/** Einstellung am Modul, nur abweichende Werte. `dim` 0 bis 100 %, `media` und `fit` gelten bei `show` = eigen */
-export interface Play { show?: Show; dim?: number; media?: Media; fit?: Fit }
+/** Ausschnitt des Quellbilds als Anteil seiner Breite und Höhe: links, oben, Breite, Höhe. Darf überstehen, dort bleibt die Wand schwarz */
+export type Region = [number, number, number, number];
+/** Einstellung am Modul, nur abweichende Werte. `dim` 0 bis 100 %, `media`, `fit` und `map` gelten bei `show` = eigen, `map` geht vor `fit` */
+export interface Play { show?: Show; dim?: number; media?: Media; fit?: Fit; map?: Region }
 /** Eigene Muster, gezeichnet in src/app/screens.ts. Reihenfolge = Nummer dort */
 export const SHOWS = { verlauf: "Farbverlauf", strahlen: "Strahlen", wellen: "Wellen", test: "Testbild", weiss: "Weiß", aus: "Aus", eigen: "Eigener Inhalt" } as const;
 export type Show = keyof typeof SHOWS;
-/** Vollständige Einstellung. `media` und `fit` nur, solange eigener Inhalt läuft */
-export interface Playing { show: Show; dim: number; fit?: Fit; media?: Media }
-export const play = (i: Pick<Item, "play">): Playing => ({ show: i.play?.show ?? "verlauf", dim: Math.min(100, Math.max(0, i.play?.dim ?? 60)), ...(i.play?.show === "eigen" ? { fit: i.play.fit ?? "voll", ...(i.play.media ? { media: i.play.media } : {}) } : {}) });
-/** Ausschnitt des Bilds auf der Wand: Anteil der Bildbreite und -höhe, den die Wand abdeckt. Über 1 bleibt ein Rand */
-export function crop(fit: Fit, wall: [number, number], pic: [number, number]): [number, number] {
-  const k = wall[0] / wall[1] / (pic[0] / pic[1]); return fit === "strecken" ? [1, 1] : fit === "voll" ? [Math.min(1, k), Math.min(1, 1 / k)] : [Math.max(1, k), Math.max(1, 1 / k)];
+/** Vollständige Einstellung. `media`, `fit` und `map` nur, solange eigener Inhalt läuft */
+export interface Playing { show: Show; dim: number; fit?: Fit; media?: Media; map?: Region }
+export const play = (i: Pick<Item, "play">): Playing => ({ show: i.play?.show ?? "verlauf", dim: Math.min(100, Math.max(0, i.play?.dim ?? 60)), ...(i.play?.show === "eigen" ? { fit: i.play.fit ?? "voll", ...(i.play.media ? { media: i.play.media } : {}), ...(i.play.map ? { map: i.play.map } : {}) } : {}) });
+/** Ausschnitt des Bilds, den eine Wand zeigt */
+export function region(p: Pick<Playing, "fit" | "map">, wall: [number, number], pic: [number, number]): Region {
+  if (p.map) return p.map; const fit = p.fit ?? "voll", k = wall[0] / wall[1] / (pic[0] / pic[1]), [w, h] = fit === "strecken" ? [1, 1] : fit === "voll" ? [Math.min(1, k), Math.min(1, 1 / k)] : [Math.max(1, k), Math.max(1, 1 / k)];
+  return [(1 - w) / 2, (1 - h) / 2, w, h];
 }
 
 /** Zusammenhängende Fläche gleich ausgerichteter Module. Ursprung ist die Mitte des umschließenden Rechtecks */
@@ -51,5 +54,6 @@ export function walls(items: Item[], parts: Record<string, Part>): Wall[] {
 
 const vec = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x));
 export const validScreen = (s: Screen) => !!s && vec(s.origin, 3) && vec(s.size, 2) && vec(s.px, 2) && [...s.size, ...s.px].every((x) => x > 0);
-export const validPlay = (p: Play) => !!p && typeof p === "object" && Object.keys(p).every((k) => ["show", "dim", "media", "fit"].includes(k)) && (p.show === undefined || Object.hasOwn(SHOWS, p.show)) && (p.dim === undefined || (Number.isFinite(p.dim) && p.dim >= 0 && p.dim <= 100))
+export const validPlay = (p: Play) => !!p && typeof p === "object" && Object.keys(p).every((k) => ["show", "dim", "media", "fit", "map"].includes(k)) && (p.show === undefined || Object.hasOwn(SHOWS, p.show)) && (p.dim === undefined || (Number.isFinite(p.dim) && p.dim >= 0 && p.dim <= 100))
+  && (p.map === undefined || (vec(p.map, 4) && p.map[2] > 0 && p.map[3] > 0 && p.map.every((x) => Math.abs(x) <= 100)))
   && (p.fit === undefined || Object.hasOwn(FITS, p.fit)) && (p.media === undefined || (!!p.media && typeof p.media === "object" && Object.hasOwn(SOURCES, p.media.kind) && [p.media.id, p.media.name].every((x) => typeof x === "string" && x.length <= 200)));

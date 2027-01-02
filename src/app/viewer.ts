@@ -1023,7 +1023,7 @@ export class Viewer {
     el.addEventListener("dblclick", (e) => { if (e.timeStamp - twice > 600) double(e); });
     const double = (e: MouseEvent) => {
       if (this.tape) return; if (this.seek) { this.seek.finish(); return; } aim(e);
-      if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; }
+      if (this.view === "live") { const p = this.hit(ray, true), l = this.active().filter((i) => this.sel.has(i.id) && this.plan.parts[i.part].beam); if (p && l.length && !lampAt()) { this.on.aim(new Map(l.map((i) => [i.id, p.toArray().map(Math.round) as Vec3])), true); return; } const h = pick(); if (h && this.plan.parts[this.plan.items.find((i) => i.id === h.id)!.part].screen) this.on.open(h.id); return; }
       const h = touch(e), ground = h || this.task ? null : ray.intersectObjects(this.room.children, false).find((x) => x.object.userData.room); if (ground && !this.inside && !this.pale) { this.on.room(ground.object.userData.room); return; }
       if (!h && (this.focus || this.pale) && !this.task) { this.on.exit?.(); return; }
       if (h && !this.task && !this.on.open(h.id)) this.on.select(whole(connected(h.id, this.active(), this.plan.parts), this.active(), this.scope)); };

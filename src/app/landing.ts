@@ -49,7 +49,7 @@ export class Home {
           h("p", {}, "Plane eine ganze Veranstaltung oder nur ein einzelnes Rack. Vision läuft im Browser, ohne Anmeldung, und deine Pläne bleiben auf deinem Gerät."),
           h("h2", {}, "Was möchtest du machen?"),
           h("div", { className: "home-go" }, h("button", { className: "main", id: "home-new", onclick: () => this.c.create() }, "Neues Design anlegen"), this.link("venue", { className: "button" }, "Venue planen"), this.link("rack", { className: "button" }, "Rack bauen")),
-          h("p", { className: "home-more" }, "Oder nur ein Teil: ", ...["line-array", "buehne", "traversen", "rackblende"].flatMap((k, i) => [i ? ", " : "", h("a", { href: `#start-${k}`, onclick: (e: MouseEvent) => { e.preventDefault(); $(`start-${k}`).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, STARTS.find((s) => s.key === k)!.title)])), this.note)),
+          h("p", { className: "home-more" }, "Oder nur ein Teil: ", ...["line-array", "led-wand", "buehne", "traversen", "rackblende"].flatMap((k, i) => [i ? ", " : "", h("a", { href: `#start-${k}`, onclick: (e: MouseEvent) => { e.preventDefault(); $(`start-${k}`).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, STARTS.find((s) => s.key === k)!.title)])), this.note)),
       h("div", { className: "home-body" }, ...this.last(recent),
         h("h2", {}, "Einzeln konfigurieren oder ein Beispiel öffnen"), h("p", { className: "home-lead" }, "Jeder Konfigurator geht für sich allein auf. Racks, Bühnen, Traversenkonstrukte und Rackblenden kannst du später in jedes Design einsetzen."),
         ...STARTS.map((s) => this.row(s)), this.files()));

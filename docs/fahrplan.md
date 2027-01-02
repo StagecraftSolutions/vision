@@ -40,8 +40,8 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Weitere Lastdaten in der Library | #55 |
 | Erledigt: Fangseile planen, zählen und mit dem Gerätegewicht vergleichen | #56 |
 | Laser: Strahlen, Fächer und Flächen im Nebel sind da ([laser.md](laser.md)), offen sind Publikumsbereich, echte Geräte und DMX | #62 |
-| Erledigt: LED-Wand aus Modulen, Bild und Licht in der Live-Ansicht, eigenes Video, Kamera und Fenster, Festivalbühne ([led-wand.md](led-wand.md)) | |
-| Perspektive: LED-Wand aus Breite und Höhe erzeugen, an Traverse auf zwei Gabelliften | #58 |
+| Erledigt: LED-Wand aus Modulen, Bild und Licht in der Live-Ansicht, eigenes Video, Kamera und Fenster, eigene Ansicht zum Bauen nach Breite und Höhe, Bildausschnitt je Wand, Festivalbühne ([led-wand.md](led-wand.md)) | |
+| Perspektive: LED-Wand an Traverse auf zwei Gabelliften als Beispiel | #58 |
 | Erledigt: Line-Array in eigener Ansicht, Abstrahlung im Schnitt aus Datenblattwerten, Aufbauanleitung ([line-array.md](line-array.md)) | #42, #43, #44 |
 | Lautsprecherdaten (GLL) warten auf den Hersteller des Formats, danach genauere Prediction mit Subs | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |

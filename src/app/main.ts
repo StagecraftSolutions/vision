@@ -34,6 +34,7 @@ import { Tree } from "./tree.ts";
 import { DeckPlan, type Face as StageFace } from "./deckplan.ts";
 import { isDeck } from "../core/decks.ts";
 import { couple, couplerOf, couplers, type Coupler } from "../core/coupler.ts";
+import { walls } from "../core/screen.ts";
 import { adjust, type Axis, axesOf, hungBy, link, linked, rigid } from "../core/axes.ts";
 import { swap } from "../core/swap.ts";
 import { attach, clashes, connected, mates, moved, type Mate, type Pose } from "../core/snap.ts";
@@ -68,6 +69,7 @@ import { lampList, lampPanel, lookBar, slider, type Ctx } from "./lightpanel.ts"
 import { effectList, effectPanel, fireBar, key as fireKey, listen } from "./effectpanel.ts";
 import { laserBar, laserKey, laserList, laserPanel } from "./laserpanel.ts";
 import { feeds } from "./feeds.ts";
+import { WallView } from "./wallview.ts";
 import { screenList, screenPanel } from "./screenpanel.ts";
 import { Library, type Inlays } from "./library.ts";
 import { icon, Picker } from "./picker.ts";
@@ -173,11 +175,15 @@ function setFace(id: string, face: Face) { edit(() => { const i = plan.items.fin
 /** Eigene Ansicht für ein Line-Array. Sie liegt über dem Raum, darunter bleibt alles stehen, wie es war */
 const rig = new ArrayView($("array"), { plan: () => plan, edit, drag, commit, say, safe: () => guarded, unlock: () => setGuard(false), dialog: (t, ...kids) => frame(t, ...kids), scan: (from, ahead, us) => viewer.slice(from, ahead, us), close() { if (dragged) commit(); rig.hide(); show(); $("stage").focus?.(); } });
 function openArray(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); endTrace(); if (!sel.includes(id)) sel = [id]; return rig.show(id); }
+/** Öffnet die LED-Wand, zu der das Teil gehört, und wählt sie ganz */
+function openWall(id: string): boolean { if (plan.level === "komponente") return false; if (dragged) commit(); if (!plan.parts[plan.items.find((i) => i.id === id)?.part ?? ""]?.screen) return false; endTrace(); return led.show(id) && (show(), true); }
+/** Schließt die eigenen Ansichten für Line-Array und LED-Wand */
+function shut() { if (rig.open) rig.hide(); if (led.open) led.hide(); }
 /** Patch und Dokumente statt der 3D-Ansicht, nur im Design */
 let patchOn = false;
 const sheets = new PlansView($("stage"), { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, edit, modes, say, guarded: () => guarded, refused, dialog: (t, ...kids) => frame(t, ...kids), close: () => dialog.close(), paper: (n) => viewer.paper(n), loading: () => viewer.loading, bar: () => bar(), file: () => (cloud?.files ? (name, doc, pdf, crew) => cloud.file(name, doc, pdf, crew) : null) }, () => { show(); bar(); }, saveAs);
 viewer.complete = () => { if (patchOn && sheets.page === "docs") sheets.show(true); };
-function openPatch(page?: "patch" | "docs") { if (page) sheets.page = page; endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); if (rig.open) rig.hide(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
+function openPatch(page?: "patch" | "docs") { if (page) sheets.page = page; endTrace(); planner.close(); viewer.measure(null); if (dragged) commit(); shut(); cabling.on = false; cabling.clear(); if (viewer.view === "live") viewer.setView(before); flatItem = ""; patchOn = true; tabs(); show(); bar(); }
 /** Bühnenplatten in 2D statt der 3D-Ansicht */
 const planner = new DeckPlan($("stage"), { plan: () => plan, items: () => (inRoom ? inside(plan, inRoom) : activeItems(plan)), sel: () => sel, select(ids) { plane = ""; sel = ids; show(); bar(); }, edit(f) { edit(f); bar(); }, library: () => lib.parts, say, hint(t) { $("hint").textContent = t; }, menu, changed() { left(); bar(); }, close() { closeDecks(); }, height: () => deckHeight, setHeight(v) { deckHeight = v; }, whole: () => isStage(),
   marks: () => ({ plane: viewer.plane.on, shown: viewer.plane.shown, curve: viewer.curve, hub: viewer.hub, ...viewer.handles }), pull: pullGrip, pickPlane(id) { pickPlane(id); }, movePlane(id, at, by, done) { dragPlane(id, at, by, done); }, arrange: arrangeSign });
@@ -312,7 +318,7 @@ function settled(before: string) { if (plan.twins || plan.paths) settle(plan, (J
 function commit() { if (dragged && dragged !== state()) { undo.push(dragged); if (undo.length > 100) undo.shift(); redo = []; touch(); } dragged = ""; show(); }
 function step(from: string[], to: string[]) { if (refused()) return; endTrace(); if (dragged) commit(); const s = from.pop(); if (!s) return; to.push(state()); delete plan.listen; delete plan.look; delete plan.twins; delete plan.planes; delete plan.paths; delete plan.groups; delete plan.assemblies; delete plan.kind; delete plan.rooms; delete plan.buy; delete plan.counts; delete plan.lift; delete plan.mvr; delete plan.runs; delete plan.about; delete plan.docs; Object.assign(plan, JSON.parse(s)); touch(); show(); bar(); }
 /** Racks öffnen in der festen Ansicht von vorn, Rackblenden in 2D, alles andere räumlich. `view` ist die Ansicht, in die es zurückgeht */
-function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) guard(phone() && p.items.length > 0); document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); rig.hide(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (other) { sheets.docs.leave(); sheets.page = "docs"; } if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
+function openPlan(p: Plan, inside = false, view?: View) { endTrace(); const other = !inside && p.id !== plan.id; if (other) guard(phone() && p.items.length > 0); document.body.classList.remove("boot"); if (!behind) home.close(); planner.close(); viewer.measure(null); shut(); if (!inside) { trail = []; solo = false; peek = ""; } truss = null; inRoom = ""; cabling.on = false; cabling.clear(); plan = structuredClone(p); ensurePlanes(plan); sel = []; inGroup = plane = lastPlane = ""; viewer.veiled.clear(); parts.reset(); undo = []; redo = []; last = state(); conflict = null; dragged = ""; flatOn = true; flatItem = ""; patchOn = false; if (other) { sheets.docs.leave(); sheets.page = "docs"; } if (!p.level) current(p.id); notice.reset(inside); show(); const v = p.level ? (p.level === "baugruppe" && p.kind === "rack" ? "vorn" : p.level === "baugruppe" && p.kind === "buehne" ? "oben" : "3d") : view ?? viewer.view; if (v !== viewer.view) viewer.setView(v); if (isStage()) { planner.show("oben"); show(); } tabs(); viewer.start(other); bar(); savedText(); }
 
 // ---------- Ebenen: Komponente und Baugruppe im eigenen Editor ----------
 async function reload() { docs = [...(await store.all("komponente").catch(() => [])), ...(await store.all("baugruppe").catch(() => []))].map((r) => r.plan).filter((d) => !d.id.startsWith("sc-")); lib.setOwn(docs.filter((d) => d.level === "komponente").map(partOf)); left(); }
@@ -360,7 +366,7 @@ function openComponent(p: Part) {
 }
 function openItem(i?: Item): boolean {
   if (!i || plan.level === "komponente") return false;
-  if (openArray(i.id)) return true;
+  if (openArray(i.id) || (!i.asm && openWall(i.id))) return true;
   const g = outer(i, scope()); if (g) { enterGroup(g); sel = grab([i.id]); show(); return true; }
   const c = !plan.level && !i.asm && rackOf(i);
   if (i.asm) openAssembly(i.asm.of); else if (c && !c.asm) void openRack(c); else if (faced(plan.parts[i.part])) openFace(i.id); else if (plan.parts[i.part].make) openComponent(plan.parts[i.part]); else return openStage(i) || openTruss(i);
@@ -715,7 +721,7 @@ const arranging = new Arrange({ plan: () => plan, movers, sel: () => sel, select
 let barFor = "";
 /** Gerade wird im Bild ein Gurt, ein Pfad oder ein Mittelpunkt gezeigt */
 let trace: Trace | null = null;
-function startTrace(t: Trace) { closeMenu(); if (phone()) scrollTo({ top: 0 }); arranged.hidden = true; if (flatItem || patchOn || rig.open || viewer.view === "live") setView("3d"); viewer.measure(null); trace = t; viewer.trace(t); planner.trace(t); clearTimeout(said); $("hint").textContent = t.text(); bar(); }
+function startTrace(t: Trace) { closeMenu(); if (phone()) scrollTo({ top: 0 }); arranged.hidden = true; if (flatItem || patchOn || rig.open || led.open || viewer.view === "live") setView("3d"); viewer.measure(null); trace = t; viewer.trace(t); planner.trace(t); clearTimeout(said); $("hint").textContent = t.text(); bar(); }
 function endTrace() { if (!trace) return; trace = null; viewer.trace(null); planner.trace(null); $("hint").textContent = ""; bar(); }
 /** Liste der Anordnungen, aus dem Menü, der rechten Spalte und der Leiste */
 function arrangeMenu(x: number, y: number, mirror = false) {
@@ -744,11 +750,11 @@ function menu(x: number, y: number) {
   if (plan.level === "komponente") return;
   const items = chosen(), one = items.length === 1, locked = items.length > 0 && items.every((i) => i.locked);
   const entry = (name: string, key: string, run: () => void) => h("button", { role: "menuitem", onclick: () => { closeMenu(); run(); } }, h("span", {}, name), h("small", {}, key)), at = plane && named(plan, plane);
-  const under = viewer.under, mine = groupsOf(items), full = exactly(plan, items), array = one && arrayOf(items[0].id, activeItems(plan), plan.parts) ? items[0].id : under && items.some((i) => i.id === under) && arrayOf(under, activeItems(plan), plan.parts) ? under : "", kinds = new Set(items.map((i) => i.part)).size;
+  const under = viewer.under, mine = groupsOf(items), full = exactly(plan, items), array = one && arrayOf(items[0].id, activeItems(plan), plan.parts) ? items[0].id : under && items.some((i) => i.id === under) && arrayOf(under, activeItems(plan), plan.parts) ? under : "", lit = [items[0]?.id, under].find((id) => id && items.some((i) => i.id === id && !i.asm && plan.parts[i.part].screen)) ?? "", kinds = new Set(items.map((i) => i.part)).size;
   // Nur was gerade geht, in Blöcken
   const blocks: (HTMLElement | false | "" | null | undefined)[][] = at ? [[entry("Umbenennen", "F2", rename), entry(at.hidden ? "Einblenden" : "Ausblenden", "", () => hidePlane(plane)), entry("Entfernen", "Entf", () => removePlane(plane))]]
     : !items.length ? [[entry("Alles auswählen", "Strg A", selectAll), entry("Alles zeigen", "F", () => viewer.fit()), plan.items.some((i) => i.locked) && entry("Alles entsperren", "", () => edit(() => { for (const i of plan.items) delete i.locked; })), (viewer.veiled.size > 0 || viewer.hidden.size > 0) && entry("Alles einblenden", "", () => { viewer.veiled.clear(); viewer.hidden.clear(); show(); })], [!!inGroup && entry(`„${groupName(plan, inGroup)}“ verlassen`, "Esc", leaveGroup), entry("Ebene, Achse oder Pfad anlegen", "▸", () => planeMenu(x, y))]]
-    : [[!planner.live && !isStage() && items.some((i) => isDeck(plan.parts[i.part])) && entry("Als Bühne bearbeiten", "", () => openDecks(items.map((i) => i.id))), !!array && entry("Line-Array bearbeiten", "", () => openArray(array)), full && mine.includes(full) && entry("Gruppe öffnen", "", () => enterGroup(full)), !plan.level && only(items) && entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of))],
+    : [[!planner.live && !isStage() && items.some((i) => isDeck(plan.parts[i.part])) && entry("Als Bühne bearbeiten", "", () => openDecks(items.map((i) => i.id))), !!array && entry("Line-Array bearbeiten", "", () => openArray(array)), !!lit && entry("LED-Wand bearbeiten", "", () => openWall(lit)), full && mine.includes(full) && entry("Gruppe öffnen", "", () => enterGroup(full)), !plan.level && only(items) && entry("Baugruppe bearbeiten", "", () => openAssembly(only(items)!.of))],
       [items.length > 1 && !full && entry("Gruppieren", "G", group), mine.length > 0 && entry("Gruppe auflösen", "Umschalt G", ungroup), full && mine.includes(full) && entry("Umbenennen", "F2", rename), !plan.level && !only(items) && items.length > 1 && entry("Als Baugruppe speichern", "", saveAssembly), entry(kinds === 1 ? "Alle dieser Art auswählen" : "Alle dieser Arten auswählen", "", sameKind)],
       [arranging.can(items) && entry("Anordnen", "▸", () => arrangeMenu(x, y)), !locked && !items.some((i) => i.locked) && entry("Von Punkt zu Punkt verschieben", "P", pointToPoint)],
       [entry("Ausblenden", "", () => { for (const i of items) viewer.veiled.add(i.id); sel = []; show(); }), entry(locked ? "Entsperren" : "Sperren", "S", lock), entry("Kopieren", "D", duplicate), !locked && kinds === 1 && !mounted() && !only(items) && entry("Ersetzen", "E", exchange), !locked && entry(one ? "Löschen" : `${items.length} Teile löschen`, "Entf", remove)]];
@@ -814,7 +820,7 @@ function setView(v: View) {
     if (!Viewer.live(viewer)) { frame("Live-Ansicht", h("p", { className: "note" }, "Diese Grafikkarte oder dieser Browser kann die Live-Ansicht nicht zeichnen. Nötig ist WebGL 2 mit Gleitkomma-Bildern.")); return; }
     before = viewer.view;
   }
-  if (v === "live") endTrace(); if (rig.open) rig.hide();
+  if (v === "live") endTrace(); shut();
   const face = (planner.live || isStage()) && !cabling.on ? faceOf(v) : null; if (face) { viewer.measure(null); planner.show(face); } else planner.hide();
   if (dragged) commit(); viewer.setView(v); tabs(); show(); bar();
 }
@@ -828,8 +834,10 @@ const flight = new Flight($("stage"), { viewer, bar: () => bar(), say, dialog: (
 const flyTool = () => { const b = tool("drohne", "Fliegen", { id: "fly-start", title: "Mit der FPV-Fernbedienung oder der Tastatur durch den Plan fliegen", onclick: () => { if (dragged) commit(); flight.start(); } }); b.classList.add("desk"); return b; };
 const dmxButton = () => tool("pult", dmx.state === "aus" ? "DMX-Eingang" : dmx.state === "an" ? "DMX-Eingang: an" : "DMX-Eingang: keine Verbindung", { id: "dmx-in", title: "Lampen folgen dem Lichtpult über Art-Net oder sACN", on: dmx.state === "an", keep: dmx.state !== "aus", onclick: () => dmx.open() });
 const ctx: Ctx = { plan: () => plan, sel: () => sel, select: (ids) => { sel = ids; show(); }, viewer, edit, drag, commit };
+/** Eigene Ansicht der LED-Wand: bauen und Bildausschnitt */
+const led = new WallView($("led"), { ...ctx, library: () => lib.parts.values(), mark: (ids) => { sel = ids; }, say, safe: () => guarded, unlock: () => setGuard(false), close() { if (dragged) commit(); led.hide(); show(); $("stage").focus?.(); } });
 /** Eigener Inhalt der LED-Wände. Kamera und Fenster gehören diesem Fenster, das Live-Bild leiht sie sich */
-window.visionFeeds = feeds; feeds.on(() => { mirror.update(); left(); right(); });
+window.visionFeeds = feeds; feeds.on(() => { mirror.update(); left(); right(); led.update(); });
 /** Nebel und Belichtung gehören zum Ansehen und gehen auch gesperrt */
 const looks: Ctx = { ...ctx, edit: (f) => freely(() => edit(f)), drag: (f) => freely(() => drag(f)) };
 
@@ -967,7 +975,7 @@ function right() {
   if (inCloud() && !items.length && !plane && viewer.view !== "live") out.push(...cloud!.panel());
   for (const c of plan.choices ?? []) out.push(h("div", { className: "choice" }, h("label", {}, c.name, h("select", { "data-choice": c.id, onchange: (e: Event) => { const v = +(e.target as HTMLSelectElement).value; edit(() => { plan.choices!.find((x) => x.id === c.id)!.active = v; }); } }, ...c.options.map((o, i) => h("option", { value: String(i), selected: i === c.active }, o))))));
   if (viewer.view === "live") {
-    const l = [...effectPanel(ctx, true), ...laserPanel(ctx), ...screenPanel(ctx), ...lampPanel(ctx)]; out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
+    const l = [...effectPanel(ctx, true), ...laserPanel(ctx), ...(led.open ? [] : screenPanel(ctx, (id) => void openWall(id))), ...lampPanel(ctx)]; out.push(...(l.length ? l : [h("h2", {}, "Lampe auswählen"), h("p", { className: "muted" }, "Links in der Liste oder direkt im Bild anklicken, Umschalt wählt dazu. Danach lassen sich Helligkeit, Richtung, Farbe, Gobo und mehr einstellen.")]));
     $("right").replaceChildren(...out.filter((c): c is Node => c instanceof Node)); return;
   }
   if (cabling.on) { fill([...out, ...cabling.right()]); return; }
@@ -1015,11 +1023,11 @@ function right() {
       h("button", { title: "Taste S", onclick: lock }, items.every((i) => i.locked) ? "Entsperren" : "Sperren"), h("button", { title: "Taste D: Kopie für sich", onclick: duplicate }, "Kopieren"), !fixed && !slot && !asm && !isPoint(plan.parts[items[0].part]) && items.every((i) => i.part === items[0].part) && h("button", { id: "swap", title: "Taste E: anderes Modell an derselben Stelle", onclick: exchange }, "Ersetzen"), arranging.can(items) && h("button", { id: "arrange", title: "Spiegeln, in einer Reihe, entlang einer Linie oder auf einem Kreis", onclick: arrangeTool }, "Anordnen"), inCloud() && cloud!.canShelve(items) && h("button", { id: "shelve", title: "Nimmt es aus dem Plan, in der Materialliste bleibt es", onclick: () => { const ids = items.map((i) => i.id); edit(() => { cloud!.shelve(ids); sel = []; }); } }, "Zurücklegen"), !items.every((i) => i.locked) && h("button", { title: inCloud() ? "Entf: senkt auch die Menge in der Materialliste" : "Entf", onclick: remove }, "Löschen")));
     if (!plan.level) out.push(...ropeOf(items, hung));
     if (one && !plan.level && (p!.beam || p!.effect || p!.laser)) out.push(h("div", { className: "row", id: "dmx" }, h("span", { className: "muted" }, `DMX ${one.patch?.a && one.patch.u ? address(one.patch) : "ohne Adresse"}${one.patch?.n ? `, ${one.patch.n} Kanäle` : ""}`), !patchOn && h("button", { onclick: () => openPatch("patch") }, "Patch")));
-    out.push(...effectPanel(ctx, false), ...laserPanel(ctx), ...screenPanel(ctx), ...lampPanel(ctx), gdtfButton());
+    out.push(...effectPanel(ctx, false), ...laserPanel(ctx), ...(led.open ? [] : screenPanel(ctx, (id) => void openWall(id))), ...lampPanel(ctx), gdtfButton());
     if (one && p!.make && !asm) out.push(h("div", { className: "row" }, h("button", { className: "main", title: "Auch per Doppelklick", onclick: () => openComponent(p!) }, "Komponente bearbeiten")));
     if (!plan.level && items.length > 1 && !asm) out.push(h("div", { className: "row" }, h("button", { id: "save-asm", onclick: saveAssembly }, "Als Baugruppe speichern")));
   } else out.push(...(plan.level || area === "raum" ? [] : inRoom && inRoom !== NONE ? [h("h2", {}, roomName(inRoom))] : [h("h2", {}, plan.rooms ? "Venue" : "Raum"), roomFields()]),
-    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick öffnet Line-Array, Bühne, Traversen, Rack oder Gruppe in eigener Ansicht, Umschalt wählt dazu. Rechtsklick öffnet das Menü, Escape hebt die Auswahl auf."));
+    h("p", { className: "muted" }, "Teil anklicken zum Bearbeiten, Doppelklick öffnet Line-Array, LED-Wand, Bühne, Traversen, Rack oder Gruppe in eigener Ansicht, Umschalt wählt dazu. Rechtsklick öffnet das Menü, Escape hebt die Auswahl auf."));
   // In der Baugruppe immer das Rack zeigen, im Design nur, wenn etwas davon ausgewählt ist
   const own = cases(act, plan.parts), rack = slot?.case ?? own.find((c) => sel.includes(c.id)) ?? act.filter((t) => sel.length === 1 && act.some((i) => i.id === sel[0] && onTray(i, t, plan.parts))).map((t) => slotOf(t, act, plan.parts)?.case)[0] ?? (plan.level ? own[0] : undefined);
   if (rack && plan.level) out.push(...rackPanel(rackCtx, rack));
@@ -1065,7 +1073,7 @@ function show() {
     if (out) { say(at.get(out) === NONE ? "Steht jetzt außerhalb aller Räume" : `Steht jetzt in „${roomName(at.get(out)!)}“`); sel = sel.filter((s) => ids.has(s)); }
   } else viewer.inside = null;
   if (!plan.level) feeds.keep(new Set(plan.items.flatMap((i) => (i.play?.show === "eigen" && i.play.media ? [i.play.media.id] : []))));
-  mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); sheets.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#plan-sheets [data-lock]")) e.disabled = true;
+  mirror.update(); dmx.update(); viewer.flagged = inCloud() ? cloud!.flagged() : []; const cables = cabling.update(), turned = viewer.frozen !== cabling.on; viewer.frozen = cabling.on; if (turned) bar(); viewer.show(plan, sel, plan.items.some((i) => i.safety) && !cabling.on ? [...cables, ...secured(activeItems(plan)).filter((x) => x.safety).map((x) => ({ id: `fang-${x.item.id}`, item: x.item.id, way: sag(x), color: x.state === "bad" ? 0xd64545 : 0xb9c0c8, d: 8 }))] : cables); if (rig.open) rig.update(); if (led.open) led.update(); const sheet = sheetNow(), now = flatNow(); if (now !== flat.on2d) { flat.show(sheet, now); tabs(); bar(); } else flat.show(sheet, now); sheets.show(patchOn); planner.update(); document.body.classList.toggle("sheet", patchOn || planner.on); left(); right(); if (guarded) for (const e of document.querySelectorAll<HTMLInputElement>("#plan-sheets [data-lock]")) e.disabled = true;
   { const l = !arranged.hidden && !trace ? arranging.panel(chosen()) : []; if (!l.length) arranged.hidden = true; arranged.replaceChildren(...l.filter((x): x is Node => x instanceof Node)); arranged.style.bottom = `${$("bar").offsetHeight + 16}px`; }
   { const now = phone() && !planner.on ? `${arranging.can(chosen())}|${JSON.stringify(plan.twins?.[arranging.of(chosen())] ?? "")}` : ""; if (now !== barFor) { barFor = now; bar(); } }
   if (document.activeElement !== $("name")) $<HTMLInputElement>("name").value = plan.name;
@@ -1213,6 +1221,7 @@ async function begin(key: string): Promise<void> {
   else if (key === "buehne") { openSolo({ ...emptyPlan("Neue Bühne"), level: "baugruppe", kind: "buehne" }, true); }
   else if (key === "traversen") group("traversen", "Neues Traversenkonstrukt", "rigging/traversen");
   else if (key === "line-array") await openSample("line-array-6");
+  else if (key === "led-wand") await openSample("led-wand-6x3");
 }
 /** „Neues Design“ fragt zuerst, was es werden soll: das Ganze oder nur ein Teil */
 function chooseNew() {
@@ -1223,7 +1232,7 @@ function chooseNew() {
   } }, h("b", {}, title), h("small", {}, text)));
   frame("Was möchtest du planen?", h("h2", {}, "Alles zusammen"), h("ul", { className: "new-list" }, pick("design", "Großes Design", "Bühne, Traversen, Licht, Ton und Racks in einem Plan"), pick("venue", "Venue", "Räume nach Maß, in jedem lässt sich einzeln planen")),
     h("h2", {}, "Nur ein Teil"), h("p", { className: "muted" }, "Racks, Bühnen, Traversenkonstrukte und Rackblenden kannst du später in ein großes Design einsetzen."),
-    h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen")), note);
+    h("ul", { className: "new-list" }, pick("buehne", "Bühne", "Podeste, Geländer und Treppe"), pick("rack", "Rack", "Gehäuse, Geräte und Verkabelung"), pick("rackblende", "Rackblende", "Stecker, Beschriftung und Bohrschablone"), pick("traversen", "Traversenkonstrukt", "Traversen, Ecken und Stützen"), pick("line-array", "Line-Array", "Elemente, Loch und Winkel einstellen"), pick("led-wand", "LED-Wand", "Aus Modulen bauen, Bildausschnitt wählen")), note);
 }
 async function openSample(key: string) {
   if (TEMPLATES.some(([k]) => k === key)) { const p = await fresh(key); area = "design"; home.close(); await template(key, p); return; }
@@ -1233,8 +1242,9 @@ async function openSample(key: string) {
   if (key.startsWith("venue")) area = "raum"; else if (!p.level) area = "design";
   exampleDate = p.updated; store.example(slim(p), key); openSolo(p); renewExample();
   const head = key.startsWith("line-array") && plan.items.find((i) => arrayOf(i.id, plan.items, plan.parts)?.frame.id === i.id); if (head) openArray(head.id);
+  const big = key.startsWith("led-wand") && walls(plan.items, plan.parts).sort((a, b) => b.items.length - a.items.length)[0]; if (big) openWall(big.items[0].id);
 }
-$("to-home").onclick = async () => { if (dragged) commit(); if (phone() && plan.items.length) guard(true); await save(); rig.hide(); if (viewer.view === "live") setView(before); mirror.close(); fromEditor = true; await home.show(); };
+$("to-home").onclick = async () => { if (dragged) commit(); if (phone() && plan.items.length) guard(true); await save(); shut(); if (viewer.view === "live") setView(before); mirror.close(); fromEditor = true; await home.show(); };
 
 async function plans(message = "") {
   await save().catch(() => {});
@@ -1276,9 +1286,9 @@ addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); if (!e.repeat && !home.open && !document.querySelector("dialog[open]")) void saveFile(); return; }
   if (document.querySelector("dialog[open]")) return;
   if (home.open) { if (e.key === "Escape" && fromEditor) home.close(); return; }
-  if (rig.open) {
+  if (rig.open || led.open) {
     const k = e.key.toLowerCase(), text = (e.target as HTMLElement).matches?.("input:not([type=range],[type=checkbox])");
-    if (k === "escape") { e.preventDefault(); $("array-back").click(); } else if ((e.ctrlKey || e.metaKey) && !text && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) step(redo, undo); else step(undo, redo); }
+    if (k === "escape") { e.preventDefault(); $(led.open ? "led-back" : "array-back").click(); } else if ((e.ctrlKey || e.metaKey) && !text && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) step(redo, undo); else step(undo, redo); }
     return;
   }
   if (e.key === "Escape" && closePanel(true)) { e.preventDefault(); return; }

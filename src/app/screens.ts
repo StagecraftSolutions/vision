@@ -1,7 +1,7 @@
 // LED-Wände der Live-Ansicht: zeichnet das Bild über alle Module einer Wand und gibt ihr Licht an die Umgebung ab. Was eine Wand ist, steht in core/screen.ts.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, GLSL3, type IUniform, Mesh, Quaternion, Scene, ShaderMaterial, Vector2, Vector3 } from "three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, GLSL3, type IUniform, Mesh, Quaternion, Scene, ShaderMaterial, type Vector2, Vector3, Vector4 } from "three";
 import { feeds, type Feed } from "./feeds.ts";
-import { crop, SHOWS, walls, type Show, type Wall } from "../core/screen.ts";
+import { region, SHOWS, walls, type Show, type Wall } from "../core/screen.ts";
 import type { Item, Part } from "../core/plan.ts";
 
 /** So viele Felder aller Wände zusammen leuchten in den Raum */
@@ -22,7 +22,7 @@ const MEAN: Record<Show, number> = { verlauf: 0.62, strahlen: 0.42, wellen: 0.4,
 
 const V = /* glsl */ `in vec2 at; out vec2 vM; out vec3 vP; void main() { vM = at; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
 const F = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 vM; in vec3 vP; out vec4 o;
-uniform sampler2D tDepth, tPic; uniform vec2 uRes, uSize, uPx, uCrop; uniform mat4 uInv; uniform vec3 uCam, uOut, uTint; uniform float uTime, uPower; uniform int uShow; uniform bool uTinted;
+uniform sampler2D tDepth, tPic; uniform vec2 uRes, uSize, uPx; uniform vec4 uCrop; uniform mat4 uInv; uniform vec3 uCam, uOut, uTint; uniform float uTime, uPower; uniform int uShow; uniform bool uTinted;
 vec3 tone(float x) { float a = .5 + .5 * sin(x * .42 + uTime * .35), b = .5 + .5 * sin(x * .23 - uTime * .21 + 2.); return uTinted ? uTint * (.35 + .65 * a) : vec3(.06 + .9 * a * a, .02 + .32 * b * b * (1. - a), .28 + .6 * (1. - a * .7)); }
 /** Breite eines Pixels der Ansicht auf der Wand, in m */
 vec2 gWide;
@@ -36,8 +36,8 @@ vec3 picture(vec2 p) {
     vec2 u = p / uSize + .5; float k = floor(u.x * 8.); vec3 c = u.y > .3 ? vec3(mod(floor(k * .5), 2.) < .5 ? 1. : 0., k < 4. ? 1. : 0., mod(k, 2.) < .5 ? 1. : 0.) * .75 : vec3(pow(floor(u.x * 11.) / 10., 2.2));
     vec2 g = abs(fract(p + h) - .5); float line = step(.49, max(g.x, g.y)), edge = step(min(h.x - abs(p.x), h.y - abs(p.y)), .02), ring = step(abs(length(p) - h.y * .8), .012); return mix(c, vec3(1.), max(max(line * .6, edge), ring)); }
   if (uShow == 6) {   // eigener Inhalt, je Bildpunkt der Wand der Mittelwert der Stelle
-    vec2 u = p / uSize * uCrop + .5; if (min(u.x, u.y) < 0. || max(u.x, u.y) > 1.) return vec3(0.);
-    vec2 n = vec2(textureSize(tPic, 0)) * uCrop, s = n * max(1. / uPx, gWide / uSize); return pow(textureLod(tPic, u, log2(max(1., max(s.x, s.y)))).rgb, vec3(2.2)); }
+    vec2 u = p / uSize * uCrop.zw + uCrop.xy; if (min(u.x, u.y) < 0. || max(u.x, u.y) > 1.) return vec3(0.);
+    vec2 n = vec2(textureSize(tPic, 0)) * uCrop.zw, s = n * max(1. / uPx, gWide / uSize); return pow(textureLod(tPic, u, log2(max(1., max(s.x, s.y)))).rgb, vec3(2.2)); }
   return uShow == 4 ? (uTinted ? uTint : vec3(1.)) : vec3(0.);
 }
 void main() {
@@ -73,7 +73,7 @@ export class Screens {
       }
       const g = new BufferGeometry(), tint = wall.color ? new Color(wall.color) : null; g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("at", new BufferAttribute(new Float32Array(at), 2));
       const mesh = new Mesh(g, new ShaderMaterial({ glslVersion: GLSL3, vertexShader: V, fragmentShader: F, side: DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending,
-        uniforms: { tDepth: this.base.tDepth, uInv: this.base.uInv, uCam: this.base.uCam, uTime: this.base.uTime, uRes: { value: this.res }, uSize: { value: wall.size.map((x) => x / 1000) }, uPx: { value: wall.px }, uOut: { value: wall.out }, uTint: { value: tint ?? new Color(1, 1, 1) }, uTinted: { value: !!tint }, tPic: { value: null }, uCrop: { value: new Vector2(1, 1) }, uShow: { value: NUMBER.indexOf(wall.play.show) }, uPower: { value: this.power(wall) } } }));
+        uniforms: { tDepth: this.base.tDepth, uInv: this.base.uInv, uCam: this.base.uCam, uTime: this.base.uTime, uRes: { value: this.res }, uSize: { value: wall.size.map((x) => x / 1000) }, uPx: { value: wall.px }, uOut: { value: wall.out }, uTint: { value: tint ?? new Color(1, 1, 1) }, uTinted: { value: !!tint }, tPic: { value: null }, uCrop: { value: new Vector4(0.5, 0.5, 1, 1) }, uShow: { value: NUMBER.indexOf(wall.play.show) }, uPower: { value: this.power(wall) } } }));
       mesh.frustumCulled = false; mesh.visible = wall.play.show !== "aus" && wall.play.show !== "eigen" && wall.play.dim > 0; this.scene.add(mesh); return { wall, mesh, tint, area: wall.items.reduce((s, i) => s + (parts[i.part].screen!.size[0] * parts[i.part].screen!.size[1]) / 1e6, 0) };
     });
   }
@@ -81,17 +81,17 @@ export class Screens {
   /** Licht der Wände für dieses Bild: jede Wand als einige leuchtende Felder. `still` hält eigene Videos an */
   step(time: number, still: boolean) {
     for (const s of this.list) {
-      const { show, media, fit, dim } = s.wall.play; if (show !== "eigen") continue;
+      const { show, media, dim } = s.wall.play; if (show !== "eigen") continue;
       const f = media && feeds.get(media); f?.step(still); s.feed = f; s.mesh.visible = !!f && dim > 0; if (!f) continue;
-      const u = (s.mesh.material as ShaderMaterial).uniforms; u.tPic.value = f.texture; u.uCrop.value.fromArray(crop(fit ?? "voll", s.wall.size, f.size));
+      const u = (s.mesh.material as ShaderMaterial).uniforms; u.tPic.value = f.texture; const [x, y, w, h] = region(s.wall.play, s.wall.size, f.size); u.uCrop.value.set(x + w / 2, 1 - y - h / 2, w, h);
     }
     const on = this.list.filter((s) => s.mesh.visible); let n = 0;
     for (const { wall: w, tint, area: whole, feed } of on) {
-      const [cw, ch] = feed ? crop(w.play.fit ?? "voll", w.size, feed.size) : [1, 1], at = (k: number, n: number, c: number) => (k / n - 0.5) * c + 0.5;
+      const [cx, cy, cw, ch] = feed ? region(w.play, w.size, feed.size) : [0, 0, 1, 1];
       const share = Math.max(1, Math.floor(PANELS / on.length)), cols = Math.min(share, Math.max(1, Math.round(w.size[0] / 1500))), rows = Math.min(Math.max(1, Math.floor(share / cols)), Math.max(1, Math.round(w.size[1] / 1500)));
       const area = whole / (cols * rows);
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows && n < PANELS; r++) {
-        const x = ((c + 0.5) / cols - 0.5) * w.size[0], y = ((r + 0.5) / rows - 0.5) * w.size[1], col = feed ? feed.mean(at(c, cols, cw), at(r, rows, ch), at(c + 1, cols, cw), at(r + 1, rows, ch)) : w.play.show === "weiss" || w.play.show === "test" ? (tint ? [tint.r, tint.g, tint.b] : [1, 1, 1]) : tone(x / 1000, time, tint);
+        const x = ((c + 0.5) / cols - 0.5) * w.size[0], y = ((r + 0.5) / rows - 0.5) * w.size[1], col = feed ? feed.mean(cx + (c / cols) * cw, 1 - cy - ch + (r / rows) * ch, cx + ((c + 1) / cols) * cw, 1 - cy - ch + ((r + 1) / rows) * ch) : w.play.show === "weiss" || w.play.show === "test" ? (tint ? [tint.r, tint.g, tint.b] : [1, 1, 1]) : tone(x / 1000, time, tint);
         this.u.uPanelPos.value[n].copy(w.at).addScaledVector(w.right, x).addScaledVector(w.up, y).multiplyScalar(0.001); this.u.uPanelOut.value[n].copy(w.out);
         this.u.uPanelCol.value[n++].fromArray(col).multiplyScalar(this.power(w) * MEAN[w.play.show] * area);
       }

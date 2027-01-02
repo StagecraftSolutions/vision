@@ -52,6 +52,7 @@ aside { overflow: auto; background: var(--sc-panel); padding: 4px 14px 16px }
 @media (hover: none) { .bar { --tap: 42px } }
 body.guarded #undo { visibility: hidden } body.guarded #redo, body.guarded #plane-add { display: none } #right :is(input, select, textarea):disabled { opacity: 0.6 }
 body.guarded #array :is(input, .arr-rig button:not(#array-back, #array-unlock, #array-guide), .hit) { pointer-events: none; opacity: 0.7 }
+body.guarded #led :is(input, select, button:not(.led-ok), .hit) { pointer-events: none; opacity: 0.7 }
 /* Beim Ziehen mit dem Finger macht die Leiste Platz */
 .stage.moving .bar { opacity: 0; pointer-events: none }
 @media (prefers-reduced-motion: reduce) { .bar { transition: none } }
@@ -193,7 +194,7 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 }
 @media (prefers-reduced-motion: reduce) { .pk-turn svg { transition: none } }
 /* Line-Array: eigene Ansicht über dem Raum */
-#array { position: absolute; inset: 0; grid-row: 2; grid-column: 1 / -1; z-index: 3; min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 320px 330px minmax(0, 1fr); background: var(--sc-panel) } #array[hidden] { display: none }
+#array, #led { position: absolute; inset: 0; grid-row: 2; grid-column: 1 / -1; z-index: 3; min-height: 0; grid-template-rows: minmax(0, 1fr); display: grid; grid-template-columns: 320px 330px minmax(0, 1fr); background: var(--sc-panel) } #array[hidden], #led[hidden] { display: none } #led { grid-template-columns: 300px minmax(0, 1fr) 380px }
 .arr-rig, .arr-sound { overflow: auto; padding: 4px 14px 16px } .arr-rig { border-right: 1px solid var(--sc-line) } .arr-rig > input[type=range] { width: 100% }
 .arr-draw { min-height: 0; padding: 8px; background: var(--vis-stage) } .arr-svg { display: block; width: 100% } .arr-draw .arr-svg { height: 100% } .arr-svg text { font: 12px var(--sc-family-sans); fill: var(--sc-muted); text-anchor: middle } .arr-svg .strong { fill: var(--sc-fg); font-weight: 600 }
 .arr-svg text.start, .arr-over text.start { text-anchor: start } .arr-svg text.end, .arr-over text.end { text-anchor: end }
@@ -212,10 +213,16 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 5px 8px; backgro
 .arr-peak { margin-top: 10px; font-size: 13px } .arr-table { margin-top: 8px; overflow-x: auto } .arr-table summary { cursor: pointer; font-size: 13px }
 .arr-table table, .arr-manual table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums } .arr-table th, .arr-table td, .arr-manual th, .arr-manual td { padding: 3px 6px; border-bottom: 1px solid var(--sc-line); text-align: right; white-space: nowrap } .arr-table th:first-child, .arr-manual th:first-child { text-align: left } .arr-table thead th, .arr-manual thead th { color: var(--sc-muted); font-weight: 400 }
 .arr-manual { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 0 20px } .arr-manual p { margin-top: 6px } dialog ol { padding-left: 22px } dialog ol li { display: list-item; padding: 4px 0 }
-@media (max-width: 1180px) { #array { grid-template: auto auto / 300px minmax(0, 1fr); overflow: auto } .arr-draw { height: 460px } .arr-sound { grid-column: 1 / -1; overflow: visible } }
-@media (max-width: 900px) { #array { position: fixed; grid-template: auto / minmax(0, 1fr); align-content: start } .arr-rig { overflow: visible; border: 0 } .arr-pins button { padding: 8px 0 } }
+@media (max-width: 1180px) { #array, #led { grid-template: auto auto / 300px minmax(0, 1fr); overflow: auto } .arr-draw { height: 460px } .arr-sound { grid-column: 1 / -1; overflow: visible } }
+@media (max-width: 900px) { .led-board { height: 340px } #array, #led { position: fixed; grid-template: auto / minmax(0, 1fr); align-content: start } .arr-rig { overflow: visible; border: 0 } .arr-pins button { padding: 8px 0 } }
 @media screen and (max-width: 700px) { .arr-manual { grid-template-columns: minmax(0, 1fr) } .arr-paper { max-width: 260px } }
-@media print { #array, .noprint { display: none } .arr-manual, dialog ol li, dialog .note { break-inside: avoid } }
+.led-board, .led-map { position: relative } .led-board > :is(canvas, svg), .led-map > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain } .led-map { height: 300px; background: var(--vis-stage) } #led .arr-sound { border-left: 1px solid var(--sc-line) }
+.led-board line { stroke: var(--vis-line); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.5 } .led-board rect, .led-map rect { vector-effect: non-scaling-stroke } .led-board .tile { fill: var(--vis-plate); stroke: var(--vis-stage); stroke-width: 1.5 } .led-board .tile.own { fill: none; stroke: var(--vis-line) }
+.led-board .paint { cursor: cell; touch-action: none } .led-board .ghost { fill: none; stroke: var(--vis-pick); stroke-width: 2; pointer-events: none } .led-board .ghost.off { stroke: var(--vis-wrong) } #led-hint { position: absolute; left: 0; right: 0; bottom: 10px; padding: 0 12px; text-align: center; font-size: 13px; color: var(--vis-text); pointer-events: none }
+.led-map .edge { fill: none; stroke: var(--vis-line); stroke-dasharray: 4 4 } .led-map .cut { fill: transparent; stroke: var(--vis-text); stroke-width: 1.5; cursor: pointer } .led-map .cut.me { stroke: var(--vis-pick); stroke-width: 2.5; cursor: move; touch-action: none } .led-map .grab { fill: var(--vis-pick); cursor: nwse-resize; touch-action: none } .led-map .grab.other { cursor: nesw-resize }
+.led-map text { font-family: var(--sc-family-sans); font-weight: 600; fill: var(--vis-text); paint-order: stroke; stroke: var(--vis-stage); stroke-width: 3px; vector-effect: non-scaling-stroke; text-anchor: middle; dominant-baseline: central; pointer-events: none } .led-map text.me { fill: var(--vis-pick) }
+.led-size, .led-cut { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px } .led-cut { grid-template-columns: repeat(4, 1fr); margin-top: 8px } .led-size label, .led-cut label { display: grid; gap: 4px } #led .chips + .muted, #led .arr-facts + .muted, #led .row + .muted { margin-top: 8px } .led-keep { display: block; margin: 8px 0; font-size: 13px }
+@media print { #array, #led, .noprint { display: none } .arr-manual, dialog ol li, dialog .note { break-inside: avoid } }
 @media (max-width: 1600px) { header { gap: 8px } #name { width: 170px } header button { padding: 5px 7px } }
 @media (max-width: 900px) { body { height: auto; grid-template: auto 60vh auto auto / minmax(0, 1fr) } .stage { order: 1 } #left { order: 2; border: 0; max-height: 60vh } #right { order: 3; border: 0 } }
 /* Kopfzeile: am Handy zwei Zeilen mit Symbolen, Selteneres hinter „Mehr“ */

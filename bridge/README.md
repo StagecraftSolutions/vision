@@ -1,7 +1,8 @@
 # Vision-Vermittler
 
 Ein Browser darf selbst nicht ins Netzwerk schauen. Der Vermittler läuft auf demselben Rechner und reicht Vision weiter, was dort ankommt:
-DMX vom Lichtpult über Art-Net und sACN ([docs/dmx.md](../docs/dmx.md)) und MVR-Dateien über MVR-xchange ([docs/mvr.md](../docs/mvr.md)).
+DMX vom Lichtpult über Art-Net und sACN ([docs/dmx.md](../docs/dmx.md)), MVR-Dateien über MVR-xchange ([docs/mvr.md](../docs/mvr.md))
+und Video über NDI® für LED-Wände ([docs/ndi.md](../docs/ndi.md)). Für NDI sind die kostenlosen NDI Tools von [ndi.video](https://ndi.video/tools/) nötig, sie liegen nicht bei.
 Ins Lichtnetz sendet er nichts.
 
 ## Installieren
@@ -32,11 +33,12 @@ Die Seite öffnet nur auf demselben Rechner, und andere Webseiten können nichts
 
 - Art-Net nutzt UDP 6454, sACN UDP 5568. Empfängt auf dem Rechner schon ein anderes Programm Art-Net, kann der Anschluss belegt sein. Das steht dann auf der Seite.
 - MVR: Gesucht wird über mDNS (UDP 5353, 224.0.0.251), erst wenn das Fenster in Vision offen ist. Für andere Stationen öffnet der Vermittler einen freien TCP-Anschluss, solange man in einer Gruppe ist.
+- NDI: Steht auf der Seite „nicht installiert“, fehlen die NDI Tools. Findet er keine Quelle, sendet im selben Netz niemand, oder eine Firewall sperrt es.
 - Safari lässt die Verbindung womöglich nicht zu, dann Chrome, Edge oder Firefox nehmen. Chrome fragt beim ersten Mal womöglich nach dem Zugriff auf das lokale Netz.
 
 ## Im Terminal
 
-`vision-vermittler` nimmt diese Angaben, unter Windows gibt es dabei keine Ausgabe. Aus dem Quelltext geht dasselbe mit `node bridge/main.mjs`, nur der Empfang ohne Seite mit `node bridge/bridge.mjs` (Node ab Version 22).
+`vision-vermittler` nimmt diese Angaben, unter Windows gibt es dabei keine Ausgabe. Aus dem Quelltext geht dasselbe mit `node bridge/main.mjs`, nur der Empfang ohne Seite mit `node bridge/bridge.mjs` (Node ab Version 22, für NDI ab 26.1).
 
 | Angabe | Bedeutung | Ohne Angabe |
 |---|---|---|
@@ -52,3 +54,5 @@ Läuft er auf einem anderen Rechner, braucht eine Vision-Seite über https eine 
 
 `node bridge/build.mjs 0.21.0` (Node ab Version 25.5) baut für das eigene System nach `dist-vermittler/`, `node bridge/probe.mjs <Programm> 0.21.0` probiert das Ergebnis aus. Beides macht GitHub für alle
 Systeme bei jeder Änderung und bei jeder Freigabe (`.github/workflows/vermittler.yml`) und hängt die Dateien an das Release. Im Programm steckt Node, daher die Größe.
+
+NDI® is a registered trademark of Vizrt NDI AB, <https://ndi.video/>

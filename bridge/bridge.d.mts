@@ -8,4 +8,4 @@ export function frame(data: Uint8Array, op?: number): Buffer;
 export function unframe(b: Buffer): { out: { op: number; data: Buffer }[]; rest: Buffer } | null;
 export function start(o?: Options): { web: Server; art: Socket; acn: Socket; refused: Set<string>; info(): Info; count(artnetStart: number): void; stop(): void };
 interface Heard { error: string; at: number; from: string; universes: number[] }
-export interface Info { clients: number; artnet: Heard; sacn: Heard; mvr: { group: string; url: string; stations: number } | null }
+export interface Info { clients: number; artnet: Heard; sacn: Heard; mvr: { group: string; url: string; stations: number } | null; ndi: { why: string; sources: number; receiving: string[] } | null }

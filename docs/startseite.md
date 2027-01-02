@@ -22,7 +22,7 @@ Jeder Eintrag hat eine Adresse, zum Beispiel für Verweise von außen:
 | Adresse | öffnet |
 |---|---|
 | `?start=rack` | neues Rack |
-| `?start=line-array`, `buehne`, `traversen`, `rackblende`, `venue`, `design` | den jeweiligen Konfigurator |
+| `?start=line-array`, `led-wand`, `buehne`, `traversen`, `rackblende`, `venue`, `design` | den jeweiligen Konfigurator |
 | `?start=rack-side`, `buehne-mit-gelaender` … | das Beispiel mit diesem `key` |
 
 `?ebene=` und `art=` gelten weiter und zeigen den Editor.

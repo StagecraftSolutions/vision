@@ -6,7 +6,7 @@ import type { Item, Part, Vec3 } from "./plan.ts";
 export interface Screen { origin: Vec3; size: [number, number]; px: [number, number] }
 /** Eigener Inhalt. Im Plan stehen nur Kennung, Art und Name, das Bild selbst hält src/app/feeds.ts */
 export interface Media { id: string; kind: keyof typeof SOURCES; name: string }
-export const SOURCES = { bild: "Bild", video: "Video", kamera: "Kamera", fenster: "Fenster" } as const;
+export const SOURCES = { bild: "Bild", video: "Video", kamera: "Kamera", fenster: "Fenster", ndi: "NDI" } as const;
 /** Wie eigener Inhalt auf die Wand passt: bis an den Rand und beschnitten, ganz zu sehen mit schwarzem Rand, oder verzerrt */
 export const FITS = { voll: "Füllen", ganz: "Einpassen", strecken: "Strecken" } as const;
 export type Fit = keyof typeof FITS;

@@ -1,5 +1,6 @@
 // Eigener Inhalt für die LED-Wände: Bild, Video, Kamera oder Capture-Karte und ein freigegebenes Fenster. Beschreibung: docs/led-wand.md
 // Im Plan stehen nur Art und Name. Dateien liegen im Browser (IndexedDB), Kamera und Fenster gelten, bis die Seite neu lädt. Nichts geht über das Netz.
+import { Finder, NetPicture } from "./ndi.ts";
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter } from "three";
 import type { Media } from "../core/screen.ts";
 import { meta } from "./store.ts";
@@ -10,26 +11,29 @@ const LIST = "medien", key = (id: string) => `medium:${id}`;
 const WRONG = "Dieses Format kann der Browser nicht zeigen. Videos gehen als MP4 (H.264) oder WebM, Bilder als JPG, PNG oder WebP.";
 
 /** Eine laufende Quelle mit ihrem Bild */
+type Picture = HTMLVideoElement | ImageBitmap | NetPicture;
 export class Feed {
   readonly texture: CanvasTexture; readonly stream: MediaStream | null; held = false;
-  private pic: HTMLVideoElement | ImageBitmap; private url: string; private canvas = document.createElement("canvas"); private g = this.canvas.getContext("2d")!; private small = document.createElement("canvas");
+  private pic: Picture; private url: string; private canvas = document.createElement("canvas"); private g = this.canvas.getContext("2d")!; private small = document.createElement("canvas");
   private sg: CanvasRenderingContext2D; private light = new Float32Array(GRID * GRID * 3); private goal = new Float32Array(GRID * GRID * 3); private stale = true; private used = 0; private seen = -1e9;
-  constructor(pic: HTMLVideoElement | ImageBitmap, stream: MediaStream | null = null, url = "") {
+  constructor(pic: Picture, stream: MediaStream | null = null, url = "") {
     this.pic = pic; this.stream = stream; this.url = url; this.small.width = this.small.height = GRID; this.sg = this.small.getContext("2d", { willReadFrequently: false })!;
     this.texture = new CanvasTexture(this.canvas); this.texture.generateMipmaps = true; this.texture.minFilter = LinearMipmapLinearFilter; this.texture.magFilter = LinearFilter;
   }
   get video() { return this.pic instanceof HTMLVideoElement ? this.pic : null; }
+  get net() { return this.pic instanceof NetPicture ? this.pic : null; }
   get size(): [number, number] { const p = this.pic; return p instanceof HTMLVideoElement ? [p.videoWidth, p.videoHeight] : [p.width, p.height]; }
-  get moving() { return !!this.video && !this.held; }
+  get moving() { return (!!this.video || !!this.net) && !this.held; }
   touch() { this.stale = true; }
   /** Nächstes Bild holen. `still`: Bewegung ist aus, das gezeigte Bild bleibt */
   step(still: boolean) {
     const v = this.video, now = performance.now(); if (!still) this.used = now;
     if (v && !still && !this.held && v.paused) void v.play().catch(() => {});
+    const n = this.net; if (n && !still && !this.held) { n.ask(); if (!n.fresh && !this.stale) return; n.fresh = false; }
     const [w, h] = this.size; if (!w || !h || (v && v.readyState < 2) || (!this.stale && (still || !this.moving))) return;
     const k = Math.min(1, MAX / Math.max(w, h)), a = Math.max(1, Math.round(w * k)), b = Math.max(1, Math.round(h * k));
     if (a !== this.canvas.width || b !== this.canvas.height) { this.canvas.width = a; this.canvas.height = b; this.texture.dispose(); }   // ein Fenster ändert seine Größe
-    this.g.clearRect(0, 0, a, b); this.g.drawImage(this.pic, 0, 0, a, b); this.texture.needsUpdate = true;
+    this.g.clearRect(0, 0, a, b); this.g.drawImage(n ? n.canvas : (this.pic as HTMLVideoElement | ImageBitmap), 0, 0, a, b); this.texture.needsUpdate = true;
     if (this.stale || now - this.seen > 100) {
       this.seen = now; this.sg.clearRect(0, 0, GRID, GRID); this.sg.imageSmoothingQuality = "high"; this.sg.drawImage(this.canvas, 0, 0, GRID, GRID); const d = this.sg.getImageData(0, 0, GRID, GRID).data;
       for (let i = 0; i < GRID * GRID; i++) for (let c = 0; c < 3; c++) this.goal[i * 3 + c] = (d[i * 4 + c] / 255) ** 2.2 * (d[i * 4 + 3] / 255);
@@ -80,6 +84,7 @@ export class Feeds {
     if ((m.kind === "bild" || m.kind === "video") && !this.missing.has(m.id)) void this.load(m, async () => {
       const b = this.blobs.get(m.id) ?? from?.blobs.get(m.id) ?? (await meta.get<Blob>(key(m.id)).catch(() => undefined)); return b ? this.build(m.kind, b) : null;
     });
+    if (m.kind === "ndi" && !this.missing.has(m.id)) void this.load(m, async () => new Feed(await NetPicture.open(m.name)));
     return undefined;
   }
   private borrowed() { try { return this.lender(); } catch { return undefined; } }
@@ -124,10 +129,14 @@ export class Feeds {
     const v = await player({ stream: s }).catch(() => null); if (!v) { for (const t of s.getTracks()) t.stop(); this.trouble = reason(null, kind); this.tell(); return null; }
     this.stop(m.id, false); this.put(m.id, new Feed(v, s)); s.getVideoTracks()[0].addEventListener("ended", () => { if (this.live.get(m.id)?.stream === s) this.stop(m.id); }); this.tell(); return m;
   }
-  /** Kamera oder Fenster loslassen */
-  stop(id: string, tell = true) { const f = this.live.get(id); if (!f?.stream) return; for (const t of f.stream.getTracks()) t.stop(); f.close(); this.live.delete(id); if (tell) this.tell(); }
-  /** Kameras und Fenster loslassen, die kein Teil des Plans mehr zeigt */
-  keep(ids: Set<string>) { for (const [id, f] of [...this.live]) if (f.stream && !ids.has(id)) this.stop(id); }
+  /** Quellen aus dem Netz, solange die Auswahl offen ist */
+  readonly net = new Finder(() => this.tell());
+  /** NDI-Quelle nach ihrem Namen, „Wieder verbinden“ versucht es noch einmal */
+  ndi(name: string): Media { const m: Media = { id: `ndi-${name}`.slice(0, 200), kind: "ndi", name: name.slice(0, 200) }; this.missing.delete(m.id); this.net.stop(); return m; }
+  /** Kamera, Fenster oder NDI-Quelle loslassen */
+  stop(id: string, tell = true) { const f = this.live.get(id); if (!f?.stream && !f?.net) return; for (const t of f.stream?.getTracks() ?? []) t.stop(); f.close(); this.live.delete(id); if (f.net) this.missing.add(id); if (tell) this.tell(); }
+  /** Kameras, Fenster und NDI-Quellen loslassen, die kein Teil des Plans mehr zeigt */
+  keep(ids: Set<string>) { for (const [id, f] of [...this.live]) if ((f.stream || f.net) && !ids.has(id)) { this.stop(id); this.missing.delete(id); } }
   private hold(f: Feed, on: boolean) { f.held = on; if (on) f.video?.pause(); f.touch(); }
   pause(id: string, on: boolean) { const f = this.live.get(id); if (f) { this.hold(f, on); this.tell(); } }
   rewind(id: string) { const v = this.live.get(id)?.video; if (v) v.currentTime = 0; }

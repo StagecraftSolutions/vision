@@ -42,6 +42,8 @@ const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origins = [], artnetPort = 6454, sacnPort = 5568, log = console.log, mdns, page, failed } = {}) {
   // MVR-Austausch steht in einer eigenen Datei. Fehlt sie, läuft der DMX-Eingang trotzdem
   let mvr = null; const extra = import("./xchange.mjs").then((m) => { mvr = m.attach(log, { mdns }); }, () => log("xchange.mjs fehlt im selben Ordner, MVR im Netzwerk geht dann nicht"));
+  // Ebenso NDI. Die Laufzeit davon lädt erst, wenn Vision danach fragt
+  let ndi = null; const video = import("./ndi.mjs").then((m) => { ndi = new m.Ndi(log); }, () => log("ndi.mjs fehlt im selben Ordner, NDI geht dann nicht"));
   const desk = new Desk(), clients = new Set(), dirty = new Set(), joined = new Set(), ok = (o) => LOCAL.test(o) || origins.includes(o);
   /** Was zuletzt ankam, für die Seite des Programms (app.mjs) */
   const heard = { artnet: { error: "", at: 0, from: "", universes: new Set() }, sacn: { error: "", at: 0, from: "", universes: new Set() } }, refused = new Set(), note = (k, u, from) => { const h = heard[k]; h.at = Date.now(); h.from = from.address; h.universes.add(u); };
@@ -68,6 +70,10 @@ export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origin
       if (!mvr) { s.end(frame(Buffer.alloc(0), 8)); return; } const bye = mvr.open((t) => { if (s.writableLength < 1e7) s.write(frame(Buffer.from(t), 1)); }); let rest = Buffer.alloc(0), gone = false; const drop = () => { if (gone) return; gone = true; bye(); s.destroy(); }; s.on("close", drop); s.on("error", drop);
       s.on("data", (b) => { const r = rest.length + b.length > 70000 ? null : unframe(Buffer.concat([rest, b])); if (!r) return drop(); rest = r.rest; for (const m of r.out) { if (m.op === 8) return drop(); if (m.op === 9) s.write(frame(m.data, 10)); else if (m.op === 1) void mvr.said(m.data.toString()); } }); return;
     }
+    if (q.url?.startsWith("/ndi")) {
+      await video; if (!ndi || s.destroyed) { s.end(frame(Buffer.alloc(0), 8)); return; } const w = ndi.open({ text: (t) => s.write(frame(Buffer.from(t), 1)), data: (b) => s.write(frame(b)), busy: () => s.writableLength > 0 }); let rest = Buffer.alloc(0); const drop = () => { w.close(); s.destroy(); }; s.on("close", drop); s.on("error", drop);
+      s.on("data", (b) => { const r = rest.length + b.length > 70000 ? null : unframe(Buffer.concat([rest, b])); if (!r) return drop(); rest = r.rest; for (const m of r.out) { if (m.op === 8) return drop(); if (m.op === 9) s.write(frame(m.data, 10)); else if (m.op === 1) void w.said(m.data.toString()); } }); return;
+    }
     clients.add(s); for (const [u, x] of desk.list) send(s, message(u, x.data));
     let rest = Buffer.alloc(0); const drop = () => { clients.delete(s); s.destroy(); }; s.on("close", drop); s.on("error", drop);
     s.on("data", (b) => { const r = rest.length + b.length > 70000 ? null : unframe(Buffer.concat([rest, b])); if (!r) return drop(); rest = r.rest; for (const m of r.out) { if (m.op === 8) return drop(); if (m.op === 9) s.write(frame(m.data, 10)); else if (m.op === 1) try { const l = JSON.parse(m.data.toString()).universes; if (Array.isArray(l)) join(l); } catch { /* unlesbar */ } } });
@@ -75,9 +81,9 @@ export function start({ port = 9410, host = "127.0.0.1", artnetStart = 1, origin
   web.on("error", (e) => { log(e.code === "EADDRINUSE" ? `Anschluss ${port} ist schon belegt, läuft der Vermittler schon?` : e.message); if (failed) failed(e); else process.exitCode = 1; });
   web.listen(port, host, () => log(`Vision-Vermittler: ws://${host}:${web.address().port}, Art-Net ${artnetPort}, sACN ${sacnPort}`));
   return { web, art, acn, refused, get mvr() { return mvr; },
-    info: () => ({ clients: clients.size, ...Object.fromEntries(Object.entries(heard).map(([k, h]) => [k, { ...h, universes: [...h.universes].sort((a, b) => a - b) }])), mvr: mvr ? { group: mvr.exchange.group, url: mvr.exchange.url, stations: mvr.exchange.peers.size } : null }),
+    info: () => ({ clients: clients.size, ...Object.fromEntries(Object.entries(heard).map(([k, h]) => [k, { ...h, universes: [...h.universes].sort((a, b) => a - b) }])), mvr: mvr ? { group: mvr.exchange.group, url: mvr.exchange.url, stations: mvr.exchange.peers.size } : null, ndi: ndi ? { why: ndi.why, sources: ndi.sources.length, receiving: ndi.receiving } : null }),
     /** Andere Zählung für Art-Net, ohne Neustart */
-    count(n) { artnetStart = n; desk.list.clear(); heard.artnet.universes.clear(); }, stop() { clearInterval(timer); void mvr?.stop(); for (const c of clients) c.destroy(); web.close(); art.close(); acn.close(); } };
+    count(n) { artnetStart = n; desk.list.clear(); heard.artnet.universes.clear(); }, stop() { clearInterval(timer); void mvr?.stop(); ndi?.stop(); for (const c of clients) c.destroy(); web.close(); art.close(); acn.close(); } };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = process.argv.slice(2), all = (n) => a.flatMap((x, i) => (x === `--${n}` && a[i + 1] ? [a[i + 1]] : [])), one = (n, d) => all(n).at(-1) ?? d;

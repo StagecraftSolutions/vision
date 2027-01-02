@@ -3,6 +3,8 @@ import { activeItems } from "../core/plan.ts";
 import { FITS, play, SHOWS, SOURCES, walls, type Fit, type Media, type Play, type Show, type Wall } from "../core/screen.ts";
 import { h, type Child } from "./dom.ts";
 import { feeds } from "./feeds.ts";
+import { bridgeHelp } from "./bridgehelp.ts";
+import { canNdi } from "./ndi.ts";
 import { slider, type Ctx } from "./lightpanel.ts";
 
 const all = (c: Ctx) => walls(activeItems(c.plan()), c.plan().parts);
@@ -19,16 +21,22 @@ function choose(then: (m: Media) => void) {
 }
 const then = (p: Promise<Media | null>, f: (m: Media) => void) => void p.then((m) => { if (m) f(m); });
 /** Quelle wieder aufnehmen, die auf diesem Gerät oder nach dem Neuladen fehlt */
-const resume = (m: Media, use: (m: Media) => void) => (m.kind === "kamera" ? then(feeds.camera("", m), use) : m.kind === "fenster" ? then(feeds.window(m), use) : choose(use));
+const resume = (m: Media, use: (m: Media) => void) => (m.kind === "kamera" ? then(feeds.camera("", m), use) : m.kind === "fenster" ? then(feeds.window(m), use) : m.kind === "ndi" ? use(feeds.ndi(m.name)) : choose(use));
+/** Auswahl der NDI-Quellen im Netz, mit Hilfe, wenn der Vermittler oder die Laufzeit fehlt */
+function network(use: (m: Media) => void): Child {
+  const n = feeds.net.now; if (n.state === "aus") return null; const away = n.state === "weg", tools = h("a", { href: "https://ndi.video/tools/", target: "_blank", rel: "noreferrer" }, "ndi.video");
+  return h("div", { id: "wall-ndi" }, h("h2", {}, "NDI® im Netz"), n.state === "sucht" ? h("p", { className: "muted" }, "Sucht den Vermittler …") : away ? h("p", { className: "muted" }, "Der Vermittler antwortet nicht. NDI braucht ihn in der Fassung ab v0.29.0.") : n.why === "laufzeit" ? h("p", { className: "muted" }, "Auf dem Rechner mit dem Vermittler fehlt NDI. Installiere dort die kostenlosen NDI Tools von ", tools, ".") : n.why ? h("p", { className: "note" }, n.why === "alt" ? "Der Vermittler läuft aus dem Quelltext mit einem zu alten Node. Nötig ist Version 26.1." : n.why) : n.sources.length ? h("ul", {}, ...n.sources.map((x) => h("li", {}, h("button", { className: "link", onclick: () => use(feeds.ndi(x)) }, x)))) : h("p", { className: "muted" }, "Noch keine Quelle gefunden. Sendet das Programm über NDI im selben Netz?"),
+    n.why === "laufzeit" ? h("button", { onclick: () => feeds.net.again() }, "Noch einmal prüfen") : null, away ? bridgeHelp() : null, h("p", { className: "muted" }, "NDI® is a registered trademark of Vizrt NDI AB. ", h("a", { href: "https://ndi.video/", target: "_blank", rel: "noreferrer" }, "ndi.video")));
+}
 /** Eigener Inhalt: Datei, Kamera oder Capture-Karte, Fenster */
 function source(c: Ctx, now: Media | undefined, fit: Fit | "", put: (p: Play) => void): Child[] {
-  const use = (m: Media) => c.edit(() => put({ show: "eigen", media: m })), state = now && feeds.state(now), feed = now && feeds.get(now), stream = now?.kind === "kamera" || now?.kind === "fenster";
+  const use = (m: Media) => c.edit(() => put({ show: "eigen", media: m })), state = now && feeds.state(now), feed = now && feeds.get(now), stream = now?.kind === "kamera" || now?.kind === "fenster" || now?.kind === "ndi";
   return [h("h2", {}, "Eigener Inhalt"),
-    h("div", { className: "row" }, h("button", { id: "wall-pick", title: "Bild oder Video von diesem Gerät", onclick: () => choose(use) }, "Datei"), feeds.canCamera ? h("button", { id: "wall-camera", title: "Kamera oder Capture-Karte", onclick: () => then(feeds.camera(), use) }, "Kamera") : null, feeds.canWindow ? h("button", { id: "wall-window", title: "Fenster, Tab oder Bildschirm, zum Beispiel die Ausgabe von Resolume", onclick: () => then(feeds.window(), use) }, "Fenster") : null),
+    h("div", { className: "row" }, h("button", { id: "wall-pick", title: "Bild oder Video von diesem Gerät", onclick: () => choose(use) }, "Datei"), feeds.canCamera ? h("button", { id: "wall-camera", title: "Kamera oder Capture-Karte", onclick: () => then(feeds.camera(), use) }, "Kamera") : null, feeds.canWindow ? h("button", { id: "wall-window", title: "Fenster, Tab oder Bildschirm, zum Beispiel die Ausgabe von Resolume", onclick: () => then(feeds.window(), use) }, "Fenster") : null, canNdi ? h("button", { id: "wall-net", "aria-pressed": feeds.net.now.state !== "aus", className: feeds.net.now.state !== "aus" ? "on" : "", title: "Video aus dem Netz über den Vermittler", onclick: () => (feeds.net.now.state === "aus" ? feeds.net.start() : feeds.net.stop()) }, "NDI") : null), network(use),
     feeds.trouble ? h("div", { className: "note", role: "alert" }, feeds.trouble) : null,
     now ? h("p", { className: "muted", id: "wall-source" }, `${SOURCES[now.kind]}${now.kind === "fenster" ? "" : ` „${now.name}“`}: ${state === "an" ? `${feed!.size.join(" × ")} Bildpunkte${feed!.held ? ", angehalten" : ""}` : state === "lädt" ? "wird geladen …" : stream ? "nicht verbunden" : "nicht auf diesem Gerät"}`) : null,
     now && state === "fehlt" ? h("button", { className: "main wide", id: "wall-resume", onclick: () => resume(now, use) }, stream ? "Wieder verbinden" : "Datei wählen") : null,
-    now && feed?.video ? h("div", { className: "row" }, h("button", { id: "wall-hold", onclick: () => feeds.pause(now.id, !feed.held) }, feed.held ? "Weiter" : "Anhalten"), stream ? h("button", { onclick: () => feeds.stop(now.id) }, "Trennen") : h("button", { onclick: () => feeds.rewind(now.id) }, "Von vorn")) : null,
+    now && (feed?.video || feed?.net) ? h("div", { className: "row" }, h("button", { id: "wall-hold", onclick: () => feeds.pause(now.id, !feed.held) }, feed.held ? "Weiter" : "Anhalten"), stream ? h("button", { onclick: () => feeds.stop(now.id) }, "Trennen") : h("button", { onclick: () => feeds.rewind(now.id) }, "Von vorn")) : null,
     now?.kind === "kamera" && state === "an" && feeds.cameras.length > 1 ? h("div", { className: "choice" }, h("label", {}, "Gerät", h("select", { id: "wall-device", onchange: (e: Event) => then(feeds.camera((e.target as HTMLSelectElement).value), use) }, ...feeds.cameras.map((d) => h("option", { value: d.id, selected: d.name === now.name }, d.name))))) : null,
     now ? h("div", { className: "choice" }, h("label", {}, "Einpassung", h("select", { id: "wall-fit", onchange: (e: Event) => c.edit(() => { const v = (e.target as HTMLSelectElement).value as Fit | ""; if (v) put({ fit: v, map: undefined }); }) }, !fit && h("option", { value: "", selected: true }, "Eigener Ausschnitt"), ...Object.entries(FITS).map(([k, n]) => h("option", { value: k, selected: k === fit }, n))))) : null,
     feeds.pool.length ? h("ul", { id: "wall-pool" }, ...feeds.pool.map((m) => h("li", {}, h("button", { className: "link", disabled: m.id === now?.id, onclick: () => use(m) }, m.name), h("button", { "aria-label": `${m.name} aus diesem Browser löschen`, title: "Aus diesem Browser löschen", onclick: () => void feeds.drop(m.id) }, "×")))) : null,

@@ -12,7 +12,7 @@ Sie rasten oben, unten und seitlich aneinander ein, oben am Flybar. Der Flybar h
 |---|---|
 | `part.screen` | `origin`, `size` in mm, `px` Bildpunkte |
 | `item.play` | nur abweichende Werte: `show` (Vorgabe `verlauf`), `dim` 0 bis 100 (Vorgabe 60) |
-| `item.play.media` | eigener Inhalt: `id`, `kind` (`bild`, `video`, `kamera`, `fenster`), `name`. Gilt bei `show` = `eigen` |
+| `item.play.media` | eigener Inhalt: `id`, `kind` (`bild`, `video`, `kamera`, `fenster`, `ndi`), `name`. Gilt bei `show` = `eigen` |
 | `item.play.map` | Ausschnitt des Quellbilds: links, oben, Breite, Höhe als Anteil des Bilds. Geht vor `fit`, darf überstehen (schwarz) |
 | `item.play.fit` | `voll` (Vorgabe, beschnitten), `ganz` (mit schwarzem Rand), `strecken` |
 | `item.color` | Farbe für das Bild, nicht für eigenen Inhalt |
@@ -40,13 +40,14 @@ Rechts steht das Quellbild, darauf je Wand ihr Ausschnitt (Mapping):
 - Ändert sich die Größe der Wand, bleibt das Bild stehen und die Wand zeigt mehr oder weniger davon.
 
 ## Eigener Inhalt
-`src/app/feeds.ts` hält die Quellen, `src/app/screens.ts` zeichnet sie. Alles läuft im Browser, nichts geht über das Netz, der Vermittler ist nicht nötig.
+`src/app/feeds.ts` hält die Quellen, `src/app/screens.ts` zeichnet sie. Datei, Kamera und Fenster laufen ganz im Browser. Nur NDI braucht den Vermittler.
 
 | Quelle | Woher | Nach dem Neuladen |
 |---|---|---|
 | Datei | Bild (JPG, PNG, WebP) oder Video (MP4 mit H.264, WebM), in Schleife und ohne Ton | bleibt im Browser (IndexedDB) |
 | Kamera | Kamera oder Capture-Karte, die der Browser als Videoeingang sieht | „Wieder verbinden“ |
 | Fenster | Fenster, Tab oder Bildschirm, zum Beispiel die Ausgabe eines Medienservers | „Wieder verbinden“, der Browser fragt jedes Mal |
+| NDI | Quelle im Netz, über den Vermittler ([ndi.md](ndi.md)) | verbindet sich von selbst |
 
 - Im Plan stehen nur Kennung, Art und Name. Auf einem anderen Gerät ist die Datei neu zu wählen; dieselbe Datei (Name und Größe) gilt dort für alle Pläne.
 - Ohne eigenen Ausschnitt zeigt jede Wand das ganze Bild, eingepasst nach `fit`. Ausschnitte stehen unten.
@@ -57,4 +58,4 @@ Rechts steht das Quellbild, darauf je Wand ihr Ausschnitt (Mapping):
 ![Eigenes Video auf der LED-Wand](bilder/led-wand-video.webp)
 
 Offen: Traglast des Flybars und wie viele Module untereinander hängen dürfen. Vision zeigt die Lasten deshalb als „nicht beurteilbar“.
-Noch nicht da: gebogene Wände und gedrehte Ausschnitte, Steuerung per DMX, NDI aus dem Netz, Strom- und Signalwege.
+Noch nicht da: gebogene Wände und gedrehte Ausschnitte, Steuerung per DMX, Strom- und Signalwege.

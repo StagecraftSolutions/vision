@@ -61,7 +61,7 @@ test("LED-Wand: eigener Inhalt steht nur mit Art und Name im Plan und wird richt
   const media = { id: "12-film.mp4", kind: "video", name: "film.mp4" } as const;
   assert.deepEqual(play({ play: { show: "eigen", media } }), { show: "eigen", dim: 60, fit: "voll", media });
   assert.deepEqual(play({ play: { show: "test", media, fit: "ganz" } }), { show: "test", dim: 60 });   // ein Muster trennt die Wand nicht
-  assert.ok(validPlay({ show: "eigen", media, fit: "ganz" })); assert.ok(!validPlay({ media: { ...media, kind: "ndi" } } as never)); assert.ok(!validPlay({ media: null } as never)); assert.ok(!validPlay({ fit: "schief" } as never));
+  assert.ok(validPlay({ show: "eigen", media, fit: "ganz" })); assert.ok(!validPlay({ media: { ...media, kind: "radio" } } as never)); assert.ok(!validPlay({ media: null } as never)); assert.ok(!validPlay({ fit: "schief" } as never));
   const cut = (fit: "voll" | "ganz" | "strecken") => region({ fit }, [6000, 3000], [1600, 1600]); assert.deepEqual(cut("voll"), [0, 0.25, 1, 0.5]); assert.deepEqual(cut("ganz"), [-0.5, 0, 2, 1]); assert.deepEqual(cut("strecken"), [0, 0, 1, 1]); assert.deepEqual(region({ map: [0.1, 0.2, 0.3, 0.4] }, [1, 1], [1, 1]), [0.1, 0.2, 0.3, 0.4]); assert.ok(!validPlay({ map: [0, 0, 0, 1] }));
   const p = led(load(), 0), items = activeItems(p).filter((i) => p.parts[i.part].screen), n = walls(items, p.parts).length; for (const i of items) i.play = { show: "eigen", media: { ...media } };
   assert.equal(walls(items, p.parts).length, n);

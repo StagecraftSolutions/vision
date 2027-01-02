@@ -10,7 +10,7 @@ export interface TreeHost {
 }
 const SIGN: Record<Node["kind"], string> = { planes: "ebene", twins: "anordnen", plane: "ebene", axis: "achse", path: "pfad", room: "raum", pair: "spiegel", layer: "ordner", group: "gruppe", asm: "baugruppe", type: "teile", item: "teil" };
 const SHAPE: Record<NonNullable<Node["shape"]>, string> = { spiegel: "spiegel", reihe: "reihe", linie: "pfad", rohr: "gurt", kreis: "kreis", oval: "oval" };
-const LAYER: Partial<Record<string, string>> = { buehne: "buehne", geruest: "rigging", traversen: "rigging", licht: "licht", ton: "audio", video: "video", racks: "rack" };
+const LAYER: Partial<Record<string, string>> = { buehne: "buehne", geruest: "rigging", traversen: "rigging", licht: "licht", ton: "audio", video: "video", racks: "rack", backline: "backline", gelaende: "gelaende", menschen: "umgebung", baeume: "umgebung" };
 
 export class Tree {
   private open = new Set<string>(); private naming = ""; private host: TreeHost; private from = ""; private when = 0;

@@ -12,7 +12,7 @@ import { ours } from "./house.ts";
 import { clip, MM, textWidth, wrap, type Op, type Sheet } from "./paper.ts";
 import { fixtures, universes, type Fixture } from "./patch.ts";
 import { address, grouped } from "./patchgroups.ts";
-import { activeItems, extent, LAYERS, materials, type Item, type Layer, type Plan } from "./plan.ts";
+import { activeItems, extent, LAYERS, materials, scenic, type Item, type Layer, type Plan } from "./plan.ts";
 import { runs, type Runs } from "./runs.ts";
 import { earLine, listenOf, membersOf, section } from "./section.ts";
 import { mates } from "./snap.ts";
@@ -32,7 +32,7 @@ export function source(plan: Plan, now = new Date()): Source {
   const decks = items.map((i) => deckOf(i, parts)).filter((d) => !!d), deck = Math.max(0, ...decks.map((d) => d.y));
   const sizes = new Map<number, typeof decks>(); for (const d of decks) (sizes.get(d.y) ?? sizes.set(d.y, []).get(d.y)!).push(d);
   const main = [...sizes.values()].map((l) => ({ l, area: l.reduce((s, d) => s + d.w * d.d, 0) })).sort((a, b) => b.area - a.area)[0], box = main && hull(main.l);
-  let kg = 0, open = 0; for (const i of ours(items)) { const w = parts[i.part].weightKg; if (w) kg += w; else open++; }
+  let kg = 0, open = 0; for (const i of ours(items)) { if (scenic(parts[i.part])) continue; const w = parts[i.part].weightKg; if (w) kg += w; else open++; }
   const a = plan.about ?? {}, uni = universes(list), lamps = list.filter((f) => parts[f.item.part].beam).length, V = (name: string, label: string, group: string, value: string | number): Variable => ({ name, label, group, value: String(value) });
   const vars = [
     V("Projekt", "Name des Plans", "Projekt", plan.name), V("Kunde", "Auftraggeber", "Projekt", a.client ?? ""), V("Ort", "Veranstaltungsort", "Projekt", a.place ?? ""), V("Anschrift", "Anschrift des Orts", "Projekt", a.address ?? ""), V("Datum", "Tag der Veranstaltung", "Projekt", day(a.date)), V("Datum bis", "Letzter Tag", "Projekt", day(a.until)),

@@ -45,6 +45,6 @@ Ganze von Anfang an zu sehen, und jeder Stand ist benutzbar. In der App zeigt da
 | Erledigt: Line-Array in eigener Ansicht, Abstrahlung im Schnitt aus Datenblattwerten, Aufbauanleitung ([line-array.md](line-array.md)) | #42, #43, #44 |
 | Lautsprecherdaten (GLL) warten auf den Hersteller des Formats, danach genauere Prediction mit Subs | #45, #44 |
 | Später prüfen: SolidCraft als Teile-Editor | #36 |
-| Perspektive: Personen, Publikum und Instrumente | #59 |
-| Perspektive: Bäume, Fahrzeuge, Bier- und Weihnachtsmarktwagen | #60 |
-| Perspektive: Generator, Erdungsspieß, Baustromverteiler, Kabelbrücken (zur Kabelplanung #51) | #61 |
+| Personen, Publikum und Instrumente sind da ([umgebung.md](umgebung.md)), offen sind wählbare Haltung und Kleidung | #59 |
+| Bäume sind da ([umgebung.md](umgebung.md)), offen sind Fahrzeuge, Bier- und Weihnachtsmarktwagen | #60 |
+| Perspektive: Generator, Erdungsspieß, Baustromverteiler (zur Kabelplanung #51), Kabelbrücken sind da | #61 |

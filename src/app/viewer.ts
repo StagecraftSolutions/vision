@@ -11,7 +11,7 @@ import { slicer } from "../core/floor.ts";
 import { type Body, Hull, pushOut } from "../core/hull.ts";
 import { settleShell, type Shell } from "../core/house.ts";
 import type { Room } from "../core/rooms.ts";
-import { activeItems, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { activeItems, AROUND, extent, type Item, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { only as assemblyOf, whole } from "../core/build.ts";
 import type { Driven } from "../core/dmx.ts";
 import { onTube, points, tubes, type Point } from "../core/points.ts";
@@ -256,9 +256,9 @@ export class Viewer {
   }
   /** Kleinster gezeigter Ausschnitt: Komponenten und Racks dürfen das Bild füllen */
   private small(a: number, b: number) { return this.plan.level === "komponente" ? a : this.plan.level && this.plan.kind === "rack" ? a * 3 : b; }
-  /** Hüllquader von allem, was zu sehen ist */
-  private reach(): Box3 {
-    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible && !this.pale?.has(id)) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
+  /** Hüllquader von allem, was zu sehen ist. `core`: ohne Publikum, Gelände und Bäume, damit die Bühne das Bild füllt */
+  private reach(core = false): Box3 {
+    const b = new Box3(), one = new Box3(); for (const [id, o] of this.objs) if (o.visible && !this.pale?.has(id)) { const p = this.plan.parts[this.plan.items.find((i) => i.id === id)!.part]; if (core && AROUND.includes(p.layer)) continue; b.union(one.setFromPoints(corners(p)).applyMatrix4(o.matrixWorld)); } return b;
   }
   /** Die Bühne mit dem, was unmittelbar zu ihr gehört. Delay-Tower, Regieplatz oder Umgebung weiter draußen schieben den Platz im Publikum nicht weg */
   private nearby(all: Box3): Box3 {
@@ -266,9 +266,9 @@ export class Viewer {
     const near = new Box3(), b = new Box3(); for (const x of list) if (x.p.layer === "buehne" || x.p.layer === "licht" || x.p.layer === "video") near.union(x.box); if (near.isEmpty()) return all;
     near.expandByVector(new Vector3(5000, 5000, 4000)); for (const x of list) if (near.containsPoint(x.box.getCenter(new Vector3()))) b.union(x.box); b.min.y = Math.min(b.min.y, 0); return b;
   }
-  /** Zeigt Aufbau und Raum passend im Bild. `near`: ein hohes Rack beginnt oben und füllt die Breite, der Rest folgt beim Rollen */
+  /** Zeigt Aufbau und Raum passend im Bild. `near`: nur der Aufbau ohne Umgebung, und ein hohes Rack beginnt oben und füllt die Breite, der Rest folgt beim Rollen */
   fit(near = false) {
-    const b = this.reach();
+    const core = near || this.view === "live" ? this.reach(true) : null, b = core && !core.isEmpty() ? core : this.reach();
     const r = this.plan.room; if (!this.pale) for (const x of this.plan.rooms ?? []) if (this.inside ? this.inside.room === x.id : true) b.union(boxOf(x));
     if (b.isEmpty()) b.set(new Vector3(-r.width / 2, 0, -r.depth / 2), new Vector3(r.width / 2, r.height / 2, r.depth / 2));
     b.min.y = Math.min(b.min.y, 0);
@@ -288,7 +288,9 @@ export class Viewer {
   /** Platz im Publikum: Augenhöhe, mittig vor der Bühne */
   private seat(b: Box3) {
     const c = b.getCenter(new Vector3()), s = b.getSize(new Vector3()), half = Math.tan((this.persp.fov * Math.PI) / 360), d = Math.max(s.y * 0.62 / half, (s.x * 0.52) / half / this.persp.aspect, 2500);
-    this.persp.position.set(c.x, 2700, b.max.z + d * 0.86); this.c3.target.set(c.x, b.min.y + s.y * 0.5, c.z); this.c3.update(); this.draw();
+    // Steht schon Publikum im Plan, hinter den Leuten, die im Blick wären
+    let z = b.max.z + d * 0.86; for (const i of this.active()) { const p = this.plan.parts[i.part]; if (p.layer !== "menschen" || p.size[0] < 2000) continue; const r = Math.hypot(p.size[0], p.size[2]) / 2; if (Math.abs(i.pos[0] - c.x) < r + 1000 && i.pos[2] > c.z) z = Math.max(z, i.pos[2] + r + 1200); }
+    this.persp.position.set(c.x, 2700, z); this.c3.target.set(c.x, b.min.y + s.y * 0.5, c.z); this.c3.update(); this.draw();
   }
   spot(): Spot { return { view: this.view, pos: this.persp.position.clone(), target: this.c3.target.clone(), flat: this.ortho.position.clone(), half: this.ortho.top, zoom: this.ortho.zoom, look: this.c2?.target.clone() ?? null }; }
   /** Bild des Aufbaus auf weißem Grund, unabhängig vom Fenster. Die Ansicht bleibt, wie sie ist */

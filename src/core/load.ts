@@ -1,7 +1,7 @@
 // Lasten im Plan: Was hängt oder steht an welchem Teil, und passt das zur Traglast des Herstellers? Beschreibung: docs/lasten.md
 import { Quaternion, Vector3 } from "three";
 import { hitchOf, slides } from "./joints.ts";
-import { extent, type Item, type Part, type Rated } from "./plan.ts";
+import { extent, scenic, type Item, type Part, type Rated } from "./plan.ts";
 import { adjust, type Axis } from "./axes.ts";
 import { fields, type Field } from "./truss.ts";
 import { mates, worldDocks, type End, type Mate } from "./snap.ts";
@@ -65,6 +65,7 @@ interface Mass { kg: number; missing: number; at: Vector3; guess: boolean; tips:
 export const loads = (items: Item[], parts: Parts, lift = 1, all = mates(items, parts)): Load[] => weigh(items, parts, lift, all).list;
 /** `lift`: Zuschlag auf alles, was an einem Motor hängt, 1 ist die ruhende Last */
 export function weigh(items: Item[], parts: Parts, lift = 1, all = mates(items, parts)): { list: Load[]; stands: Stand[] } {
+  items = items.filter((i) => !scenic(parts[i.part]));
   const byId = new Map(items.map((i) => [i.id, i])), part = (id: string) => parts[byId.get(id)!.part];
   // Traversen mit ihren Aussteifungen und Podeste mit Geländer sind je ein Körper
   const up = new Map(items.map((i) => [i.id, i.id])), root = (id: string): string => { let r = id; while (up.get(r) !== r) r = up.get(r)!; for (let x = id; x !== r;) { const n = up.get(x)!; up.set(x, r); x = n; } return r; }, join = (a: string, b: string) => { up.set(root(a), root(b)); };

@@ -19,7 +19,8 @@ for (const { key } of STARTS.flatMap((s) => s.samples)) {
   await page.waitForLoadState("networkidle"); await page.waitForTimeout(3000);
   if (!array && !key.startsWith("rackblende")) {
     // Im schmaleren Fenster eingepasst bleibt danach etwas Luft am Rand
-    await page.setViewportSize({ width: 450, height: H }); await page.waitForTimeout(300); if (key.startsWith("led-")) { await page.keyboard.press("Escape"); await page.keyboard.press("2"); } else if (!key.startsWith("rack-")) await page.keyboard.press("1"); await page.keyboard.press("f"); await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(500);
+    await page.setViewportSize({ width: 450, height: H }); await page.waitForTimeout(300); if (key.startsWith("led-")) { await page.keyboard.press("Escape"); await page.keyboard.press("2"); } else if (!key.startsWith("rack-")) await page.keyboard.press("1"); if (key === "buehne_l") { await page.keyboard.press("2"); await page.keyboard.press("1"); } else await page.keyboard.press("f");   // Bühne L ohne das Publikum einpassen, F würde alles zeigen
+    await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(500);
     // Die Festivalbühne wirkt erst im Licht: Bild aus der Live-Ansicht
     if (key === "festival" || key.startsWith("led-")) { await page.keyboard.press("l"); if (key === "festival") await page.keyboard.press("x"); await page.waitForTimeout(6000); }
   }

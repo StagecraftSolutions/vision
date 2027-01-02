@@ -63,7 +63,7 @@ export function deckDocks(w: number, h: number, d: number, system: string): Dock
   return out;
 }
 
-const LAYER: [RegExp, Layer][] = [[/^buehne\/geruest/, "geruest"], [/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"]];
+const LAYER: [RegExp, Layer][] = [[/^buehne\/geruest/, "geruest"], [/^buehne/, "buehne"], [/^rigging/, "traversen"], [/^licht/, "licht"], [/^(audio|funk)/, "ton"], [/^video/, "video"], [/^rack/, "racks"], [/^backline/, "backline"], [/^gelaende/, "gelaende"], [/^umgebung\/baeume/, "baeume"], [/^umgebung/, "menschen"]];
 /** Ohne eigenen Platz im Raum: Füße rechnet Vision später aus, Stecker und Kabel gehören nicht in den Plan */
 const SKIP = new Set(["stage_leg", "stage_connector", "connector", "cable", "hardware", "rail", "accessory"]);
 
@@ -143,7 +143,7 @@ export function fromArticle(a: Article): Part | null {
   const box = hitches ? hitchBox(hitches[0]) : b && { min: [b[0], b[1], b[2]] as Vec3, max: [b[3], b[4], b[5]] as Vec3 };
   const strands = motion && a.strands?.map(({ d, from, to }) => ({ d, from, to }));
   return {
-    id: a.id, name: a.name, layer: a.kind === "speaker_mount" ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
+    id: a.id, name: a.name, layer: a.kind === "speaker_mount" || a.mount?.provides?.some((p) => p.system === "thread-38") ? "ton" : LAYER.find(([re]) => re.test(a.category))?.[1] ?? "sonstiges", size: [w, h, d],
     ...(a.weightKg ? { weightKg: a.weightKg } : {}),
     docks, rails: a.rails ?? [],
     ...(file && /\.(glb|gltf)$/i.test(file) ? { model: { file } } : kit ? { model: { kit } } : holes ? { model: { holes: [+holes[1] / (a.rack?.units || 1), a.rack?.units || 1] as [number, number] } } : a.view?.front ? { model: { view: a.id, ...(a.rackmanufaktur?.extra?.col === "silver" ? { silver: true } : {}) } } : {}),

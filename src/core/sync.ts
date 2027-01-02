@@ -118,7 +118,7 @@ export function strangers(plan: Plan, x: Index): { name: string; count: number }
 }
 export const unpriced = (m: Material): Line[] => m.lines.filter((l) => l.pricedQty !== null && l.pricedQty !== l.qty);
 
-const LAYER: [RegExp, Layer][] = [[/gerüst/i, "geruest"], [/bühne|podest/i, "buehne"], [/travers|rigging/i, "traversen"], [/dach/i, "dach"], [/licht|beleucht/i, "licht"], [/\bton\b|audio|tontechnik/i, "ton"], [/video|led/i, "video"], [/rack/i, "racks"]];
+const LAYER: [RegExp, Layer][] = [[/gerüst/i, "geruest"], [/bühne|podest/i, "buehne"], [/travers|rigging/i, "traversen"], [/dach/i, "dach"], [/licht|beleucht/i, "licht"], [/\bton\b|audio|tontechnik/i, "ton"], [/video|led/i, "video"], [/rack/i, "racks"], [/backline|instrument/i, "backline"], [/zelt|absperr|gelände/i, "gelaende"]];
 /** Welche Maße fehlen, damit sich der Artikel als Kasten setzen lässt */
 export const gaps = (a: Article): string[] => ([["Länge", a.lengthCm], ["Breite", a.widthCm], ["Höhe", a.heightCm]] as const).filter(([, v]) => !v || v <= 0).map(([n]) => n);
 /** Artikel ohne Gerät in der Library: ein Kasten nach den Maßen in StageCraft */

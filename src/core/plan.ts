@@ -57,10 +57,15 @@ export interface Hitch { id: string; name: string; loadKg?: number; clamps: Clam
 /** Rohr, an dem eine Klammer an beliebiger Stelle sitzen kann */
 export interface Rail { id: string; system: string; from: Vec3; to: Vec3 }
 
-export type Layer = "buehne" | "geruest" | "traversen" | "dach" | "licht" | "effekte" | "ton" | "video" | "racks" | "sonstiges";
+export type Layer = "buehne" | "geruest" | "traversen" | "dach" | "licht" | "effekte" | "ton" | "video" | "racks" | "backline" | "gelaende" | "menschen" | "baeume" | "sonstiges";
 export const LAYERS: Record<Layer, string> = {
-  buehne: "Bühne", geruest: "Gerüst", traversen: "Traversen", dach: "Dach", licht: "Licht", effekte: "Effekte", ton: "Ton", video: "Video", racks: "Racks", sonstiges: "Sonstiges",
+  buehne: "Bühne", geruest: "Gerüst", traversen: "Traversen", dach: "Dach", licht: "Licht", effekte: "Effekte", ton: "Ton", video: "Video", racks: "Racks", backline: "Backline", gelaende: "Gelände", menschen: "Menschen", baeume: "Bäume", sonstiges: "Sonstiges",
 };
+/** Nur fürs Bild: Menschen und Bäume zählen weder als Material noch als Last */
+export const SCENERY: Layer[] = ["menschen", "baeume"];
+/** Umgebung des Aufbaus, sie bestimmt nicht, wie groß er im Bild erscheint */
+export const AROUND: Layer[] = [...SCENERY, "gelaende"];
+export const scenic = (p?: Pick<Part, "layer">) => !!p && SCENERY.includes(p.layer);
 
 /** Eingebaute Formen für Teile ohne Modelldatei. Eigene, vereinfachte Zeichnungen, keine Herstellermodelle. */
 export type Shape = "truss" | "corner" | "base" | "lamp" | "movinghead" | "blinder" | "flame" | "jet" | "fogger" | "laser" | "speaker" | "sub" | "shackle" | "holder" | "tube" | "sheet";
@@ -366,7 +371,7 @@ export function readPlan(text: string): Plan {
 /** Materialliste der gewählten Variante: Anzahl je Teil und Oberfläche, nach Ebene */
 export function materials(plan: Plan): { layer: Layer; rows: { part: Part; count: number; finish?: string }[] }[] {
   const n = new Map<string, { id: string; finish?: string; count: number }>();
-  for (const i of activeItems(plan)) if (!i.house) { const k = `${i.part}|${i.finish ?? ""}`, r = n.get(k) ?? { id: i.part, finish: i.finish, count: 0 }; r.count++; n.set(k, r); }
+  for (const i of activeItems(plan)) if (!i.house && !scenic(plan.parts[i.part])) { const k = `${i.part}|${i.finish ?? ""}`, r = n.get(k) ?? { id: i.part, finish: i.finish, count: 0 }; r.count++; n.set(k, r); }
   return (Object.keys(LAYERS) as Layer[]).map((layer) => ({
     layer,
     rows: [...n.values()].map(({ id, count, finish }) => ({ part: plan.parts[id], count, ...(finish ? { finish } : {}) })).filter((r) => r.part.layer === layer)

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from "three";
-import { activeItems, changedParts, emptyPlan, extent, KINDS, LAYERS, materials, newId, readPlan, type Item, type Kind, type Part, type Plan, type Vec3 } from "../core/plan.ts";
+import { activeItems, changedParts, emptyPlan, extent, KINDS, LAYERS, materials, SCENERY, scenic, newId, readPlan, type Item, type Kind, type Layer, type Part, type Plan, type Vec3 } from "../core/plan.ts";
 import { adopt, bounds, copies, insert, only, outdated, prune, renew, restore, slim, template as assembly, trussOf, update, whole } from "../core/build.ts";
 import { build, component, partOf, type Make } from "../core/make.ts";
 import { examplePlan } from "../core/example.ts";
@@ -1056,9 +1056,11 @@ function right() {
   const rule = [...split].sort((a, b) => b[0] - a[0]).map(([n, c]) => `${c} × ${n}`).join(", ");
   let kg = 0, open = 0; for (const g of mats) for (const r of g.rows) if (r.part.weightKg) kg += r.part.weightKg * r.count; else open += r.count;
   if ((!items.length && !plane) || weigh.some((l) => l.state === "over") || worst(low).length) out.push(...loadPanel(weigh, low, act)); if (!items.length && !plane && !plan.level) out.push(...ropePanel(hung));
-  out.push(h("h2", {}, "Material ", h("small", {}, `${stock.length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
-  for (const g of mats) out.push(h("h2", {}, h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(g.layer), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(g.layer); else viewer.hidden.add(g.layer); show(); } }), LAYERS[g.layer])), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
+  out.push(h("h2", {}, "Material ", h("small", {}, `${stock.filter((i) => !scenic(plan.parts[i.part])).length} Teile${inRoom ? ` in „${roomName(inRoom)}“` : ""}`)));
+  const shown = (l: Layer) => h("label", {}, h("input", { type: "checkbox", checked: !viewer.hidden.has(l), title: "Ebene zeigen", onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) viewer.hidden.delete(l); else viewer.hidden.add(l); show(); } }), LAYERS[l]);
+  for (const g of mats) out.push(h("h2", {}, shown(g.layer)), h("ul", {}, ...g.rows.map((r) => h("li", {}, h("span", {}, r.part.name, r.finish ? `, ${r.finish}` : ""), h("b", {}, r.count))),
     ...(g.layer === "buehne" ? small.map(counted) : []), ...(g.layer === "racks" && rails ? [h("li", {}, h("span", {}, "Rackschienenpaar hinten"), h("b", {}, rails))] : []), ...(g.layer === "buehne" && per.size > 1 ? [h("li", { title: "Podeste mal Füße je Podest, Regel 4-2-2-1: hinten rechts beginnen" }, h("span", { className: "muted" }, `Füße je Podest: ${rule}`))] : [])));
+  for (const l of SCENERY) { const n = stock.filter((i) => plan.parts[i.part].layer === l).length; if (n) out.push(h("h2", {}, shown(l), " ", h("small", { title: "Zählt weder als Material noch als Last" }, `${n}, nur fürs Bild`))); }
   if (rope.length) out.push(h("h2", {}, "Fangseile"), h("ul", { id: "rope-count" }, ...rope.map(counted)));
   const plugs = plugList(stock, plan.parts); if (plugs.length) out.push(h("h2", {}, "Stecker ", h("small", {}, plugs.reduce((n, x) => n + x.count, 0))), h("ul", {}, ...plugs.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));
   const cables = cableList(act, cabling.list.filter((r) => act.includes(r.from))); if (cables.length) out.push(h("h2", {}, "Kabel ", h("small", {}, wiresOf(act).length)), h("ul", { id: "cables" }, ...cables.map((x) => h("li", {}, h("span", {}, x.name), h("b", {}, x.count)))));

@@ -36,7 +36,7 @@ Vision summiert auf, was an jedem Teil hängt oder auf ihm steht, und vergleicht
 ## Am Boden (`src/core/ground.ts`)
 - **Bodenlast:** Gewicht jeder stehenden Konstruktion mit allem, was sie trägt.
 - **Podeste:** Last je Podest gegen die Flächenlast (`specs.loadKnM2`). Kleine Aufstandsflächen bleiben als Punktlast offen. Die Fußkraft ist nur
-  rechnerisch, ohne Publikum und Personen.
+  rechnerisch, ohne Publikum und Personen, auch wenn sie im Plan stehen.
 - **Kippen:** Liegt der Schwerpunkt außerhalb der Standfläche, ist das rot. Am Rand bleibt es offen, weil es von der Stellung der Beine abhängt.
 
 ## Daten

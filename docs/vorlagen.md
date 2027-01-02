@@ -18,6 +18,7 @@ Beispiele zeigen nur, was Vision schon kann. Sie ersetzen keinen Standsicherheit
 - Lampen und Schäkel sind eigene, vereinfachte Formen (`src/core/gear.ts`). `info` sagt je Teil, ob die Maße vom Hersteller stammen
   oder angenommen sind.
 - Fehlt ein Modell in der verbundenen Library, zeichnet Vision die Traverse selbst und alles andere als Kasten nach Maß.
+- Band, Mikrofone, Absperrung und Publikum auf Bühne L und Festivalbühne, beides abschaltbar: [umgebung.md](umgebung.md).
 
 ## Festivalbühne
 
